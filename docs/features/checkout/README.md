@@ -21,7 +21,7 @@ flowchart LR
 - `features/order/adapters/sanity/createOrderFromPayment.ts` skips an existing order, then creates `order_<paymentIntentId>` and decrements stock in one Sanity transaction; `features/checkout/commands/placeOrderFromPayment.ts` then sends the confirmation email.
 
 ## Proofs
-- [proof-book.md](proof-book.md) lists what can go wrong with money, goods and failures, and answers each with a proof line, or with "cannot happen" or "out of scope" and the reason. Known open holes are listed there too.
+- [proof-book.md](proof-book.md): the current flow's proof book, each money, goods or failure risk with its proof line. The new checkout's build deletes it with that flow.
 - Run all of it with `npm run proof:checkout`. Exit 0 means every line passed, 1 means the shop failed a line, 2 means the proof itself broke. CI runs it on every pull request and every push to main.
 - The other files in `tests/checkout/` each prove one customer-visible sentence (wording, dates, phone, redirects). Run one with `node --experimental-strip-types tests/checkout/<name>.test.ts`.
 ## Design

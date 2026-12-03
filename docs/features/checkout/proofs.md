@@ -38,6 +38,7 @@ Now (red): proof 0 passes, because it tests the stand-in bank and not the shop. 
 - Shipping quote `{ method: "proof-courier", grosz: 2500 }`.
 - Buyer one: `one@proof.invalid`, "Proof One", `+48 500 000 001`, ipHash `ip-one`, address `{ regionCode: "PL", postalCode: "00-001", street: "Proofowa", streetNumber: "1", city: "Proofów" }`. Buyer two: `two@proof.invalid`, "Proof Two", `+48 500 000 002`, `ip-two`, the same address with streetNumber "2".
 - Bot token `pass` passes, any other fails. Cron secret `proof-cron`. The bank's valid event signature is `proof-signed`.
+- A payment that isn't ours: `pi_foreign`, succeeded, 5000, metadata `{}`, no shipping, charge `ch_foreign`, created = start in seconds.
 - Totals by hand (items + 2500 shipping): amp ×1 **102500** · amp ×1 + fuse ×2 **110498** · amp ×1 + fuse ×1 **106499** · amp ×1 + cable ×3 **177500** · cable ×1 **27500** · fuse ×1 **6499** · fuse ×5 **22495** · fuse ×6 **26494**.
 - A Pay uses a new idemKey, `sessionOrderId: null`, the bot token `pass` and the right total, unless the proof says otherwise. P is the order's payment.
 - Each bullet and each table row is its own test with a fresh world. A bullet that starts with "Then" continues the bullet above in the same test.
@@ -74,16 +75,20 @@ Cannot lie: the hook reads the database at the moment the bank is called, so a s
 Cannot lie: the shown total is off by one grosz only, and prices come from the catalog stand-in, which the buyer's input never reaches.
 
 ### 5. Does a retried Pay make no second order or payment? `pay`
-- Buyer one sends the same Pay for amp ×1 twice (same idemKey) → both ok, same order id, same client secret; one `createPayment` call.
+- Buyer one sends the same Pay for amp ×1 twice (same idemKey), the second time with the first's order as `sessionOrderId`, as after a reload → both ok, same order id, same client secret; one `createPayment` call; no `cancelPayment` call.
 - Then the same idemKey with basket fuse ×1 → reason `key_reused`.
 - Then `select attach_pi(<that order>, 'pi_other')` → false; the order's `stripe_pi` stays `pi_1`.
-Cannot lie: the bank counts `createPayment` calls, so a second payment shows 2.
+- Then `succeed(P)` and `syncOrder(ports, P)`; the first Pay once more → reason `paid_already`; still one `createPayment` call.
+- Buyer one pays amp ×1 (O1). Clock +16 min; `releaseOrder` → expired. Then the same Pay once more (same idemKey) → ok with a new order; amp `free` 0.
+Cannot lie: the bank counts `createPayment` and `cancelPayment` calls, so a second payment or a canceled first one shows; the last bullet shows that only expiry frees a key.
 
 ### 6. Does changing the basket hand the held units to the new order with no gap? `pay`
 - Buyer one pays amp ×1 (order O1, unpaid), then amp ×1 + fuse ×1 with `sessionOrderId` O1 → ok, a new order O2. O1's payment is canceled at the bank; O1 is expired; O2's lines are amp ×1 and fuse ×1; amp `free` 0, fuse `free` 4.
 - Then buyer two pays amp ×1 → reason `held`.
 - Buyer one pays amp ×1 (O1) and O1's payment succeeds. Buyer one then pays amp ×1 + fuse ×1 with `sessionOrderId` O1 → reason `paid_already`; O1 paid; amp `free` 0, fuse `free` 5; one `createPayment` call in all.
-Cannot lie: amp has one unit, so O2 can hold it only if O1's unit passed to it.
+- The same, but O1's payment is processing (`process(P)`) → reason `processing`; O1 stays awaiting_payment; amp `free` 0, fuse `free` 5; one `createPayment` call in all.
+- The same, but the bank doesn't answer (`dark()`) → reason `bank_unavailable`; O1 stays awaiting_payment; amp `free` 0, fuse `free` 5; one `createPayment` call in all.
+Cannot lie: amp has one unit, so O2 can hold it only if O1's unit passed to it; the last three bullets show a payment that may still happen is never replaced.
 
 ### 7. Does a Pay blocked only by an ended hold release it and succeed? `pay`
 - Buyer one pays amp ×1 (O1, unpaid). Clock +16 min. Buyer two pays amp ×1 → ok; O1's payment is canceled; O1 is expired; buyer two's order has the amp line.
@@ -110,9 +115,10 @@ Cannot lie: every row starts from the same held unit and the expected `free` dif
 Cannot lie: each column is read holding its value before the change.
 
 ### 10. Does an order become paid only from the bank's read, exactly once? `sync`
-- Buyer one pays amp ×1. `checkOrder` → `awaiting_payment`. Then `succeed(P)`; `checkOrder` → `paid`; `money` holds one row: charge, +102500, `ch_1`. Then `syncOrder` three times and `handleStripeEvent` with a `payment_intent.succeeded` event for P twice (200 each) → still that one row; still paid.
+- Buyer one pays amp ×1. A signed `payment_intent.succeeded` event for P arrives before the bank succeeded P → 200; still awaiting_payment; no `money` row. Then `succeed(P)` and the same event → 200; paid; `money` holds one row: charge, +102500, `ch_1`. Then `syncOrder` three times and the event twice more → still that one row; still paid.
 - Buyer one pays amp ×1. `select mark_paid(<order>, 'ch_wrong', 102499, <now>)` throws; the order stays awaiting_payment. Then the same with 102500 → `paid`.
-Cannot lie: the first check runs before the bank succeeds, so a shop that trusts anything but the bank shows paid too early.
+- `seed` the payment that isn't ours; its `payment_intent.succeeded` event → 200; no order exists.
+Cannot lie: the first event is signed and says "succeeded" before the bank did, so a shop that trusts the event instead of reading the bank shows paid too early; the foreign payment shows orders come only from our own metadata.
 
 ### 11. Does an order's state only move forward? `sync`
 - Buyer one pays amp ×1; `releaseOrder` (P unpaid) → expired. Then `select mark_paid(<order>, 'ch_1', 102500, <now>)` throws; state expired; amp `free` 1.
@@ -136,18 +142,21 @@ Cannot lie: each refused call is paired with an accepted one that reaches the da
 Cannot lie: each refusal sits beside a Pay that succeeds with one thing changed.
 
 ### 15. Does housekeeping put things right and report what needs a human? `housekeeping`
-Every test runs `runHousekeeping(ports, "Bearer proof-cron")` after its setup. The lost payment L is one no Pay made, seeded into the bank: id `pi_lost`, succeeded, currency `pln`, metadata `order_id` `00000000-0000-4000-8000-000000000009`, `ship` `proof-courier:2500`, `ship_to` buyer two's address as JSON; shipping and receiptEmail buyer two's; charge id `ch_lost`; created = start in seconds.
-- Clean: buyer one pays amp ×1, `succeed(P)`, `syncOrder` (paid); buyer two pays fuse ×1 (a live hold) → status 200, findings `[]`.
-- Lost order: seed L with `lines` `proof-cable:1:25000`, amount and charge 27500 → order `…0009` is paid with one line (proof-cable, 1, 25000, "Proof Cable") and one money row: charge +27500 `ch_lost`; cable `free` 1; findings include `rebuilt 00000000-0000-4000-8000-000000000009`; status 500.
-- Short: buyer one pays amp ×1, `succeed(P)`, `syncOrder` (paid). Seed L with `lines` `proof-amp:1:100000`, amount and charge 102500 → order `…0009` paid; findings include `rebuilt 00000000-0000-4000-8000-000000000009` and `short proof-amp 1`; status 500.
+Every test runs `runHousekeeping(ports, "Bearer proof-cron")` after its setup and names its findings exactly, in order. The lost payment L is one no Pay made, seeded into the bank: id `pi_lost`, succeeded, currency `pln`, metadata `order_id` `00000000-0000-4000-8000-000000000009`, `ship` `proof-courier:2500`, `ship_to` buyer two's address as JSON; shipping and receiptEmail buyer two's; charge id `ch_lost`; created = start in seconds.
+- Clean: buyer one pays amp ×1, `succeed(P)`, `syncOrder` (paid); buyer two pays fuse ×1 (a live hold); the bank also holds the payment that isn't ours → status 200, findings `[]`; still 2 orders.
+- Lost order: seed L with `lines` `proof-cable:1:25000`, amount and charge 27500 → order `…0009` is paid with one line (proof-cable, 1, 25000, "Proof Cable") and one money row: charge +27500 `ch_lost`; cable `free` 1; findings `rebuilt 00000000-0000-4000-8000-000000000009`; status 500.
+- Short: buyer one pays amp ×1, `succeed(P)`, `syncOrder` (paid). Seed L with `lines` `proof-amp:1:100000`, amount and charge 102500 → order `…0009` paid; findings `rebuilt 00000000-0000-4000-8000-000000000009`, then `short proof-amp 1`; status 500.
 - Ended hold: buyer one pays amp ×1 (P unpaid); clock +16 min → the order expired; amp `free` 1; status 200, findings `[]`.
 - Lost refund: buyer one pays amp ×1, `succeed(P)`, `syncOrder` (paid); the bank adds refund `re_9` −10000 for P and sends no event → `money` gains refund −10000 `re_9`; status 200, findings `[]`.
-- Broken stock: `update offers set free = free + 1 where id = 'proof-fuse'` → findings include `stock proof-fuse`; status 500.
-Cannot lie: the clean run must answer 200 with no findings, so a housekeeping that always reports is caught.
+- Broken stock: `update offers set free = free + 1 where id = 'proof-fuse'` → findings `stock proof-fuse`; status 500.
+- Broken ledger: buyer one pays amp ×1, `succeed(P)`, `syncOrder` (paid); then `delete from money` → findings `charge <that order>`; status 500.
+Cannot lie: the clean run must answer 200 with no findings, so a housekeeping that always reports is caught; every other run names its findings exactly, so a missing or extra one shows.
 
 ## Not proven here, and why
 
 - Card data never reaches us: Stripe's iframe holds it; no input type or table of ours has a card field.
-- The check route's gate: the order id comes only from the encrypted session cookie, which the route reads before anything else.
-- The app's database user may only EXECUTE functions: a grant in `schema.sql`, read by eye.
-- Free-plan limits and the firewall rule: provider settings, not code.
+- After paying, the browser empties only its own session: no database and no Stripe write; seen in the live check.
+- The app's role may only EXECUTE functions: a grant in `schema.sql`, read by eye.
+- Races between requests: PGlite runs one statement at a time, so two requests at once rest on the locks of design.md §5, not on a proof.
+- The address step's email field: a form, seen in the live check.
+- Free-plan limits, the firewall rule and the webhook's event list: provider settings, not code.
