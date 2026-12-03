@@ -252,7 +252,7 @@ Slice `features/checkout`, homes per `docs/organizational-pattern.md`:
 - `adapters/neon/store.ts`: `createStore(sql: Sql): Store`, one method per §5 function.
 - `adapters/stripe/bank.ts`: the `Bank`. `adapters/turnstile/botCheck.ts`: the `BotCheck`. `adapters/sanity/`: the `Catalog` (today's price reader).
 - `core/ports.ts`: the ports below, added beside today's. `core/types/order.ts`: the data types below. `core/rules/bankError.ts`: `BankError`.
-- `commands/`: `pay.ts`, `checkOrder.ts`, `releaseOrder.ts`, `syncOrder.ts`, `handleStripeEvent.ts`, `runHousekeeping.ts`. Each takes its input and only the ports it uses.
+- `commands/`: `pay.ts`, `checkOrder.ts`, `releaseOrder.ts`, `syncOrder.ts`, `handleStripeEvent.ts`, `runHousekeeping.ts`. Each takes its ports first (organizational pattern §2), then its input.
 - `server.ts` wires the real adapters and refreshes the cached stock list after commands that can mark paid, rebuild or add units. Routes in `app/` only call `server.ts`.
 
 PaymentIntent metadata, enough to rebuild the order: `order_id` (uuid), `lines` (`offer:qty:unit` joined by `,`), `ship` (`method:grosz`), `ship_to` (the address as JSON). Name and phone go in Stripe's `shipping`, email in `receipt_email`.
@@ -277,7 +277,7 @@ export type Payment = {
   failedCharges: number
   created: number                                  // epoch seconds
 }
-export type MoneyMove = { paymentId: string; kind: "refund" | "refund_failed" | "dispute"; amount: number; stripeId: string; at: number }
+export type MoneyMove = { paymentId: string; kind: "refund" | "refund_failed" | "dispute"; amount: number; stripeId: string; at: number }   // at: epoch seconds
 export type ReserveRefusal = "key_reused" | "too_many_holds" | "too_many_units" | "unknown_offer" | "sold" | "held" | "total_changed"
 export type PayInput = {
   idemKey: string; botToken: string; ipHash: string
@@ -288,12 +288,12 @@ export type PayInput = {
   sessionOrderId: string | null
 }
 export type PayResult =
-  | { ok: true; orderId: string; total: number; clientSecret: string; holdUntil: number }
+  | { ok: true; orderId: string; total: number; clientSecret: string; holdUntil: number }   // holdUntil and heldUntil: epoch ms
   | { ok: false; reason: "bot" | "no_price" | "paid_already" | "processing" | "bank_unavailable" | ReserveRefusal; total?: number; heldUntil?: number }
 
 // core/ports.ts
 export type Sql = (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>
-export type Store = { /* one method per §5 function and read; set by the build */ }
+export type Store = Record<string, unknown>   // one method per §5 function and read; the build sets them
 export type Bank = {
   createPayment(p: { amount: number; metadata: Record<string, string>; shipping: Payment["shipping"]; receiptEmail: string; idempotencyKey: string }): Promise<Payment>
   readPayment(id: string): Promise<Payment>
@@ -309,11 +309,13 @@ export type BotCheck = { verify(token: string): Promise<boolean> }
 export type Catalog = { prices(ids: string[]): Promise<{ id: string; title: string; unitGrosz: number | null }[]> }
 export type Clock = { now(): number }               // epoch ms
 
-// commands, with Ports = { store: Store; bank: Bank; catalog: Catalog; clock: Clock }
-pay(input: PayInput, ports: Ports & { botCheck: BotCheck }): Promise<PayResult>
-checkOrder(orderId: string, ports: Ports): Promise<OrderState>
-releaseOrder(orderId: string, ports: Ports): Promise<"expired" | "paid" | "held">
-syncOrder(paymentId: string, ports: Ports): Promise<void>
-handleStripeEvent(rawBody: string, signature: string, ports: Ports): Promise<200 | 400 | 500>
-runHousekeeping(authorization: string | null, ports: Ports & { cronSecret: string }): Promise<{ status: 200 | 401 | 500; findings: string[] }>
+export type Ports = { store: Store; bank: Bank; catalog: Catalog; clock: Clock }
+
+// commands: ports first, then input (docs/organizational-pattern.md §2)
+pay(ports: Ports & { botCheck: BotCheck }, input: PayInput): Promise<PayResult>
+checkOrder(ports: Ports, orderId: string): Promise<OrderState>
+releaseOrder(ports: Ports, orderId: string): Promise<"expired" | "paid" | "held">
+syncOrder(ports: Ports, paymentId: string): Promise<void>
+handleStripeEvent(ports: Ports, rawBody: string, signature: string): Promise<200 | 400 | 500>
+runHousekeeping(ports: Ports & { cronSecret: string }, authorization: string | null): Promise<{ status: 200 | 401 | 500; findings: string[] }>
 ```
