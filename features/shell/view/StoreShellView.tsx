@@ -6,7 +6,6 @@ import DrawersManager from "@/features/shell/ui/DrawersManager";
 import ActionBar from "@/features/shell/ui/ActionBar";
 import Footer from "@/features/shell/ui/Footer";
 import { WebVitals } from "@/platform/analytics/WebVitals";
-import { SpeedInsights } from "@/platform/analytics/SpeedInsights";
 import { AuthHintSync } from "@/features/auth";
 import { Suspense } from "react";
 import type { ComponentProps, ReactNode } from "react";
@@ -47,7 +46,6 @@ export default function StoreShellView({ children, catalogueDataRaw }: StoreShel
           <ActionBar />
           <AuthHintSync />
           <WebVitals />
-          <SpeedInsights />
         </Suspense>
       </div>
     </NuqsAdapter>
