@@ -2,8 +2,6 @@
 import { Montserrat } from "next/font/google";
 import { BrandLogo } from "@/features/shell";
 import GoogleAnalytics from "@/platform/analytics/GoogleAnalytics";
-import { SpeedInsights } from "@/platform/analytics/SpeedInsights";
-
 const montserrat = Montserrat({
   subsets: ["latin"],
   display: "swap",
@@ -29,7 +27,6 @@ export default function CheckoutLayout({
             {children}
           </div>
         </main>
-      <SpeedInsights />
       </body>
     </html>
   );
