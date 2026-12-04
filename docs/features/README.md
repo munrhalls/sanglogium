@@ -13,6 +13,7 @@ Read **before** exploring, not after — this answers "where does X live" and "w
 - `shipping`: courier rates, parcel rules, browser country detection.
 - `address`: address type, TERYT/Google checks and suggestions.
 - `checkout`: checkout steps, session, vendor-neutral payments (`adapters/stripe/` maps Stripe).
+- `sale`: the replacement checkout core. Price, stock, orders, payments, and the ledger live in one relational store. Sanity is not used. See `docs/features/sale.md`.
 - `order`: order document (schema, ADR-002 placement transaction, guest-order merge, anonymisation).
 - `profile`: user profile document (schema and every write).
 - `auth`: sign-in/up UI and flows, session guards, purpose-named account-security functions.
