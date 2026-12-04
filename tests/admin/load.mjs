@@ -32,7 +32,7 @@ const replaced = {
   stripe: `export { Stripe as default, Stripe } from '${standins}'`,
   resend: `export { Resend } from '${standins}'`,
   '@next/bundle-analyzer': 'export default () => (config) => config',
-  '@sentry/nextjs': 'export const withSentryConfig = (config) => config',
+  '@sentry/nextjs/config': 'export const withSentryConfig = (config) => config',
 }
 
 const SCHEME = 'admin-stand-in:'
