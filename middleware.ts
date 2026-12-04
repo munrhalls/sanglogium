@@ -80,7 +80,7 @@ export default async function middleware(request: NextRequest) {
 export const config = {
   matcher: [
     "/account/:path*",
-    "/((?!_next/static|_next/image|favicon.ico|studio|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
     "/(api|trpc)(.*)",
   ],
 };
