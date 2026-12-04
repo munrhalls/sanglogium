@@ -1,5 +1,21 @@
-# catalogue
+# Catalogue
+Category tree stored as `catalogueItem` documents in Sanity, built into `data/catalogue-index.json` by `npm run build` and read from that file for navigation, category paths and slug lookups.
 
-Next in this group: [product-search](../product-search/README.md)
+## Architecture
+```mermaid
+flowchart LR
+  A[Sanity items] --> B[Build script]
+  B --> C[Index JSON]
+  C --> D[Index adapter]
+  D --> E[Navigation]
+  D --> F[Category pages]
+  D --> G[Other slices]
+```
 
-**Index.** Build-time catalogue index and category navigation. Architecture: [catalogue-architecture](../catalogue-architecture.md). Code: [features/catalogue](../../../features/catalogue/). Generator: [scripts/build-catalogue-index.mjs](../../../scripts/build-catalogue-index.mjs).
+## How it works
+- `features/catalogue/schema/catalogueItemType.ts` defines `catalogueItem` with `title`, `type` (`link` or `header`), `slug`, `icon`, `sortOrder` and a `parent` reference; `studio/schema.ts` registers it.
+- `package.json` runs `scripts/build-catalogue-index.mjs` before `next build`; it rebuilds the tree from `parent` references (ordered by `sortOrder`), writes `data/catalogue-index.json` and exits 1 if there are no items or a child id is missing. Product `catalogueLocationKeys` that point at missing slots are only logged.
+- `features/catalogue/adapters/catalogue-index/catalogueIndex.ts` imports the JSON and checks its shape with `validateCatalogueIndex` (`core/rules/catalogue.ts`); an invalid file gives an empty tree. `features/catalogue/server.ts` exposes `resolveSlugToId`, `unrollDescendantKeys`, `getAllLeafKeys`, `getAllCategoryPaths`, `getCatalogueForNavigation`, `getCategoryLookup`, `getCategoryMetadata` and `getBreadcrumbLabels`.
+- `app/(store)/layout.tsx` passes `getCatalogueForNavigation()` to `features/shell/view/StoreShellView.tsx`, which renders `features/catalogue/view/CatalogueNavbarView.tsx` and, through `features/shell/ui/DrawersManager.tsx`, `CatalogueCarousel`; section links point to `/products/<root>/<slug>`.
+- `app/(store)/products/[...slug]/page.tsx` takes its static params from `getAllCategoryPaths()`. `core/rules/seo.ts` treats a `page` other than 1 as faceted (`isFacetedQuery`) and returns `/products/<slug>` from `canonicalCategoryPath`; `features/products/queries/getListingPage.ts` and `features/product-search/core/rules/searchMetadata.ts` import them.
+- `features/products/server.ts`, `features/product-search/server.ts` and `features/homepage/server.ts` import slug and category lookups from `features/catalogue/server`.
