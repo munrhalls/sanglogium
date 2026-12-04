@@ -3,12 +3,14 @@ import Stripe from 'stripe'
 import { stripe, toPaymentSnapshot } from './client'
 import type { PaymentEvent } from '@/features/checkout/core/types/checkoutTypes'
 
-export function parseWebhookEvent(
+const cryptoProvider = Stripe.createSubtleCryptoProvider()
+
+export async function parseWebhookEvent(
   rawBody: string,
   signature: string,
   secret: string
-): PaymentEvent {
-  const event = stripe.webhooks.constructEvent(rawBody, signature, secret)
+): Promise<PaymentEvent> {
+  const event = await stripe.webhooks.constructEventAsync(rawBody, signature, secret, undefined, cryptoProvider)
   const kind =
     event.type === 'payment_intent.succeeded'
       ? 'succeeded'

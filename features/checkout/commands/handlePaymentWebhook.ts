@@ -47,7 +47,7 @@ export async function handlePaymentWebhook(
 
   let event: PaymentEvent
   try {
-    event = ports.payments.parseWebhookEvent(input.rawBody, sig, webhookSecret)
+    event = await ports.payments.parseWebhookEvent(input.rawBody, sig, webhookSecret)
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error'
     await logEvent({ correlationId: 'webhook_unknown', slice: 'webhook', event: 'webhook_signature_failed', data: { error: message }, outcome: 'error' });

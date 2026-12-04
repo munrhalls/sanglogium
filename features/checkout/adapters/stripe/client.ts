@@ -14,6 +14,7 @@ export const stripe = new Stripe(stripeSecretKey, {
   // SDK types may lag behind API releases; runtime supports 2026-05-27.dahlia
   apiVersion: '2026-05-27.dahlia' as any,
   typescript: true,
+  httpClient: Stripe.createFetchHttpClient(),
 })
 
 export function toPaymentSnapshot(pi: Stripe.PaymentIntent): PaymentSnapshot {
