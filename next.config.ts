@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 import withBundleAnalyzer from "@next/bundle-analyzer";
+import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 import { withSentryConfig } from "@sentry/nextjs/config";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -116,6 +117,9 @@ const bundleAnalyzer = withBundleAnalyzer({
 });
 
 const config = bundleAnalyzer(nextConfig);
+
+// Gives `next dev` the Cloudflare bindings from wrangler.jsonc; no effect on builds.
+initOpenNextCloudflareForDev();
 
 // Sentry's build-time wrapper adds compile work that dev doesn't need.
 export default process.env.NODE_ENV === "development" ? config : withSentryConfig(config);

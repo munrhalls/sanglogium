@@ -106,3 +106,6 @@ tests/product-filtering/out/
 # personal work journal
 _project/project-management/work-record/
 
+# Cloudflare (OpenNext build output, wrangler local state)
+.open-next/
+.wrangler/

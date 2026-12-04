@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sanglogium",
+  "main": "worker.ts",
+  // worker.ts imports OpenNext's build output by this name; wrangler resolves it at bundle time.
+  "alias": { "opennext-worker": "./.open-next/worker.js" },
+  "compatibility_date": "2026-12-04",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  // The DO queue revalidates pages by calling this same Worker.
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "sanglogium" }],
+  "r2_buckets": [{ "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "sanglogium-opennext-cache" }],
+  "durable_objects": {
+    "bindings": [
+      { "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" },
+      { "name": "NEXT_TAG_CACHE_DO_SHARDED", "class_name": "DOShardedTagCache" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DOQueueHandler", "DOShardedTagCache"] }],
+  // Daily checkout sweep, 04:00 UTC (worker.ts `scheduled`).
+  "triggers": { "crons": ["0 4 * * *"] },
+  "placement": { "mode": "smart" },
+  // Workers Logs, so the cron sweep and errors are visible in the dashboard.
+  "observability": { "enabled": true },
+  "workers_dev": true
+}
