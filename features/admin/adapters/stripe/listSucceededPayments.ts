@@ -14,6 +14,7 @@ function getStripe(): Stripe {
       // SDK types may lag behind API releases; runtime supports 2026-05-27.dahlia
       apiVersion: '2026-05-27.dahlia' as any,
       typescript: true,
+      httpClient: Stripe.createFetchHttpClient(),
     })
   }
   return stripe

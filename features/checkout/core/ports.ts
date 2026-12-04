@@ -50,7 +50,7 @@ export type Payments = {
     rawBody: string,
     signature: string,
     secret: string
-  ) => PaymentEvent;
+  ) => Promise<PaymentEvent>;
   updatePaymentAmount: (
     paymentId: string,
     amount: number,
