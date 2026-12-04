@@ -2,6 +2,8 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "sanglogium",
   "main": "worker.ts",
+  // worker.ts imports OpenNext's build output by this name; wrangler resolves it at bundle time.
+  "alias": { "opennext-worker": "./.open-next/worker.js" },
   "compatibility_date": "2026-12-04",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
