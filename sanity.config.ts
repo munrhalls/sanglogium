@@ -1,4 +1,3 @@
-import { dataset, projectId } from "./platform/sanity/env";
 import { schema } from "./studio/schema";
 import { structure } from "./studio/structure";
 // import { colorInput } from "@sanity/color-input";
@@ -6,8 +5,11 @@ import { visionTool } from "@sanity/vision";
 import { defineConfig } from "sanity";
 import { structureTool } from "sanity/structure";
 
+const projectId = process.env.SANITY_STUDIO_PROJECT_ID;
+const dataset = process.env.SANITY_STUDIO_DATASET;
+if (!projectId || !dataset) throw new Error("Set SANITY_STUDIO_PROJECT_ID and SANITY_STUDIO_DATASET");
+
 const sanityConfig = defineConfig({
-  basePath: "/studio",
   projectId,
   dataset,
   schema: {
