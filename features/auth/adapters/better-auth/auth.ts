@@ -5,6 +5,7 @@ import { betterAuth } from "better-auth";
 import { kyselyAdapter } from "@better-auth/kysely-adapter";
 import { Kysely } from "kysely";
 import { LibsqlDialect } from "kysely-libsql";
+import { createClient } from "@libsql/client/web";
 import { nextCookies } from "better-auth/next-js";
 import { twoFactor } from "better-auth/plugins";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
@@ -41,12 +42,8 @@ function createDatabase() {
     );
   }
 
-  return new Kysely({
-    dialect: new LibsqlDialect({
-      url: databaseUrl,
-      authToken: process.env.TURSO_AUTH_TOKEN,
-    }),
-  });
+  const client = createClient({ url: databaseUrl, authToken: process.env.TURSO_AUTH_TOKEN });
+  return new Kysely({ dialect: new LibsqlDialect({ client }) });
 }
 
 validateDatabaseConfig();
@@ -83,6 +80,8 @@ export function createAuth(deps: AuthDeps) {
   // Emails go out after the answer, so how long an answer takes never shows whether an account exists.
   advanced: {
     backgroundTasks: { handler: (promise) => after(promise) },
+    // Cloudflare sets cf-connecting-ip; x-forwarded-for is better-auth's default and the Node fallback.
+    ipAddress: { ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"] },
   },
   session: {
     expiresIn: 60 * 60 * 24 * 7,
