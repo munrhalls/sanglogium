@@ -19,7 +19,7 @@ type SitemapEntry = MetadataRoute.Sitemap[number] & {
 
 export async function getSitemapEntries(ports: { catalog: Pick<CatalogPorts, 'getSitemapSlugs'> }): Promise<MetadataRoute.Sitemap> {
     try {
-      const { products, categories } = await ports.catalog.getSitemapSlugs();
+      const { products } = await ports.catalog.getSitemapSlugs();
 
       const productUrls = (products || []).map((p: any) => {
         const safeSlug = encodeURIComponent(p.slug);
@@ -32,23 +32,9 @@ export async function getSitemapEntries(ports: { catalog: Pick<CatalogPorts, 'ge
         };
       });
 
-      const categoryUrls = (categories || []).map((c: any) => {
-        const safeSlug = encodeURIComponent(c.slug);
-
-        return {
-          url: `${SITE_URL}/category/${safeSlug}`,
-          lastModified: c._updatedAt ? new Date(c._updatedAt) : new Date(),
-          changeFrequency: 'weekly',
-          priority: 0.7,
-        };
-      });
-
       const staticRoutes: SitemapEntry[] = [
         '', // Homepage
         '/products', // All Products Page
-        '/basket', // Cart Page
-        '/checkout', // Checkout Page
-        '/search', // Search Page
         '/about-us', // About Us
         '/contact', // Contact Us
         '/faq', // FAQ
@@ -74,7 +60,6 @@ export async function getSitemapEntries(ports: { catalog: Pick<CatalogPorts, 'ge
       return [
         ...staticRoutes,
         ...productUrls,
-        ...categoryUrls,
       ] as MetadataRoute.Sitemap;
     } catch (err) {
       console.error('Sitemap generation failed:', err);

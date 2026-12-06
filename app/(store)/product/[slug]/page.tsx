@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
-import { getProductPage, getProductMetadata, ProductView } from '@/features/products/server';
+import { getProductPage, getProductMetadata, ProductView, buildProductJsonLd, buildProductBreadcrumbJsonLd, serializeJsonLd } from '@/features/products/server';
 import { WishlistToggle } from '@/features/wishlist';
+import { urlFor } from '@/platform/sanity/imageUrl';
 
 interface ProductPageProps {
   params: Promise<{ slug: string }>;
@@ -17,12 +18,24 @@ export default async function ProductPage({ params }: ProductPageProps) {
     notFound();
   }
 
+  const siteUrl = 'https://sanglogium.com';
+  const jsonLd = serializeJsonLd({
+    '@context': 'https://schema.org',
+    '@graph': [
+      buildProductJsonLd(result.product, siteUrl, (source) => urlFor(source).url()),
+      buildProductBreadcrumbJsonLd(result.product, siteUrl),
+    ],
+  });
+
   return (
-    <ProductView
-      product={result.product}
-      relatedProducts={result.relatedProducts}
-      wishlistSlot={<WishlistToggle productId={result.product._id} variant="quiet" />}
-    />
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
+      <ProductView
+        product={result.product}
+        relatedProducts={result.relatedProducts}
+        wishlistSlot={<WishlistToggle productId={result.product._id} variant="quiet" />}
+      />
+    </>
   );
 }
 

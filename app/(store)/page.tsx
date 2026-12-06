@@ -4,6 +4,10 @@ import { getHomepage, getIemProductsBySlugs, HomepageView } from "@/features/hom
 
 export const revalidate = 3600;
 
+export const metadata = {
+  alternates: { canonical: "/" },
+};
+
 export default async function Page() {
   const data = await getHomepage();
   const iemsData = await getIemProductsBySlugs(HOME_12);

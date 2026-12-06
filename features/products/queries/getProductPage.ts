@@ -66,6 +66,9 @@ export async function getProductMetadata(ports: Pick<ProductPagePorts, 'catalog'
     return {
       title: optimizedTitle, // Browser-optimized title
       description: metaDescription,
+      alternates: {
+        canonical: `/product/${product.slug.current}`,
+      },
       // Additional SEO metadata
       openGraph: {
         title: seoTitle, // Full SEO title for social sharing

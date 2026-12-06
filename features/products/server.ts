@@ -35,3 +35,4 @@ export const getSitemapEntries = () => getSitemapEntriesQuery({ catalog });
 
 export { default as ListingView } from './view/ListingView';
 export { default as ProductView } from './view/ProductView';
+export { buildProductJsonLd, buildProductBreadcrumbJsonLd, serializeJsonLd } from './core/rules/buildProductJsonLd';
