@@ -31,7 +31,7 @@ solo over 18+ months.
 
 **Infrastructure:** Sentry (error monitoring & tracing) · Vercel Speed Insights (RUM)
 
-**Address Validation:** Google Maps Address Validation API
+**Address Validation:** GUS Teryt
 
 **Styling:** Tailwind CSS
 
