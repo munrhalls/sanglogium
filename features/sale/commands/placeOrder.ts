@@ -116,10 +116,10 @@ export async function placeOrder(ports: SalePorts, input: unknown): Promise<Plac
         if (existing.response.ok && existing.response.status === "confirming") {
           const order = await tx.getOrder(existing.response.orderId);
           if (order?.status === "confirmed" || order?.status === "shipped") {
-            return { tag: "replay" as const, response: { ...existing.response, status: "confirmed" } };
+            return { tag: "replay" as const, response: { ...existing.response, status: "confirmed" as const } };
           }
           if (order?.status === "declined" || order?.status === "cancelled") {
-            return { tag: "replay" as const, response: { ...existing.response, status: "declined" } };
+            return { tag: "replay" as const, response: { ...existing.response, status: "declined" as const } };
           }
         }
         return { tag: "replay" as const, response: existing.response };
