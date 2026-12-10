@@ -9,7 +9,8 @@
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   // The DO queue revalidates pages by calling this same Worker.
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "sanglogium" }],
-  "r2_buckets": [{ "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "sanglogium-opennext-cache" }],
+  // Page cache on KV (Workers Free, no card); R2 needs a card and has no usage cap.
+  "kv_namespaces": [{ "binding": "NEXT_INC_CACHE_KV", "id": "dd6ca0e8fe9748fb9eb8f499dd91d4f5" }],
   "durable_objects": {
     "bindings": [
       { "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" },
