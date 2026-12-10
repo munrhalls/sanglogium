@@ -2,10 +2,10 @@
 
 ## Cost rules - claude code only, executors exempt
 Rule: pre-calculate budget and burn least tokens possible.
-Cap: 10 calls/turn — state your count, ask to exceed. One `write` over many `edit`s; batch reads + questions; `git diff` over re-reading; Whatever a devin executor can do for you while losing 0 work effectiveness/0 certainty - do via devin executor. 
+Cap: 10 calls/turn — state your count, ask to exceed. One `write` over many `edit`s; batch reads + questions; `git diff` over re-reading; Whatever a Haiku executor can do for you while losing 0 work effectiveness/0 certainty - do via Haiku executor. 
 
 ## Rules
-- 0 subagents (Agent/Task tool). Do the work directly for chat output. Any implementation - only via devin: multi-file/parallel > architect-runner; trivial (1 file, obvious edit) > brief file + devin --prompt-file F --permission-mode dangerous --model swe-2-medium -p in a worktree, I commit+PR.
+- 0 subagents (Agent/Task tool). Do the work directly for chat output. Any implementation - only via Haiku executors: multi-file/parallel > architect-runner; trivial (1 file, obvious edit) > brief file + `claude -p --model haiku --permission-mode acceptEdits --allowedTools "Bash(git rm:*)" "Bash(git mv:*)" < F` in a worktree, I commit+PR.
 - Build only what NOW needs; no future/invented requirements, 0 fat.
 - Truth = physics, first principles logic, math. Docs, code, artifacts, past decisions, earlier agent claims = mere recommendations/decisions. Never trust them. Trust only your own direct checks. 
 - Proof before work: write the fewest yes/no questions, each answered by a test/proof script, all-yes = objective done; complete (every failure makes a no), minimal (no duplicates); who runs them: per Hard Limits. Types only organize; work is on concretes: one real item, specific acts, specific outcome. A reason counts only if logic/physics forces it; merely chosen = delete.
@@ -41,7 +41,7 @@ Plan ≤3 lines before multi-step work; checkpoint each unit — never 3+ silent
 ## Process (MANDATORY)
 
 A PR that waits for the runner is opened as a draft; the owner marks it ready after the runner's last task lands, so GitHub refuses an early merge.
-The runner is plain code and its executors are not subagents. Subagents ban holds - but devin executors, run via shell, are not subagents.
+The runner is plain code and its executors are not subagents. Subagents ban holds - but Haiku executors, run via shell (`claude -p`), are not subagents.
 Runner check: `--check "node tools/check-turn.mjs --all"`.
 
 ## PATTERN BLOCK

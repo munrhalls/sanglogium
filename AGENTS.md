@@ -8,7 +8,7 @@ PR checkboxes -> `/architect` -> runner -> human verify, all on the PR's own bra
 boxes to the architect, which writes one task file per executor into `_project/working-memory/` (gitignored, never
 committed), named `<wave><letter>-<name>.md`: tasks of the same wave run in parallel, waves run in order. From a checkout
 of the PR's branch the owner runs `node ~/work/global/workflow/run.mjs <PR> --check "node tools/check-turn.mjs --all"`
-(add `--dry` first to check the plan). The runner is plain code and its executors are not subagents. Subagents ban holds - but devin executors, run via shell, are not subagents. For each task the runner cuts a branch from the PR branch, runs a fresh executor on
+(add `--dry` first to check the plan). The runner is plain code and its executors are not subagents. Subagents ban holds - but Haiku executors, run via shell (`claude -p`), are not subagents. For each task the runner cuts a branch from the PR branch, runs a fresh executor on
 it (executors never commit, push or branch), merges it back into the PR branch when there is no conflict and the check
 passes, pushes, and adds a `human verify` checkbox under the matching box in the PR body. The owner verifies, then merges
 the PR into `main`.
