@@ -23,5 +23,7 @@
   "placement": { "mode": "smart" },
   // Workers Logs, so the cron sweep and errors are visible in the dashboard.
   "observability": { "enabled": true },
+  // Minify: without it the bundle's startup exceeds Cloudflare's startup CPU limit and deploy fails.
+  "minify": true,
   "workers_dev": true
 }
