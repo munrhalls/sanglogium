@@ -1,12 +1,8 @@
 import { defineCloudflareConfig } from "@opennextjs/cloudflare";
-import r2IncrementalCache from "@opennextjs/cloudflare/overrides/incremental-cache/r2-incremental-cache";
-import { withRegionalCache } from "@opennextjs/cloudflare/overrides/incremental-cache/regional-cache";
-import doQueue from "@opennextjs/cloudflare/overrides/queue/do-queue";
-import doShardedTagCache from "@opennextjs/cloudflare/overrides/tag-cache/do-sharded-tag-cache";
+import staticAssetsIncrementalCache from "@opennextjs/cloudflare/overrides/incremental-cache/static-assets-incremental-cache";
 
-// Cache setup per opennext.js.org/cloudflare/caching; bindings live in wrangler.jsonc.
+// Read-only cache of prerendered pages, served from Workers Static Assets: no R2, Durable Objects or queue.
+// Per opennext.js.org/cloudflare/caching: "Revalidation is not supported with this cache."
 export default defineCloudflareConfig({
-  incrementalCache: withRegionalCache(r2IncrementalCache, { mode: "long-lived" }),
-  queue: doQueue,
-  tagCache: doShardedTagCache({ baseShardSize: 12 }),
+  incrementalCache: staticAssetsIncrementalCache,
 });
