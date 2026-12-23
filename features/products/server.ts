@@ -7,7 +7,7 @@ import { getSitemapSlugs } from './adapters/sanity/getSitemapSlugs';
 import { getListingPage as getListingPageQuery, getListingMetadata as getListingMetadataQuery } from './queries/getListingPage';
 import { getProductPage as getProductPageQuery, getProductMetadata as getProductMetadataQuery } from './queries/getProductPage';
 import { getSitemapEntries as getSitemapEntriesQuery } from './queries/getSitemapEntries';
-import { resolveSlugToId, unrollDescendantKeys, getAllLeafKeys, getCategoryMetadata, getBreadcrumbLabels } from '@/features/catalogue/server';
+import { resolveSlugToId, unrollDescendantKeys, getAllLeafKeys, getAllCategoryPaths, getCategoryMetadata, getBreadcrumbLabels } from '@/features/catalogue/server';
 import { getFilterPanel } from '@/features/product-filtering/server';
 import type { CatalogPorts } from './core/ports';
 import type { ListingPorts } from './queries/getListingPage';
@@ -30,8 +30,9 @@ const listingPorts: ListingPorts = {
 export const getListingPage = (input: Parameters<typeof getListingPageQuery>[1]) => getListingPageQuery(listingPorts, input);
 export const getListingMetadata = (input: Parameters<typeof getListingMetadataQuery>[1]) => getListingMetadataQuery(listingPorts, input);
 export const getProductPage = (slug: string) => getProductPageQuery({ catalog }, slug);
-export const getProductMetadata = (slug: string) => getProductMetadataQuery({ catalog }, slug);
-export const getSitemapEntries = () => getSitemapEntriesQuery({ catalog });
+export const getProductMetadata = (slug: string, toImageUrl?: Parameters<typeof getProductMetadataQuery>[2]) =>
+  getProductMetadataQuery({ catalog }, slug, toImageUrl);
+export const getSitemapEntries = () => getSitemapEntriesQuery({ catalog, catalogue: { getAllCategoryPaths } });
 
 export { default as ListingView } from './view/ListingView';
 export { default as ProductView } from './view/ProductView';

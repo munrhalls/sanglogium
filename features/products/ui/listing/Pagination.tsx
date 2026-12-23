@@ -23,9 +23,17 @@ const PAGINATION_WRAPPER_CLASSES = 'mt-8 flex flex-col items-center gap-3';
 const PAGINATION_CAPTION_CLASSES = 'type-caption text-secondary-500';
 const PAGINATION_BUTTON_ROW_CLASSES = 'h-10';
 
-export function Pagination({ currentPage, totalPages, totalCount, perPage = 24 }: PaginationProps) {
-  const pathname = usePathname();
+export function Pagination(props: PaginationProps) {
   const searchParams = useSearchParams();
+  return <PaginationLinks {...props} query={searchParams.toString()} />;
+}
+
+interface PaginationLinksProps extends PaginationProps {
+  query: string;
+}
+
+export function PaginationLinks({ currentPage, totalPages, totalCount, perPage = 24, query }: PaginationLinksProps) {
+  const pathname = usePathname();
 
   const startItemFallback = totalCount === 0 ? 0 : (currentPage - 1) * perPage + 1;
   const endItemFallback = Math.min(currentPage * perPage, totalCount);
@@ -47,7 +55,7 @@ export function Pagination({ currentPage, totalPages, totalCount, perPage = 24 }
   }
 
   const hrefFor = (page: number): string => {
-    const params = new URLSearchParams(searchParams.toString());
+    const params = new URLSearchParams(query);
     if (page <= 1) {
       params.delete('page');
     } else {

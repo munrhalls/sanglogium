@@ -18,7 +18,7 @@ export function centsToDisplay(cents: number): number {
  * through the helpers below so the currency and number format never diverge
  * between surfaces.
  */
-const STORE_CURRENCY = "PLN";
+export const STORE_CURRENCY = "PLN";
 const STORE_LOCALE = "en-US";
 
 const priceFormatter = new Intl.NumberFormat(STORE_LOCALE, {

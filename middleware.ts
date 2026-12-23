@@ -19,6 +19,21 @@ function isPageNavigation(request: NextRequest): boolean {
 }
 
 export default async function middleware(request: NextRequest) {
+  // One public host: www, and plain http on the apex, redirect to https://sanglogium.com.
+  // GET and HEAD only: webhook POSTs must not redirect.
+  if (request.method === "GET" || request.method === "HEAD") {
+    const host = request.headers.get("host");
+    const insecure =
+      request.headers.get("x-forwarded-proto") === "http" ||
+      (request.headers.get("cf-visitor") ?? "").includes('"scheme":"http"');
+    if (host === "www.sanglogium.com" || (host === "sanglogium.com" && insecure)) {
+      return NextResponse.redirect(
+        new URL(request.nextUrl.pathname + request.nextUrl.search, "https://sanglogium.com"),
+        308
+      );
+    }
+  }
+
   const response = NextResponse.next();
   const pathname = request.nextUrl.pathname;
 

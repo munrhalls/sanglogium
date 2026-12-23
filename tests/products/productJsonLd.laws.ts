@@ -38,7 +38,7 @@ test('in-stock product: offer, description, images, specs', () => {
   assert.equal(jsonLd.url, `${SITE}/product/hd-600`);
   const offer = jsonLd.offers as Record<string, unknown>;
   assert.equal(offer.price, '399.00');
-  assert.equal(offer.priceCurrency, 'USD');
+  assert.equal(offer.priceCurrency, 'PLN');
   assert.equal(offer.availability, 'https://schema.org/InStock');
   assert.equal(offer.itemCondition, 'https://schema.org/NewCondition');
   assert.equal(jsonLd.description, 'Open reference headphones.');

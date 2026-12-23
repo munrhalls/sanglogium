@@ -11,7 +11,7 @@ interface ProductPageProps {
 export const revalidate = 300;
 
 export default async function ProductPage({ params }: ProductPageProps) {
-  const { slug } = await params;
+  const slug = decodeURIComponent((await params).slug);
   const result = await getProductPage(slug);
 
   if (!result.product) {
@@ -40,6 +40,6 @@ export default async function ProductPage({ params }: ProductPageProps) {
 }
 
 export async function generateMetadata({ params }: ProductPageProps) {
-  const { slug } = await params;
-  return getProductMetadata(slug);
+  const slug = decodeURIComponent((await params).slug);
+  return getProductMetadata(slug, (source) => urlFor(source).width(1200).url());
 }

@@ -2,7 +2,7 @@ import React, { Suspense } from 'react';
 import CategoryBreadcrumbsView from './CategoryBreadcrumbsView';
 import { ShopHeader } from '@/features/products/ui/listing/ShopHeader';
 import { NoResults } from '@/features/products/ui/listing/NoResults';
-import { Pagination } from '@/features/products/ui/listing/Pagination';
+import { Pagination, PaginationLinks } from '@/features/products/ui/listing/Pagination';
 import { ChunkedProductGrid } from '@/features/products/ui/listing/ChunkedProductGrid';
 import { ProductChunkView } from './ProductChunkView';
 import { FilterPanel, FilterSheet, ActiveFilters, SortControl } from '@/features/product-filtering';
@@ -95,7 +95,17 @@ export default function ListingView({
                   />
                 ))}
               />
-              <Suspense fallback={null}>
+              <Suspense
+                fallback={
+                  <PaginationLinks
+                    currentPage={effectivePage}
+                    totalPages={totalPages}
+                    totalCount={totalCount}
+                    perPage={perPage}
+                    query=""
+                  />
+                }
+              >
                 <Pagination
                   currentPage={effectivePage}
                   totalPages={totalPages}

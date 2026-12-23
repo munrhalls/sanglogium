@@ -1,5 +1,5 @@
 import { scopeOf, type FilterPanelData, type FilterPanelResult } from '@/features/product-filtering';
-import { isFacetedQuery, canonicalCategoryPath } from '@/features/catalogue';
+import { canonicalListingPath, canonicalCategoryPath } from '@/features/catalogue';
 import type { CatalogPorts } from '@/features/products/core/ports';
 import type { CategoryMetadata } from '@/features/products/core/types/productDataTypes';
 import type { Product } from '@/features/products/core/types/productTypes';
@@ -110,8 +110,7 @@ export async function getListingMetadata(ports: Pick<ListingPorts, 'catalogue' |
       return {
         title: 'All Products — Sang Logium',
         description: 'Browse the full Sang Logium catalogue of headphones, audio electronics, and accessories',
-        alternates: { canonical: '/products' },
-        robots: isFacetedQuery(query) ? { index: false, follow: true } : undefined,
+        alternates: { canonical: canonicalListingPath('/products', query) },
       };
     }
 
@@ -119,19 +118,18 @@ export async function getListingMetadata(ports: Pick<ListingPorts, 'catalogue' |
     const nodeId = ports.catalogue.resolveSlugToId(leafSlug);
 
     if (!nodeId) {
-      return { title: 'Category Not Found' };
+      return { title: 'Category Not Found', robots: { index: false, follow: true } };
     }
 
     const metadata = await ports.catalog.getCategoryMetadata(nodeId);
 
     if (!metadata) {
-      return { title: 'Category Not Found' };
+      return { title: 'Category Not Found', robots: { index: false, follow: true } };
     }
 
     return {
       title: `${metadata.name} — Sang Logium`,
-      description: `Browse ${metadata.name} headphones and audio equipment`,
-      alternates: { canonical: canonicalCategoryPath(slug) },
-      robots: isFacetedQuery(query) ? { index: false, follow: true } : undefined,
+      description: `${metadata.name} at Sang Logium: compare models, specifications and prices in PLN.`,
+      alternates: { canonical: canonicalListingPath(canonicalCategoryPath(slug), query) },
     };
 }

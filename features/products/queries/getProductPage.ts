@@ -5,6 +5,8 @@ import {
   generateSEOTitle,
   generateMetaDescription,
 } from '@/features/products/core/rules/titleOptimization';
+import { productDescription } from '@/features/products/core/rules/productDescription';
+import { productPath } from '@/platform/utils/productPath';
 
 interface ProductPagePorts {
   catalog: Pick<CatalogPorts, 'getProductBySlug' | 'getRelatedProducts'>;
@@ -37,7 +39,11 @@ export async function getProductPage(ports: ProductPagePorts, slug: string): Pro
     };
 }
 
-export async function getProductMetadata(ports: Pick<ProductPagePorts, 'catalog'>, slug: string) {
+export async function getProductMetadata(
+  ports: Pick<ProductPagePorts, 'catalog'>,
+  slug: string,
+  toImageUrl?: (source: ProductDetailData['image']) => string
+) {
     const product = await ports.catalog.getProductBySlug(slug);
 
     if (!product) {
@@ -58,16 +64,19 @@ export async function getProductMetadata(ports: Pick<ProductPagePorts, 'catalog'
     });
 
     const metaDescription = generateMetaDescription(
-      product.description,
+      productDescription(product),
       product.name,
       product.brand
     );
+
+    // Share image: the product image, when the route can turn it into a URL.
+    const images = toImageUrl && product.image ? [toImageUrl(product.image)] : undefined;
 
     return {
       title: optimizedTitle, // Browser-optimized title
       description: metaDescription,
       alternates: {
-        canonical: `/product/${product.slug.current}`,
+        canonical: productPath(product.slug.current),
       },
       // Additional SEO metadata
       openGraph: {
@@ -75,11 +84,13 @@ export async function getProductMetadata(ports: Pick<ProductPagePorts, 'catalog'
         description: metaDescription,
         type: 'website',
         siteName: 'Sang Logium',
+        ...(images && { images }),
       },
       twitter: {
         title: seoTitle, // Full title for Twitter cards
         description: metaDescription,
         card: 'summary_large_image',
+        ...(images && { images }),
       },
       // Structured data for search engines
       other: {
