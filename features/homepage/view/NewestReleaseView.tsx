@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { NewestReleaseData } from "@/features/homepage/core/types/homepageTypes";
 import { formatPrice } from "@/platform/utils/price";
+import { productPath } from "@/platform/utils/productPath";
 import { Carousel } from "@/platform/design/ui/carousel/CarouselRoot";
 import { CarouselTrack } from "@/platform/design/ui/carousel/CarouselTrack";
 import { CarouselSlide } from "@/platform/design/ui/carousel/CarouselSlide";
@@ -98,7 +99,7 @@ export default async function NewestReleaseView({ newestReleaseData }: NewestRel
                 )}
 
                 <Link
-                  href={`/product/${product.slug}`}
+                  href={productPath(product.slug)}
                   className="self-start px-8 py-3 uppercase tracking-editorial text-center border border-accent-600 bg-accent-600 text-secondary-900 rounded-md transition-all duration-200 hover:bg-transparent hover:text-secondary-900"
                 >
                   View Product

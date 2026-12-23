@@ -5,6 +5,7 @@ import type { Product } from "@/features/products/core/types/productTypes";
 import { Price } from "@/platform/design/ui/Price";
 import { BasketControls } from "@/features/basket";
 import { centsToDisplay } from "@/platform/utils/price";
+import { productPath } from "@/platform/utils/productPath";
 
 export type CardAction = (productId: string, className: string) => React.ReactNode;
 
@@ -40,7 +41,7 @@ export function ProductCard({
         {cardAction?.(product._id, "absolute right-1 top-1 z-20")}
 
         <Link
-          href={`/product/${product.slug.current}`}
+          href={productPath(product.slug.current)}
           className="block"
           aria-label={product.name}
         >

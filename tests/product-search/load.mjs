@@ -38,7 +38,7 @@ const SWAPS = {
     'export async function headers() { return new Headers({ "x-forwarded-for": globalThis.__searchVisitor ?? `proof-visitor-${++n}` }) }',
   ].join('\n'),
   '@/features/catalogue/server': `export * from ${at('features/catalogue/adapters/catalogue-index/catalogueIndex.ts')}`,
-  '@/features/catalogue': `export { isFacetedQuery, canonicalCategoryPath } from ${at('features/catalogue/core/rules/seo.ts')}`,
+  '@/features/catalogue': `export { isFacetedQuery, canonicalListingPath, canonicalCategoryPath } from ${at('features/catalogue/core/rules/seo.ts')}`,
   '@/features/product-filtering': [
     `export { isCategory, CATEGORIES, CATEGORY_LABELS } from ${at('features/product-filtering/core/definitions/category.ts')}`,
     `export { scopeOf } from ${at('features/product-filtering/core/rules/scopeOf.ts')}`,

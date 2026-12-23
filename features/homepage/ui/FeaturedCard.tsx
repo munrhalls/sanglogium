@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { BasketControls } from "@/features/basket";
 import { formatPrice } from "@/platform/utils/price";
+import { productPath } from "@/platform/utils/productPath";
 import type { FeaturedProduct } from "@/features/homepage/core/types/homepageTypes";
 
 interface FeaturedCardProps {
@@ -24,7 +25,7 @@ export const FeaturedCard = ({ product, idx }: FeaturedCardProps) => {
 
   return (
     <article className="group card-product-dark flex h-full min-w-0 flex-col overflow-hidden !p-0">
-      <Link href={`/product/${product.slug}`} className="flex flex-grow flex-col">
+      <Link href={productPath(product.slug)} className="flex flex-grow flex-col">
         <figure className="relative flex aspect-[5/3] w-full items-center justify-center overflow-hidden bg-surface-productImage">
           <span className="type-product-brand absolute left-3 top-3 z-10 text-brand-900">
             {product.brand.name}

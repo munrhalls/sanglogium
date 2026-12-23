@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next';
 import type { CatalogPorts } from '@/features/products/core/ports';
+import { productPath } from '@/platform/utils/productPath';
 
 const SITE_URL = 'https://sanglogium.com';
 
@@ -17,20 +18,25 @@ type SitemapEntry = MetadataRoute.Sitemap[number] & {
   priority?: number;
 };
 
-export async function getSitemapEntries(ports: { catalog: Pick<CatalogPorts, 'getSitemapSlugs'> }): Promise<MetadataRoute.Sitemap> {
+export async function getSitemapEntries(ports: {
+  catalog: Pick<CatalogPorts, 'getSitemapSlugs'>;
+  catalogue: { getAllCategoryPaths: () => string[][] };
+}): Promise<MetadataRoute.Sitemap> {
     try {
       const { products } = await ports.catalog.getSitemapSlugs();
 
-      const productUrls = (products || []).map((p: any) => {
-        const safeSlug = encodeURIComponent(p.slug);
+      const categoryUrls: SitemapEntry[] = ports.catalogue.getAllCategoryPaths().map((path) => ({
+        url: `${SITE_URL}/products/${path.join('/')}`,
+        changeFrequency: 'weekly' as ChangeFreq,
+        priority: 0.8,
+      }));
 
-        return {
-          url: `${SITE_URL}/product/${safeSlug}`,
-          lastModified: p._updatedAt ? new Date(p._updatedAt) : new Date(),
-          changeFrequency: 'weekly',
-          priority: 0.8,
-        };
-      });
+      const productUrls = (products || []).map((p: any) => ({
+        url: `${SITE_URL}${productPath(p.slug)}`,
+        lastModified: p._updatedAt ? new Date(p._updatedAt) : undefined,
+        changeFrequency: 'weekly',
+        priority: 0.8,
+      }));
 
       const staticRoutes: SitemapEntry[] = [
         '', // Homepage
@@ -44,7 +50,6 @@ export async function getSitemapEntries(ports: { catalog: Pick<CatalogPorts, 'ge
         '/privacy-policy', // Privacy Policy
       ].map((route) => ({
         url: `${SITE_URL}${route}`,
-        lastModified: new Date(),
         changeFrequency:
           route === '' || route === '/products'
             ? ('daily' as ChangeFreq)
@@ -59,10 +64,11 @@ export async function getSitemapEntries(ports: { catalog: Pick<CatalogPorts, 'ge
 
       return [
         ...staticRoutes,
+        ...categoryUrls,
         ...productUrls,
       ] as MetadataRoute.Sitemap;
     } catch (err) {
       console.error('Sitemap generation failed:', err);
-      return [{ url: SITE_URL, lastModified: new Date() }];
+      return [{ url: SITE_URL }];
     }
 }

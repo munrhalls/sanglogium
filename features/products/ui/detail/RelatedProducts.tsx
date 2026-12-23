@@ -5,6 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { sanityImageLoader } from '@/platform/sanity/imageLoader';
 import { formatPrice } from '@/platform/utils/price';
+import { productPath } from '@/platform/utils/productPath';
 
 interface RelatedProduct {
   _id: string;
@@ -45,7 +46,7 @@ export function RelatedProducts({ products, currentProductName }: RelatedProduct
             className="w-56 flex-shrink-0 snap-start"
           >
             <Link
-              href={`/products/${product.slug.current}`}
+              href={productPath(product.slug.current)}
               className="block card-product-dark group"
             >
               {/* Product Image */}

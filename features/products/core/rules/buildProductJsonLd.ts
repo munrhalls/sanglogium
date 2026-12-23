@@ -1,25 +1,12 @@
 import type { ProductDetailData } from '@/features/products/core/types/productTypes';
+import { productDescription } from '@/features/products/core/rules/productDescription';
+import { productPath } from '@/platform/utils/productPath';
+import { STORE_CURRENCY } from '@/platform/utils/price';
 
 type JsonObject = Record<string, unknown>;
 
 const MAX_DESCRIPTION_CHARS = 500;
 const MAX_ADDITIONAL_PROPERTIES = 15;
-
-// description is Portable Text (array of blocks); also tolerate a plain string.
-function portableTextToPlain(description: unknown): string {
-  if (typeof description === 'string') return description.trim();
-  if (!Array.isArray(description)) return '';
-  const text = description
-    .map((block) =>
-      Array.isArray(block?.children)
-        ? block.children.map((child: { text?: string }) => child?.text ?? '').join('')
-        : ''
-    )
-    .join(' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return text;
-}
 
 export function serializeJsonLd(data: JsonObject): string {
   return JSON.stringify(data).replace(/</g, '\\u003c');
@@ -30,7 +17,7 @@ export function buildProductJsonLd(
   siteUrl: string,
   toImageUrl?: (source: ProductDetailData['image']) => string
 ): JsonObject {
-  const productUrl = `${siteUrl}/product/${product.slug.current}`;
+  const productUrl = `${siteUrl}${productPath(product.slug.current)}`;
   const availableStock = product.stock - product.reservedStock;
 
   const jsonLd: JsonObject = {
@@ -43,7 +30,8 @@ export function buildProductJsonLd(
       '@type': 'Offer',
       url: productUrl,
       price: (product.price_data.unit_amount / 100).toFixed(2),
-      priceCurrency: product.price_data.currency.toUpperCase(),
+      // Checkout charges this currency; the stored currency field is not what the shopper pays.
+      priceCurrency: STORE_CURRENCY,
       availability:
         availableStock > 0
           ? 'https://schema.org/InStock'
@@ -56,7 +44,7 @@ export function buildProductJsonLd(
     jsonLd.brand = { '@type': 'Brand', name: product.brand.name };
   }
 
-  const description = portableTextToPlain(product.description);
+  const description = productDescription(product);
   if (description) {
     jsonLd.description =
       description.length <= MAX_DESCRIPTION_CHARS
