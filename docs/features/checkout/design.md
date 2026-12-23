@@ -40,7 +40,7 @@ Free-plan ceilings [V]:
 - Neon Free: 100 CU-hours a month, at least 0.25 CU while awake, sleeps after 5 idle minutes; going over suspends the database until the next month.
   - Awake all month: 0.25 × 720 h = 180 CU-h, so the quota ends on day 17.
   - A lone checkout keeps it awake for its own few minutes plus 5 idle ones, ≈ 0.03 CU-h: about 3,000 a month, ~100 a day. Checkouts close together share one wake. The daily housekeeping adds one wake a day.
-- Vercel Hobby: 1M function calls a month; going over pauses the project for up to 30 days. A checkout makes about 5 calls, so storefront traffic reaches this first.
+- Cloudflare Workers Paid (already paid, $0 extra): 10M requests a month included; past that Cloudflare bills per million. A checkout makes about 5 requests, so storefront traffic reaches this first.
 - Turnstile Free: unlimited challenges, up to 20 widgets.
 - Stripe test mode: nothing is charged.
 
@@ -53,25 +53,25 @@ Free-plan ceilings [V]:
 
 A drop, e.g. 1,000 buyers in one minute for 10 units: at most 10 holds succeed and at most 10 PaymentIntents are created, whatever the arrival rate. Every other Pay runs one update that matches no row, so it holds no stock lock.
 
-Verdict: one Next.js app on Vercel and one Neon Postgres. Speed never limits this shop; the free compute does, at ~100 lone checkouts a day, far above a boutique's order count.
+Verdict: one Next.js app on Cloudflare Workers and one Neon Postgres. Speed never limits this shop; the free compute does, at ~100 lone checkouts a day, far above a boutique's order count.
 
 ## 3. Parts
 
 | Part | Needed because | Cost |
 |---|---|---|
-| Next.js app on Vercel Hobby | pages, the checkout API, the daily cron | $0 [V] |
+| Next.js app on Cloudflare Workers (OpenNext) | pages, the checkout API, the daily cron | $0 extra |
 | Neon Postgres Free | one transaction holds stock, order and total together | $0 [V] |
 | Stripe | takes the card, moves the money | $0 in test mode |
 | Cloudflare Turnstile | a bot check before the only anonymous write | $0 [V] |
-| Vercel firewall, one rate-limit rule | stops one-IP floods before functions run | $0 [V] |
+| Workers rate-limiting binding, one rule | stops one-IP floods before the database | $0 |
 
-Kept from today: Sanity (product content, prices, titles), AlleKurier (the shipping quote), the iron-session cookie (checkout state), Vercel Cron (already calls `/api/checkout/sweep` daily), Sentry (records route errors).
+Kept from today: Sanity (product content, prices, titles), AlleKurier (the shipping quote), the iron-session cookie (checkout state), the Worker's cron trigger (`0 4 * * *` in `wrangler.jsonc`, calls `/api/checkout/sweep`), Sentry (records route errors).
 
 The app talks to Neon over Neon's HTTP driver. Each database step is one SQL function call, which is one transaction, so there is no connection pool to exhaust. Neon and the functions run in the same region [C: Frankfurt].
 
 Not used, because no requirement needs them: queue, cache server, second database, email service, backup copies (§8).
 
-The owner sets up once: a Neon Free project in Frankfurt with a role `checkout_app`, whose connection string is `CHECKOUT_DATABASE_URL`, and `schema.sql` run once in Neon's SQL editor; a Turnstile widget (`NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`; local development uses Cloudflare's always-pass test keys); a random `CHECKOUT_SECRET`; the 7 event types on Stripe's webhook endpoint (§7); the firewall rule (§6).
+The owner sets up once: a Neon Free project in Frankfurt with a role `checkout_app`, whose connection string is `CHECKOUT_DATABASE_URL`, and `schema.sql` run once in Neon's SQL editor; a Turnstile widget (`NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`; local development uses Cloudflare's always-pass test keys); a random `CHECKOUT_SECRET`; the 7 event types on Stripe's webhook endpoint (§7); the rate-limit rule (§6).
 
 ## 4. Data
 
@@ -157,10 +157,10 @@ Reads: `stock()` (per offer: unsold = free + held), `order_view(order_id)`, `ord
 |---|---|---|
 | `POST /api/checkout/orders` | Turnstile token, verified with Cloudflare; fails closed [C] | pay (§7) |
 | `POST /api/webhooks/stripe` (today's path) | Stripe signature | sync |
-| `GET /api/checkout/sweep` (today's path, Vercel Cron daily) | `CRON_SECRET` bearer | housekeeping |
+| `GET /api/checkout/sweep` (today's path, the Worker's daily cron) | `CRON_SECRET` bearer | housekeeping |
 | storefront stock | none | the cached `stock()` list: one list, no parameters, so nobody can force a miss; the database is read only after a refresh. If that read fails, items show as available and Pay decides. |
 
-No other route reaches the database: after paying, the page learns the outcome from Stripe and the server writes only the session (§7). `CHECKOUT_SECRET` keys the IP hashes. Firewall rule [C]: per IP, 20 requests a minute to `/api/checkout/*`.
+No other route reaches the database: after paying, the page learns the outcome from Stripe and the server writes only the session (§7). `CHECKOUT_SECRET` keys the IP hashes. Rate-limit rule [C]: per IP, 20 requests a minute to `/api/checkout/*`.
 
 ## 7. Flows
 
@@ -189,7 +189,7 @@ Stripe cancels a PaymentIntent in requires_payment_method, requires_confirmation
 
 **Stripe events**: 7 types: payment_intent.succeeded, .payment_failed, .canceled; charge.refunded, charge.refund.updated, charge.dispute.funds_withdrawn, .funds_reinstated. Stripe's webhook endpoint subscribes to exactly these. Check the signature, sync that PaymentIntent, answer 200; an error answers 500 so Stripe retries. The event only triggers a fresh read, so lost, repeated, reordered or early events do no harm.
 
-**Housekeeping** (daily by Vercel Cron; run it at once after a database restore):
+**Housekeeping** (daily by the Worker's cron; run it at once after a database restore):
 1. `release` every order in `ended_holds(now)`. This also finds payments whose events were lost.
 2. Stripe's lists of the last 30 days: each succeeded PaymentIntent with an `order_id`: no such order → `rebuild_paid`, titles from Sanity (a product no longer there gets its id as title); an order not yet paid → sync. Each refund or dispute missing from the ledger → sync its PaymentIntent.
 3. `checks()`.
@@ -231,16 +231,17 @@ No backup copies: every paid order is whole on its Stripe PaymentIntent and ever
 | Pay less | Sanity prices and the session's quote; the total must equal the one shown; the server sets the amount |
 | Forged or replayed Stripe events | signature; events only trigger a fresh read |
 | Act on someone else's order | the order id lives only in the buyer's encrypted session cookie |
-| Flood from one IP | firewall rule |
+| Flood from one IP | rate-limit rule |
 
 ## 10. Limits that remain
 
-- Many IPs plus paid bot-solving can still use up the free quotas; e.g. 100 requests/s uses Vercel's 1M monthly calls in under 3 hours. Checkout then stops until the quota resets; money and stock stay right. $0 buys no headroom.
+- Many IPs plus paid bot-solving can still burn quotas. The gates keep them off the database, so money and stock stay right, but every request counts against Workers Paid's 10M a month, and past that Cloudflare bills, so a long flood costs money. $0 buys no headroom.
 - Buyers sharing one public IP (mobile networks) share the 3-open-holds cap.
 - An abandoned order keeps its personal data until it is released: by the next Pay for the same item or the next daily housekeeping.
 - Without Stripe's webhook (local development without `stripe listen`), a paid order stays awaiting payment until a later Pay, a release or housekeeping reads Stripe; the buyer's page shows it paid at once.
 - Until the owner page exists, stock changes are `add_units` calls the agent or the developer runs.
-- Vercel Hobby keeps function logs for 1 hour [V]; Sentry keeps the errors.
+- Workers Logs (on in `wrangler.jsonc`) record route errors and housekeeping's findings.
+- The cached stock list (§6, §7) needs a store a Worker can write at run time; the app's incremental cache is read-only static assets. Its home is chosen in the storefront step; until then Pay alone decides availability.
 - Going live adds Stripe's per-sale fees and needs a host whose free plan allows selling (not checked).
 
 ## 11. Not in this build
@@ -249,7 +250,7 @@ BLIK (stays possible because the browser confirms; Stripe's server-side confirm 
 
 ## 12. Choices [C]
 
-Hold 15 min · ≤ 5 units per order · ≤ 3 open holds per IP · 5 failed charges cancel · 3DS on every card · automatic capture (BLIK can't do manual capture [V]; stock is held before payment) · Turnstile fails closed · firewall 20/min per IP on `/api/checkout/*` · housekeeping daily at 04:00 by the existing cron · Frankfurt region.
+Hold 15 min · ≤ 5 units per order · ≤ 3 open holds per IP · 5 failed charges cancel · 3DS on every card · automatic capture (BLIK can't do manual capture [V]; stock is held before payment) · Turnstile fails closed · rate limit 20/min per IP on `/api/checkout/*` · housekeeping daily at 04:00 by the existing cron · Frankfurt region.
 
 ## 13. Code shape
 

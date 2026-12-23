@@ -3,8 +3,8 @@
 
 Scope: proves the locked design ([design.md](design.md)) on stock, money and gates, written before the build. Looks, wording, emails and the old flow are outside it.
 
-Run: `npm run proof:checkout-sql`. It runs the 8 proof files below with `node:test`; exit 0 means every proof said yes.
-Now (red): proof 0 passes, because it tests the stand-in bank and not the shop. Proofs 1–15 fail with "schema not built yet" until the build lands.
+Run: `npm run proof:checkout-sql`. It runs proofs 0–15 with `node:test` on this machine, with no network and no setup; exit 0 means every proof said yes. Proof 16 needs many real connections, so it runs on its own (`npm run proof:checkout-race`) against a real Postgres: in CI, a Postgres service container.
+Now: none is written yet. They come in the next step, before any build. Then proof 0 passes, because it tests the stand-in bank and not the shop, and the rest fail with "schema not built yet" until the build lands.
 
 ## Why a yes can be trusted
 
@@ -28,7 +28,7 @@ Now (red): proof 0 passes, because it tests the stand-in bank and not the shop. 
   - The bank is design.md §13's `Bank` with Stripe's rules (proof 0). Payments are `pi_1`, `pi_2`, … in creation order, with client secret `pi_1_secret` and, once succeeded, charge `ch_1`.
   - Stripe's side, not recorded in `calls`: `succeed(id)`, `fail(id)` (one failed charge), `process(id)`, `dark()` and `light()` (no answers, then answers again), `addMove(move)` (a refund or dispute), `seed(payment)`, `event(type, paymentId)` (a signed body), `peek(id)`, and `onCreate` (runs inside `createPayment`, before the payment exists).
 - `tests/checkout/fixture.mjs`: the fixture below; `world()` (a fresh database with the fixture stock, fresh stand-ins and the cron secret); `payInput(buyer, lines, expectedTotal, extra)` (a Pay input with a new idemKey; `lines` as `{ offerId: qty }`).
-- Proof files: `bank-rules`, `stock`, `pay`, `release`, `sync`, `gates`, `caps`, `housekeeping`, each `tests/checkout/<name>.test.ts`.
+- Proof files: `bank-rules`, `stock`, `pay`, `release`, `sync`, `gates`, `caps`, `housekeeping`, `race`, each `tests/checkout/<name>.test.ts`.
 
 ## Fixture: real format, alien content
 
@@ -152,11 +152,16 @@ Every test runs `runHousekeeping(ports, "Bearer proof-cron")` after its setup an
 - Broken ledger: buyer one pays amp ×1, `succeed(P)`, `syncOrder` (paid); then `delete from money` → findings `charge <that order>`; status 500.
 Cannot lie: the clean run must answer 200 with no findings, so a housekeeping that always reports is caught; every other run names its findings exactly, so a missing or extra one shows.
 
+### 16. Does a real rush sell each unit once? `race`
+Runs against a real Postgres that has run `schema.sql`; each call has its own connection and all start together.
+- 20 `reserve` calls for amp ×1 at once, each with its own idem_key and ip_hash → exactly 1 ok and 19 refused `held`; amp `free` 0; one order line holds amp.
+- 10 `reserve` calls at once with the same idem_key, ip_hash and body → all 10 ok with one order id; one order exists.
+Cannot lie: the calls overlap on separate connections, so a hold that reads and then writes sells amp twice; the 19 refusals show the calls really reached the database.
+
 ## Not proven here, and why
 
 - Card data never reaches us: Stripe's iframe holds it; no input type or table of ours has a card field.
 - After paying, the browser empties only its own session: no database and no Stripe write; seen in the live check.
 - The app's role may only EXECUTE functions: a grant in `schema.sql`, read by eye.
-- Races between requests: PGlite runs one statement at a time, so two requests at once rest on the locks of design.md §5, not on a proof.
 - The address step's email field: a form, seen in the live check.
 - Free-plan limits, the firewall rule and the webhook's event list: provider settings, not code.
