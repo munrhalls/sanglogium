@@ -27,6 +27,25 @@ test('the same idempotency key twice gives one payment, and a new key gives a se
   assert.equal(b.peek('pi_2').status, 'requires_payment_method')
 })
 
+test('a replay answers with the first response', async () => {
+  const c = clock(START)
+  const b = bank(c)
+  await b.createPayment(payIn('k1'))
+  b.succeed('pi_1')
+  const replay = await b.createPayment(payIn('k1'))
+  assert.equal(replay.status, 'requires_payment_method')
+  assert.equal(replay.id, 'pi_1')
+  assert.equal(b.peek('pi_1').status, 'succeeded')
+})
+
+test('a key reused with another amount is refused', async () => {
+  const c = clock(START)
+  const b = bank(c)
+  await b.createPayment(payIn('k1'))
+  await assert.rejects(async () => b.createPayment({ ...payIn('k1'), amount: 999 }), (e) => e.kind === 'refused')
+  assert.equal((await b.createPayment(payIn('k1'))).id, 'pi_1')
+})
+
 test('an unpaid payment can be canceled, and after that succeeding it is refused and it stays canceled', async () => {
   const c = clock(START)
   const b = bank(c)
