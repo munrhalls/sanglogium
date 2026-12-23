@@ -129,7 +129,7 @@ run(async () => {
     if (ASKED.includes('L3')) {
       const findings = (await Promise.all(shop.map(async (p) => {
         const href = productHref(p.slug)
-        if (href !== `/product/${p.slug}`) return `"${p.name}" links to ${href}, which is not its product page`
+        if (href !== `/product/${encodeURIComponent(p.slug)}`) return `"${p.name}" links to ${href}, which is not its product page`
         const page = await products.getProductPage(p.slug)
         return productFinding(p, page.product)
       }))).filter(Boolean)
