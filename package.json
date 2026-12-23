@@ -17,6 +17,7 @@
     "ts-check:watch": "tsc --noEmit --watch",
     "analyze": "ANALYZE=true npm run build",
     "proof:checkout": "node --experimental-strip-types --import ./tools/alias-loader.mjs --import ./tests/checkout/load.mjs tests/checkout/payment-order.test.ts",
+    "proof:checkout-sql": "node --experimental-strip-types --import ./tools/alias-loader.mjs --test tests/checkout/bank-rules.test.ts",
     "proof:account": "node tests/account/run-all.mjs"
   },
   "dependencies": {
@@ -68,6 +69,7 @@
     "zustand": "^5.0.14"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@types/babel__generator": "^7.6.8",
     "@types/babel__template": "^7.4.4",
     "@types/hast": "^3.0.4",

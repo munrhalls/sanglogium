@@ -4,7 +4,7 @@
 Scope: proves the locked design ([design.md](design.md)) on stock, money and gates, written before the build. Looks, wording, emails and the old flow are outside it.
 
 Run: `npm run proof:checkout-sql`. It runs proofs 0–15 with `node:test` on this machine, with no network and no setup; exit 0 means every proof said yes. Proof 16 needs many real connections, so it runs on its own (`npm run proof:checkout-race`) against a real Postgres: in CI, a Postgres service container.
-Now: none is written yet. They come in the next step, before any build. Then proof 0 passes, because it tests the stand-in bank and not the shop, and the rest fail with "schema not built yet" until the build lands.
+Now: proof 0 passes; it tests the stand-in bank, not the shop. Proofs 1–15 are written in the build's last step, after the commands exist, because the import gate refuses an import of a module that does not exist yet. Their writers see only this file, never the code, so a proof still cannot be shaped to the build.
 
 ## Why a yes can be trusted
 
@@ -47,6 +47,8 @@ Now: none is written yet. They come in the next step, before any build. Then pro
 
 ### 0. Does the bank stand-in keep Stripe's rules? `bank-rules`
 - The same idempotency key twice gives one payment; a new key gives a second.
+- A repeated key answers with the first response, even after the payment succeeded; `peek` shows it succeeded.
+- The same key with another amount throws `refused`; with the first amount it answers again.
 - Cancel an unpaid payment → canceled. `succeed` it afterwards → throws `refused`; it stays canceled.
 - `succeed` a payment, then cancel it → throws `refused`; it stays succeeded.
 - `process` a payment, then cancel it → throws `refused`; it stays processing.
