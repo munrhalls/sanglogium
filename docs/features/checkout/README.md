@@ -31,9 +31,9 @@ flowchart LR
 ## Build order
 One pull request each, in this order; each starts only after the one before is merged.
 1. One plan: a single design, matched to Cloudflare Workers, with a race proof. (done)
-2. Red proofs: the in-process Postgres (PGlite), the stand-ins, the fixture and proofs 0–15. Proof 0 passes; 1–15 fail. Needs the owner to install `@electric-sql/pglite` as a dev dependency.
-3. Database: `schema.sql` and `store.ts`. The SQL-level proofs pass, and proof 16 runs in CI against a Postgres service. Needs `pg` as a dev dependency.
-4. Commands and the Stripe and Turnstile adapters: proofs 0–15 pass; CI runs `proof:checkout-sql` on every pull request.
+2. Proof harness: the in-process Postgres (PGlite), the stand-ins and proof 0, which passes. (done)
+3. Build: `schema.sql`, `store.ts`, the Stripe and Turnstile adapters and the commands; then the fixture and proofs 1–15, written from proofs.md alone. Proofs 0–15 pass.
+4. CI and the race: CI runs `proof:checkout-sql` on every pull request, and proof 16 runs against a Postgres service. Needs `pg` as a dev dependency.
 5. Wiring: routes, the Payment Element before the PaymentIntent, Turnstile, the email field. The owner sets up Neon, Turnstile, the secrets and Stripe's 7 webhook events; stock moves out of Sanity once; one live test purchase.
 6. Cleanup: delete the old flow, `proof-book.md`, its sentence tests and its CI job.
 
