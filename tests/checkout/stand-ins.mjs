@@ -55,8 +55,8 @@ export function bank(clock) {
   const calls = []
   const payments = new Map() // id -> Payment, in creation order
   const moves = [] // MoneyMove, in the order added
-  const createKeys = new Map() // createPayment idempotency key -> payment id
-  const cancelKeys = new Map() // cancelPayment idempotency key -> payment id
+  const createKeys = new Map() // createPayment idempotency key -> { amount, response }
+  const cancelKeys = new Map() // cancelPayment idempotency key -> response
   let n = 0
   let isDark = false
 
@@ -77,7 +77,11 @@ export function bank(clock) {
 
     async createPayment(p) {
       guarded('createPayment', [p])
-      if (createKeys.has(p.idempotencyKey)) return copy(payments.get(createKeys.get(p.idempotencyKey)))
+      const seen = createKeys.get(p.idempotencyKey)
+      if (seen) {
+        if (p.amount !== seen.amount) throw bankError('refused', 'idempotency key reused with other parameters')
+        return copy(seen.response)
+      }
       await b.onCreate?.(p)
       n += 1
       const id = 'pi_' + n
@@ -94,8 +98,9 @@ export function bank(clock) {
         failedCharges: 0,
         created: Math.floor(clock.now() / 1000),
       })
-      createKeys.set(p.idempotencyKey, id)
-      return copy(payments.get(id))
+      const response = copy(payments.get(id))
+      createKeys.set(p.idempotencyKey, { amount: p.amount, response })
+      return copy(response)
     },
 
     async readPayment(id) {
@@ -105,12 +110,13 @@ export function bank(clock) {
 
     async cancelPayment(id, idempotencyKey) {
       guarded('cancelPayment', [id, idempotencyKey])
-      if (cancelKeys.has(idempotencyKey)) return copy(find(cancelKeys.get(idempotencyKey)))
+      if (cancelKeys.has(idempotencyKey)) return copy(cancelKeys.get(idempotencyKey))
       const payment = find(id)
       if (!CANCELABLE.includes(payment.status)) throw bankError('refused', `cannot cancel ${payment.status}`)
       payment.status = 'canceled'
-      cancelKeys.set(idempotencyKey, id)
-      return copy(payment)
+      const response = copy(payment)
+      cancelKeys.set(idempotencyKey, response)
+      return copy(response)
     },
 
     async moneyMoves(paymentId) {

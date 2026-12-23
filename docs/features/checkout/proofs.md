@@ -47,6 +47,8 @@ Now: proof 0 passes; it tests the stand-in bank, not the shop. Proofs 1–15 are
 
 ### 0. Does the bank stand-in keep Stripe's rules? `bank-rules`
 - The same idempotency key twice gives one payment; a new key gives a second.
+- A repeated key answers with the first response, even after the payment succeeded; `peek` shows it succeeded.
+- The same key with another amount throws `refused`; with the first amount it answers again.
 - Cancel an unpaid payment → canceled. `succeed` it afterwards → throws `refused`; it stays canceled.
 - `succeed` a payment, then cancel it → throws `refused`; it stays succeeded.
 - `process` a payment, then cancel it → throws `refused`; it stays processing.
