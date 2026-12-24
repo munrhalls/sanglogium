@@ -1,14 +1,12 @@
-// The session, the address check and the shipping rates the save actions call.
-// The real session talks to the cookie, the real check to the registry, the real rates to the
-// carrier. None is used here. The proof scripts the answers and reads what was saved.
+// The session and the shipping rates the save actions call.
+// The real session talks to the cookie and the real rates to the carrier. None is used here.
+// The proof scripts the rates and reads what was saved.
 
 let rates = { kind: 'ok', shippingOptions: [] }
 let rateAsks = []
 let current = null
 let saves = 0
 let snapshot = null
-let scripted = null
-let checks = 0
 
 export function beginSession(row) {
   saves = 0
@@ -64,21 +62,7 @@ export async function getShippingRates(input) {
   return rates
 }
 
-export function scriptCheck(result) {
-  scripted = result
-  checks = 0
-}
-
-export function checkCount() {
-  return checks
-}
-
-export async function checkAddress() {
-  checks += 1
-  if (!scripted) {
-    const error = new Error('the address check was not scripted')
-    error.proofBroken = true
-    throw error
-  }
-  return scripted
+// Only the old shop calls this; the task that removes the registry check removes it too.
+export async function checkAddress(address) {
+  return { status: 'ACCEPT', address }
 }
