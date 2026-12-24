@@ -5,6 +5,7 @@ import { CatalogueNavbarView } from "@/features/catalogue/server";
 import DrawersManager from "@/features/shell/ui/DrawersManager";
 import ActionBar from "@/features/shell/ui/ActionBar";
 import Footer from "@/features/shell/ui/Footer";
+import ScrollMemory from "@/features/shell/ui/ScrollMemory";
 import { WebVitals } from "@/platform/analytics/WebVitals";
 import { AuthHintSync } from "@/features/auth";
 import { Suspense } from "react";
@@ -44,6 +45,7 @@ export default function StoreShellView({ children, catalogueDataRaw }: StoreShel
         <Suspense fallback={null}>
           <DrawersManager catalogueDataRaw={catalogueDataRaw} />
           <ActionBar />
+          <ScrollMemory />
           <AuthHintSync />
           <WebVitals />
         </Suspense>
