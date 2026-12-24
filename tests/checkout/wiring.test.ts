@@ -220,9 +220,9 @@ test('paidOrders lists the synced paid order with its details, and not the await
   assert.deepEqual(o.lines, [{ offerId: 'proof-fuse', qty: 1, unitGrosz: 3999, title: 'Proof Fuse' }])
 })
 
-test('hashIp: the same IPv6 /64 hashes alike, another /64 differs, and two IPv4 addresses differ', () => {
-  const h = (ip: string) => hashIp('proof-ip', ip)
-  assert.equal(h('2001:db8:1:2:aaaa::1'), h('2001:db8:1:2:bbbb:cccc:dddd:9'))
-  assert.notEqual(h('2001:db8:1:2:aaaa::1'), h('2001:db8:1:3::1'))
-  assert.notEqual(h('203.0.113.7'), h('203.0.113.8'))
+test('hashIp: the same IPv6 /64 hashes alike, another /64 differs, and two IPv4 addresses differ', async () => {
+  const h = async (ip: string) => await hashIp('proof-ip', ip)
+  assert.equal(await h('2001:db8:1:2:aaaa::1'), await h('2001:db8:1:2:bbbb:cccc:dddd:9'))
+  assert.notEqual(await h('2001:db8:1:2:aaaa::1'), await h('2001:db8:1:3::1'))
+  assert.notEqual(await h('203.0.113.7'), await h('203.0.113.8'))
 })
