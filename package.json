@@ -17,7 +17,7 @@
     "ts-check:watch": "tsc --noEmit --watch",
     "analyze": "ANALYZE=true npm run build",
     "proof:checkout": "node --experimental-strip-types --import ./tools/alias-loader.mjs --import ./tests/checkout/load.mjs tests/checkout/payment-order.test.ts",
-    "proof:checkout-sql": "node --experimental-strip-types --import ./tools/alias-loader.mjs --test tests/checkout/bank-rules.test.ts",
+    "proof:checkout-sql": "node --experimental-strip-types --import ./tools/alias-loader.mjs --test tests/checkout/bank-rules.test.ts tests/checkout/stock.test.ts tests/checkout/pay.test.ts tests/checkout/release.test.ts tests/checkout/sync.test.ts tests/checkout/gates.test.ts tests/checkout/caps.test.ts tests/checkout/housekeeping.test.ts tests/checkout/race.test.ts",
     "proof:account": "node tests/account/run-all.mjs"
   },
   "dependencies": {
