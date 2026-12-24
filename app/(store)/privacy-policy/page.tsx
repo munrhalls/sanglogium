@@ -18,7 +18,7 @@ export default function PrivacyPolicyPage() {
     <ContentLayout
       title="Privacy Policy"
       intro="Your trust matters to us. This policy explains what data we collect, why we collect it, and the control you have over it."
-      lastUpdated="June 2026"
+      lastUpdated="December 2026"
     >
       <ContentSection heading="1. Who we are">
         <p>
@@ -39,8 +39,11 @@ export default function PrivacyPolicyPage() {
             provider; we do not store full card numbers.
           </li>
           <li>
-            <strong>Usage data:</strong> device, browser, and interaction data
-            collected through cookies and analytics.
+            <strong>Usage data:</strong> which pages are opened, which site a
+            visit came from, products put in the basket, and searches that found
+            nothing. We count this ourselves, without cookies. Your network
+            address and browser type are turned into a code that changes every
+            day; neither is stored.
           </li>
         </ul>
       </ContentSection>
@@ -56,18 +59,18 @@ export default function PrivacyPolicyPage() {
 
       <ContentSection heading="4. Cookies">
         <p>
-          We use essential cookies to operate the site and optional cookies for
-          analytics and personalisation. You can manage your preferences through
-          your browser settings or our cookie controls.
+          We use only the cookies and browser storage the shop needs to work:
+          your sign-in, your basket, your recent searches and your checkout,
+          including our payment provider&rsquo;s fraud checks. We use no cookies
+          for analytics or advertising.
         </p>
       </ContentSection>
 
       <ContentSection heading="5. Sharing your data">
         <p>
           We share data only with service providers who help us operate &mdash;
-          such as payment processors, shipping carriers, and analytics providers
-          &mdash; and only to the extent necessary. We never sell your personal
-          data.
+          such as our hosting, payment and shipping providers &mdash; and only to
+          the extent necessary. We never sell your personal data.
         </p>
       </ContentSection>
 
@@ -83,7 +86,7 @@ export default function PrivacyPolicyPage() {
         <p>
           We keep your data only for as long as necessary to fulfil the purposes
           described here, including legal, accounting, and reporting
-          obligations.
+          obligations. Visit records are deleted after 200 days.
         </p>
       </ContentSection>
 
