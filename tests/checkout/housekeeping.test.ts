@@ -114,6 +114,20 @@ test('a lost payment whose amount is not its items plus shipping is failed, and 
   assert.equal(await freeOf(w.sql, 'proof-cable'), 2)
 })
 
+test('a release that fails is reported as the order, the payment and the stock, in that order', async () => {
+  const w = await world(createStore)
+  const a = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.ok(a.ok)
+  const P = (await piOf(w, a.orderId)) ?? ''
+  w.bank.seed({ ...w.bank.peek(P), status: 'succeeded', currency: 'eur', charge: { id: 'ch_1', amount: 102500 } })
+  w.clock.advance(16 * MIN)
+  await w.sql('update offers set free = free + 1 where id = ?', ['proof-fuse'])
+
+  const r = await runHousekeeping(w.ports, CRON_AUTH)
+  assert.equal(r.status, 500)
+  assert.deepEqual(r.findings, ['failed ' + a.orderId, 'failed ' + P, 'stock proof-fuse'])
+})
+
 test('an abandoned order whose hold has ended is expired and its unit returned', async () => {
   const w = await world(createStore)
   const a = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
