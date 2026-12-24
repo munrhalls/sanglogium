@@ -48,3 +48,13 @@ test('a Pay for a priced product with no offer is refused as unknown_offer, with
   assert.equal((await w.sql('select count(*) as n from orders', []))[0].n, 0)
   assert.equal(w.bank.calls.filter((c) => c.method === 'createPayment').length, 0)
 })
+
+test('a fractional fuse Pay with a wrong total throws, leaving fuse at 5 free with no order and no payment, and a fractional addUnits is refused', async () => {
+  const w = await world(createStore)
+  await assert.rejects(pay(w.ports, payInput(buyerOne, { 'proof-fuse': 1.5 }, 8498.5)))
+  assert.equal(await free(w, 'proof-fuse'), 5)
+  assert.equal((await w.sql('select count(*) as n from orders', []))[0].n, 0)
+  assert.equal(w.bank.calls.filter((c) => c.method === 'createPayment').length, 0)
+  await assert.rejects(w.store.addUnits('proof-fuse', 0.5))
+  assert.equal(await free(w, 'proof-fuse'), 5)
+})

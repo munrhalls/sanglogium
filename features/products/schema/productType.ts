@@ -59,6 +59,9 @@ export const productType = defineType({
       name: "stock",
       title: "Stock",
       type: "number",
+      description: "Set by the checkout: units not yet sold. Change stock with addUnits, not here.",
+      initialValue: 0,
+      readOnly: true,
       validation: (Rule) => Rule.required().min(0),
     }),
     defineField({
@@ -115,9 +118,9 @@ export const productType = defineType({
       name: "reservedStock",
       title: "Reserved Stock",
       type: "number",
-      description: "Stock reserved by active checkout sessions",
+      description: "Not used: the checkout holds units itself.",
       initialValue: 0,
-      readOnly: false,
+      readOnly: true,
       validation: (Rule) =>
         Rule.required()
           .min(0)

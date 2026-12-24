@@ -27,6 +27,40 @@ import type {
   Payments,
   OrderEmails,
 } from './core/ports';
+// New checkout (docs/features/checkout/design.md).
+import { createClient, type Client } from '@libsql/client/web';
+import { setStockCounts, readStockCounts } from '@/features/products/server';
+import { createStore } from './adapters/turso/store';
+import { createBank } from './adapters/stripe/bank';
+import { createBotCheck } from './adapters/turnstile/botCheck';
+import { catalog } from './adapters/sanity/catalog';
+import { checkoutPay as checkoutPayCmd } from './commands/checkoutPay';
+import { handleStripeEvent } from './commands/handleStripeEvent';
+import { sweepCheckout } from './commands/sweepCheckout';
+import { withStockCounts } from './commands/withStockCounts';
+import { getReceipt as getReceiptQuery } from './queries/getReceipt';
+import type { Db, Ports } from './core/ports';
+import type { StockCounts } from './core/types/checkoutTypes';
+
+// Made on the first query, so a build needs no database settings.
+let client: Client | undefined;
+function database(): Client {
+  client ??= createClient({ url: process.env.DATABASE_URL ?? '', authToken: process.env.TURSO_AUTH_TOKEN });
+  return client;
+}
+const db: Db = {
+  execute: (statement) => database().execute(statement),
+  batch: (statements, mode) => database().batch(statements, mode),
+};
+
+const stockCounts: StockCounts = { set: setStockCounts, read: readStockCounts };
+
+const ports: Ports = {
+  store: withStockCounts({ stockCounts }, createStore(db)),
+  bank: createBank(process.env.STRIPE_WEBHOOK_SECRET ?? ''),
+  catalog,
+  clock: { now: () => Date.now() },
+};
 
 const orders: Orders = {
   createOrderFromPayment,
@@ -67,6 +101,23 @@ export const handlePaymentWebhook = (
 export const sweepPaidPayments = (
   input: Parameters<typeof sweepPaidPaymentsCmd>[1]
 ) => sweepPaidPaymentsCmd({ orders, payments, emails }, input);
+
+export const checkoutPay = (body: unknown, ip: string | null) =>
+  checkoutPayCmd(
+    {
+      ...ports,
+      botCheck: createBotCheck(process.env.TURNSTILE_SECRET_KEY ?? '', ip),
+      sessions,
+      ipSecret: process.env.CHECKOUT_SECRET ?? '',
+    },
+    { body, ip }
+  );
+export const checkoutStripeEvent = (rawBody: string, signature: string | null) =>
+  handleStripeEvent(ports, rawBody, signature ?? '');
+export const checkoutSweep = (authorization: string | null) =>
+  sweepCheckout({ ...ports, cronSecret: process.env.CRON_SECRET ?? '', stockCounts }, authorization);
+export const getReceipt = (paymentIntentId: string | undefined) =>
+  getReceiptQuery({ sessions, bank: ports.bank, catalog }, paymentIntentId);
 
 export { getCheckoutSession };
 export { fetchOrderByPaymentIntentId as getOrderByPaymentIntentId };

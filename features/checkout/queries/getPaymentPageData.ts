@@ -19,6 +19,8 @@ type PaymentPageData = {
   shippingEstimatedDays?: number;
   shippingLabel: string;
   address: NonNullable<CheckoutSession["address"]>;
+  email: string;
+  requestKey: string;
   metadata: Record<string, string>;
   traceId: string;
 };
@@ -136,6 +138,22 @@ export async function getPaymentPageData(ports: {
     ...(checkoutSessionId && { checkoutSessionId }),
   };
 
+  const email = session.email ?? "";
+
+  // Covers everything the Pay request's hash covers, so any change gets a new idemKey.
+  const keyed = JSON.stringify({
+    basket: session.basket
+      .map(({ productId, quantity }) => ({ productId, quantity }))
+      .sort((a, b) => (a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : 0)),
+    address,
+    email,
+    shippingCode: session.shippingCode,
+    shippingCost: session.shippingCost,
+    grandTotal,
+  });
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(keyed));
+  const requestKey = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+
   return {
     items,
     subtotal,
@@ -145,6 +163,8 @@ export async function getPaymentPageData(ports: {
     shippingEstimatedDays: session.shippingEstimatedDays,
     shippingLabel,
     address,
+    email,
+    requestKey,
     metadata,
     traceId,
   };

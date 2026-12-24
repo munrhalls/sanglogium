@@ -68,6 +68,7 @@ Cannot lie: buyer two's Pay differs only in key, contact and address, so only th
 - Buyer one pays amp ×1 + cable ×3 (cable has 2) → reason `sold`. amp `free` 1, cable `free` 2, no orders, no `createPayment` call.
 - Then buyer one pays amp ×1 → ok.
 - Buyer one pays proof-new ×1 showing 7500 → reason `unknown_offer`; no orders; no `createPayment` call.
+- Buyer one pays fuse ×1.5 showing 8498.5 → throws; fuse `free` 5; no orders; no `createPayment` call. Then `store.addUnits('proof-fuse', 0.5)` throws; fuse `free` 5.
 Cannot lie: the last Pay of the first bullet shows the amp line alone succeeds, so the refusal undid a hold it had taken; proof-new has a valid price, so only the missing offer can refuse it.
 
 ### 3. Is the order saved before its payment, and does the payment carry the whole order? `pay`

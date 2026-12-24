@@ -76,7 +76,7 @@ The agent sets up once: `schema.sql` run on the Turso database; a Turnstile widg
 
 ## 4. Data
 
-All money is integer grosz, PLN only. All times are integer epoch ms. `ship_to` is the address as JSON text.
+All money is integer grosz, PLN only. All times are integer epoch ms. `ship_to` is the address as JSON text. `offers.free` also checks `typeof(free) = 'integer'`: SQLite would keep 1.5 in an integer column, and a basket quantity comes from the browser, so a fractional quantity, `addUnits` or statement would leave fractional stock. This one rule is enough: prices are checked as whole numbers before `reserve`, and a rebuilt charge must equal its total.
 
 ```sql
 offers (

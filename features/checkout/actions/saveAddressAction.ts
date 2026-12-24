@@ -5,10 +5,12 @@ import { redirect } from "next/navigation";
 import type { Address } from "@/features/address";
 import { logEvent } from "@/platform/utils/eventLogger";
 import { generateCheckoutSessionId } from "@/features/checkout/core/rules/checkoutSessionId";
+import { isEmail } from "@/features/checkout/core/rules/email";
 import { checkAddress } from "@/features/address/server";
 
 export async function saveAddressAction(
   address: Address,
+  email: string,
   opts?: { skipValidation?: boolean }
 ) {
   const session = await getCheckoutSession();
@@ -17,6 +19,10 @@ export async function saveAddressAction(
   if (!session.basket || session.basket.length === 0) {
     console.log("[SAVE ADDRESS] No basket in session, redirecting to basket");
     redirect("/basket");
+  }
+
+  if (!isEmail(email)) {
+    return { status: "FIX" as const, errors: { message: "Please enter a valid email address." } };
   }
 
   // Get or create logger (use existing checkoutSessionId if present)
@@ -64,6 +70,8 @@ export async function saveAddressAction(
     placeId: validationResult.placeId,
   };
   console.log("[SAVE ADDRESS] About to save session.address:", session.address);
+
+  session.email = email;
 
   // Cascade invalidation: Delete downstream shipping data
   session.shippingCode = undefined;
