@@ -22,7 +22,8 @@ export default withSentry(
         ctx,
       );
       console.log("sweep", res.status);
-      if (!res.ok) throw new Error(`sweep failed: ${res.status}`);
+      // The body holds the findings, so the error that reaches Sentry says what to fix.
+      if (!res.ok) throw new Error(`sweep failed: ${res.status} ${await res.text()}`);
     },
   },
 );

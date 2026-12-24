@@ -114,6 +114,12 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
       });
       const answer = (await response.json()) as PayResponse;
       if (!answer.ok) {
+        // Already paid: show that receipt.
+        if (answer.reason === "paid_already" && answer.paymentId) {
+          leaving = true;
+          window.location.assign(`/checkout/success?payment_intent=${answer.paymentId}`);
+          return;
+        }
         setError(payRefusalSentence(answer));
         if (answer.reason === "total_changed") router.refresh();
         return;

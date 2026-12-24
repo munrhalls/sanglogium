@@ -3,6 +3,9 @@ import type { PayResponse } from "@/features/checkout/core/types/checkoutTypes";
 import { pay } from "@/features/checkout/commands/pay";
 import { readPayRequest } from "@/features/checkout/core/rules/payRequest";
 import { hashIp } from "@/features/checkout/core/rules/ipHash";
+import { addressFault, shipToOf } from "@/features/checkout/core/rules/address";
+import { isEmail } from "@/features/checkout/core/rules/email";
+import { goodsOf } from "@/features/checkout/core/rules/goods";
 
 type Answer = { status: number; body: PayResponse };
 
@@ -20,19 +23,21 @@ export async function checkoutPay(
     if (!request) return BAD_REQUEST;
 
     const session = await ports.sessions.getCheckoutSession();
-    const { basket, address, email, shippingCode, shippingCost } = session;
+    const { basket, address, email, shippingCode, shippingCost, shippingFor } = session;
     if (
       !basket?.length ||
       basket.some(
         ({ productId, quantity }) =>
-          typeof productId !== "string" || !productId || !Number.isInteger(quantity) || quantity < 1 || quantity > 5
+          typeof productId !== "string" || !productId || !Number.isInteger(quantity) || quantity < 1
       ) ||
       !address ||
-      !email ||
+      addressFault(address) !== null ||
+      !isEmail(email) ||
       !shippingCode ||
       typeof shippingCost !== "number" ||
       !Number.isInteger(shippingCost) ||
-      shippingCost < 0
+      shippingCost < 0 ||
+      shippingFor !== goodsOf(basket)
     ) {
       return BAD_REQUEST;
     }
@@ -46,13 +51,7 @@ export async function checkoutPay(
       email,
       name: `${address.firstName} ${address.lastName}`,
       phone: address.phone,
-      shipTo: {
-        regionCode: address.regionCode,
-        postalCode: address.postalCode,
-        street: address.street,
-        streetNumber: address.streetNumber,
-        city: address.city,
-      },
+      shipTo: shipToOf(address),
       ship: { method: shippingCode, grosz: shippingCost },
       expectedTotal: request.expectedTotal,
       sessionOrderId: session.orderId ?? null,

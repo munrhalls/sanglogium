@@ -1,6 +1,4 @@
-import "server-only";
 import Stripe from "stripe";
-import { stripe } from "./client";
 import type { Bank } from "@/features/checkout/core/ports";
 import type { MoneyMove, Payment } from "@/features/checkout/core/types/order";
 
@@ -62,7 +60,7 @@ function disputeMoves(paymentId: string, d: Stripe.Dispute): MoneyMove[] {
   }));
 }
 
-export function createBank(webhookSecret: string): Bank {
+export function createBank(stripe: Stripe, webhookSecret: string): Bank {
   return {
     createPayment: (p) =>
       call(async () =>

@@ -20,7 +20,11 @@ export async function pay(
   let replaces: ReserveInput["replaces"] = null;
   if (input.sessionOrderId) {
     const open = await ports.store.orderView(input.sessionOrderId);
-    if (open && open.state === "awaiting_payment" && open.idemKey !== input.idemKey) {
+    // Paid, receipt not yet seen: a new purchase starts only after it.
+    if (open?.state === "paid") {
+      return { ok: false, reason: "paid_already", paymentId: open.stripePi ?? undefined };
+    }
+    if(open && open.state === "awaiting_payment" && open.idemKey !== input.idemKey) {
       if (!open.stripePi) {
         replaces = { orderId: open.id, pi: null };
       } else {
@@ -42,7 +46,7 @@ export async function pay(
           replaces = { orderId: open.id, pi };
         } else if (status === "succeeded") {
           await syncOrder(ports, pi);
-          return { ok: false, reason: "paid_already" };
+          return { ok: false, reason: "paid_already", paymentId: pi };
         } else if (status === "processing") {
           return { ok: false, reason: "processing" };
         } else {
@@ -94,7 +98,10 @@ export async function pay(
   };
   let result = await ports.store.reserve(request);
   if (!result.ok && result.reason === "held" && result.ended && result.ended.length > 0) {
-    for (const id of result.ended) await releaseOrder(ports, id);
+    for (const id of result.ended) {
+      // One that can't be released keeps its units; the second reserve gives the answer.
+      await releaseOrder(ports, id).catch((error) => console.error("release " + id, error));
+    }
     result = await ports.store.reserve(request);
   }
   if (!result.ok) {
@@ -124,7 +131,12 @@ export async function pay(
         idempotencyKey: order.id,
       })
       .catch(() => null);
-    if (!payment) return { ok: false, reason: "bank_unavailable" };
+    if (!payment) {
+      // No payment was saved, so nothing can be paid: free the units now. The retry makes a
+      // new order with a new key, past Stripe's cached answer to this one.
+      await ports.store.markExpired(order.id, now, null);
+      return { ok: false, reason: "bank_unavailable" };
+    }
     if (!(await ports.store.attachPi(order.id, payment.id))) {
       return { ok: false, reason: "bank_unavailable" };
     }
@@ -132,6 +144,14 @@ export async function pay(
   } else {
     const payment = await ports.bank.readPayment(order.stripePi).catch(() => null);
     if (!payment) return { ok: false, reason: "bank_unavailable" };
+    if (payment.status === "succeeded") {
+      await syncOrder(ports, order.stripePi);
+      return { ok: false, reason: "paid_already", paymentId: order.stripePi };
+    }
+    if (payment.status === "canceled") {
+      await releaseOrder(ports, order.id);
+      return { ok: false, reason: "bank_unavailable" };
+    }
     secret = payment.clientSecret;
   }
 

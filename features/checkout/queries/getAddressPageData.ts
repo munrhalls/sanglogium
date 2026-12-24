@@ -15,7 +15,6 @@ export async function getAddressPageData(ports: {
 
   // TRACER: Log session state to server console for verification
   console.log("[ADDRESS PAGE] session.basket:", session.basket);
-  console.log("[ADDRESS PAGE] session.address:", session.address);
 
   return { initialAddress: session.address, initialEmail: session.email };
 }

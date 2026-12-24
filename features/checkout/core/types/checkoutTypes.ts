@@ -37,7 +37,7 @@ export interface CheckoutSession {
   shippingMethodName?: string;
   shippingCarrier?: string;
   shippingEstimatedDays?: number;
-  shippingOffers?: Array<{ rateId: string; priceInCents: number }>;
+  shippingFor?: string; // the goods the chosen rate was quoted for (core/rules/goods.ts)
   orderId?: string; // the order the last Pay made or found
   completedOrderId?: string; // the last order whose payment succeeded
 }
@@ -50,6 +50,7 @@ export type PayResponse =
       reason: Extract<PayResult, { ok: false }>["reason"] | "bad_request" | "error";
       total?: number;
       heldUntil?: number;
+      paymentId?: string; // with paid_already, the paid payment
     };
 
 // The paid order as the success page shows it. Money in grosz.
@@ -78,7 +79,6 @@ export type StockCounts = {
 export interface PaymentProduct {
   _id: string;
   name: string | null;
-  price_data: { unit_amount: number } | null;
   stock: number | null;
   imageUrl: string | null;
 }

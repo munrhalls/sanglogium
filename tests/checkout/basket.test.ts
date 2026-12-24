@@ -35,7 +35,7 @@ const SHIPPING = {
   shippingMethodName: 'Locker',
   shippingCarrier: 'InPost',
   shippingEstimatedDays: 2,
-  shippingOffers: [{ rateId: 'inpost', priceInCents: 1550 }],
+  shippingFor: 'a:1',
 }
 
 function proofBroken(message) {
@@ -90,10 +90,7 @@ function shippingKept(row) {
     && row.shippingMethodName === 'Locker'
     && row.shippingCarrier === 'InPost'
     && row.shippingEstimatedDays === 2
-    && Array.isArray(row.shippingOffers)
-    && row.shippingOffers.length === 1
-    && row.shippingOffers[0].rateId === 'inpost'
-    && row.shippingOffers[0].priceInCents === 1550
+    && row.shippingFor === 'a:1'
 }
 
 function shippingCleared(row) {
@@ -102,7 +99,7 @@ function shippingCleared(row) {
     && row.shippingMethodName === undefined
     && row.shippingCarrier === undefined
     && row.shippingEstimatedDays === undefined
-    && row.shippingOffers === undefined
+    && row.shippingFor === undefined
 }
 
 function basketIs(row, items) {

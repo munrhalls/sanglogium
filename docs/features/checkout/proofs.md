@@ -119,7 +119,7 @@ Each row: buyer one pays amp ×1 (order O, payment P), the row's setup, then `re
 
 - A failed create: buyer one pays amp ×1 while the bank is dark → reason `bank_unavailable`; before any release, the order is already expired and amp `free` is 1.
 
-- Race: buyer one pays amp ×1 while the bank is dark (reason `bank_unavailable`, order O with no payment), then `light()`. `releaseOrder` runs with a store whose first `markExpired` call first sends buyer one's same Pay again (same idemKey, `sessionOrderId` O), which creates and saves payment P → answer `expired`; P is canceled at the bank; O expired; amp `free` 1.
+- Race: buyer one pays amp ×1 with a store whose `attachPi` throws, as when the server stops after the bank made P and before it was saved: the Pay throws, and order O has no payment. `releaseOrder` runs with a store whose first `markExpired` call first sends buyer one's same Pay again (same idemKey, `sessionOrderId` O), which gets P back from the bank (key = order id) and saves it → answer `expired`; P is canceled at the bank; O expired; amp `free` 1.
 
 Cannot lie: every row starts from the same held unit and the expected `free` differs between rows, so a shop that always or never frees fails a row; in the race, a release that expires without checking the payment leaves P payable while amp is free again.
 

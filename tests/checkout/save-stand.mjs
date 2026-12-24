@@ -1,7 +1,9 @@
-// The session and the address check the save actions call.
-// The real session talks to the cookie. The real check talks to the registry.
-// Neither is used here. The proof scripts the checker's answer and reads what was saved.
+// The session, the address check and the shipping rates the save actions call.
+// The real session talks to the cookie, the real check to the registry, the real rates to the
+// carrier. None is used here. The proof scripts the answers and reads what was saved.
 
+let rates = { kind: 'ok', shippingOptions: [] }
+let rateAsks = []
 let current = null
 let saves = 0
 let snapshot = null
@@ -11,6 +13,8 @@ let checks = 0
 export function beginSession(row) {
   saves = 0
   snapshot = null
+  rates = { kind: 'ok', shippingOptions: [] }
+  rateAsks = []
   const data = {
     basket: [{ productId: 'a', quantity: 1 }],
     address: undefined,
@@ -45,6 +49,19 @@ export function saveCount() {
 
 export function savedSnapshot() {
   return snapshot
+}
+
+export function scriptRates(result) {
+  rates = result
+}
+
+export function rateRequests() {
+  return rateAsks
+}
+
+export async function getShippingRates(input) {
+  rateAsks.push(structuredClone(input))
+  return rates
 }
 
 export function scriptCheck(result) {

@@ -10,9 +10,11 @@ import { getProductsByIds } from './adapters/sanity/getProductsByIds';
 import { catalog } from './adapters/sanity/catalog';
 import { createStore } from './adapters/turso/store';
 import { createBank } from './adapters/stripe/bank';
+import { stripe } from './adapters/stripe/client';
 import { createBotCheck } from './adapters/turnstile/botCheck';
 import { getAddressPageData as getAddressPageDataQuery } from './queries/getAddressPageData';
 import { getShippingPageData as getShippingPageDataQuery } from './queries/getShippingPageData';
+import { getShippingRates as getShippingRatesQuery } from './queries/getShippingRates';
 import { getPaymentPageData as getPaymentPageDataQuery } from './queries/getPaymentPageData';
 import { getReceipt as getReceiptQuery } from './queries/getReceipt';
 import { checkoutPay as checkoutPayCmd } from './commands/checkoutPay';
@@ -20,7 +22,7 @@ import { handleStripeEvent } from './commands/handleStripeEvent';
 import { sweepCheckout } from './commands/sweepCheckout';
 import { withStockCounts } from './commands/withStockCounts';
 import type { CheckoutCatalog, CheckoutSessions, Db, Ports, ShippingRates } from './core/ports';
-import type { StockCounts } from './core/types/checkoutTypes';
+import type { CheckoutSession, StockCounts } from './core/types/checkoutTypes';
 
 // Made on the first query, so a build needs no database settings.
 let client: Client | undefined;
@@ -37,7 +39,7 @@ const stockCounts: StockCounts = { set: setStockCounts, read: readStockCounts };
 
 const ports: Ports = {
   store: withStockCounts({ stockCounts }, createStore(db)),
-  bank: createBank(process.env.STRIPE_WEBHOOK_SECRET ?? ''),
+  bank: createBank(stripe, process.env.STRIPE_WEBHOOK_SECRET ?? ''),
   catalog,
   clock: { now: () => Date.now() },
 };
@@ -50,7 +52,14 @@ const sessions: CheckoutSessions = { getCheckoutSession };
 
 export const getAddressPageData = () => getAddressPageDataQuery({ sessions });
 export const getShippingPageData = () => getShippingPageDataQuery({ sessions, catalogue, shipping });
-export const getPaymentPageData = () => getPaymentPageDataQuery({ sessions, catalogue });
+export const getPaymentPageData = () => getPaymentPageDataQuery({ sessions, catalogue, catalog });
+export const getShippingRates = (input: { basket: CheckoutSession['basket']; address: NonNullable<CheckoutSession['address']> }) =>
+  getShippingRatesQuery({ catalogue, shipping }, input);
+
+// For the owner page (admin slice). The store's writes keep the storefront counts.
+export const orderForPayment = (paymentId: string) => ports.store.orderByPi(paymentId);
+export const paidOrders = (sinceMs: number) => ports.store.paidOrders(sinceMs);
+export const addUnits = (offerId: string, n: number) => ports.store.addUnits(offerId, n);
 
 export const checkoutPay = (body: unknown, ip: string | null) =>
   checkoutPayCmd(

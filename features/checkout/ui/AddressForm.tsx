@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { unstable_rethrow } from "next/navigation";
 import { saveAddressAction } from "@/features/checkout/actions/saveAddressAction";
 import CheckoutStepper from "./CheckoutStepper";
+import { FIELD_MAX, PHONE_MAX } from "@/features/checkout/core/definitions/addressCaps";
 import type { Address } from "@/features/address";
 
 const REGIONS = [{ code: "PL", label: "Poland" }] as const;
@@ -140,6 +141,7 @@ export default function AddressForm({
               name="firstName"
               type="text"
               value={form.firstName}
+              maxLength={FIELD_MAX}
               onChange={(e) => handleChange("firstName", e.target.value)}
               required
               className="input-field"
@@ -151,6 +153,7 @@ export default function AddressForm({
               name="lastName"
               type="text"
               value={form.lastName}
+              maxLength={FIELD_MAX}
               onChange={(e) => handleChange("lastName", e.target.value)}
               required
               className="input-field"
@@ -178,6 +181,7 @@ export default function AddressForm({
             name="phone"
             type="tel"
             value={form.phone}
+            maxLength={PHONE_MAX}
             onChange={(e) => handleChange("phone", e.target.value)}
             required
             className="input-field"
@@ -214,6 +218,7 @@ export default function AddressForm({
             name="city"
             type="text"
             value={form.city}
+            maxLength={FIELD_MAX}
             onChange={(e) => handleChange("city", e.target.value)}
             required
             className="input-field"
@@ -227,6 +232,7 @@ export default function AddressForm({
               name="street"
               type="text"
               value={form.street}
+              maxLength={FIELD_MAX}
               onChange={(e) => handleChange("street", e.target.value)}
               required
               className="input-field"
@@ -238,6 +244,7 @@ export default function AddressForm({
               name="streetNumber"
               type="text"
               value={form.streetNumber}
+              maxLength={FIELD_MAX}
               onChange={(e) => handleChange("streetNumber", e.target.value)}
               required
               className="input-field"
@@ -251,6 +258,7 @@ export default function AddressForm({
             name="postalCode"
             type="text"
             value={form.postalCode}
+            maxLength={FIELD_MAX}
             onChange={(e) => handleChange("postalCode", e.target.value)}
             required
             className="input-field"
