@@ -11,6 +11,11 @@
 // 0.1 kg, and a parcel above it goes out as it is. The carrier is stood in for:
 // nothing is sent anywhere.
 //
+// Question 3. The basket's shipping estimate is public, so numbers no real
+// basket could send never reach the carrier and the answer is no rate; a
+// normal basket still gets the cheapest rate. The carrier is stood in for:
+// nothing is sent anywhere.
+//
 // A PASS line ended as its sentence says. A NO line did not, and the text after
 // NO is what actually happened. A NO is a true answer. Do not edit the sentence
 // to match the shop.
@@ -25,6 +30,7 @@
 
 import { getShippingPageData } from '@/features/checkout/queries/getShippingPageData'
 import { fetchShippingOptions } from '@/features/shipping/adapters/allekurier/rates'
+import { getCheapestShippingRate } from '@/features/shipping/queries/getCheapestShippingRate'
 
 const PARCEL = { _id: 'a', parcel: { length: 10, width: 10, height: 10, weight: 500 } }
 
@@ -200,6 +206,35 @@ async function sentWeight(kg) {
   }
 }
 
+const PLAIN_PARCEL = { length: 10, width: 10, height: 10, weight: 500 }
+
+function carrier() {
+  const calls = []
+  return {
+    calls,
+    port: {
+      fetchShippingOptions: async (input) => {
+        calls.push(input)
+        return [option('cheap', 9), option('dear', 15.5)]
+      },
+    },
+  }
+}
+
+async function askRate(parcelData) {
+  const stand = carrier()
+  const answer = await getCheapestShippingRate({ shipping: stand.port }, { parcelData, countryCode: 'PL' })
+  return { answer, calls: stand.calls.length }
+}
+
+function refused(parcelData) {
+  return async () => {
+    const { answer, calls } = await askRate(parcelData)
+    if (answer === null && calls === 0) return null
+    return `got ${JSON.stringify(answer)} and asked the carrier ${calls} times`
+  }
+}
+
 const groups = [
   {
     question: 'A saved shipping price stays chosen only when it is one of the rates just returned.',
@@ -231,6 +266,23 @@ const groups = [
       ['A parcel of 2.5 kg is sent to the carrier as 2.5 kg.', async () => {
         const sent = await sentWeight(2.5)
         return sent === 2.5 ? null : `the carrier got ${sent} kg`
+      }],
+    ],
+  },
+  {
+    question: 'The basket\'s shipping estimate refuses a parcel list no real basket could send before it calls the carrier, and gives a normal basket the cheapest rate.',
+    cases: [
+      ['One parcel of 1000 tonnes never reaches the carrier.', refused([{ ...PLAIN_PARCEL, weight: 1e9 }])],
+      ['One parcel with a side of 100 kilometres never reaches the carrier.', refused([{ ...PLAIN_PARCEL, length: 1e7 }])],
+      ['A weight sent as text never reaches the carrier.', refused([{ ...PLAIN_PARCEL, weight: '500' }])],
+      ['A negative weight never reaches the carrier.', refused([{ ...PLAIN_PARCEL, weight: -5 }])],
+      ['Fifty-one parcels never reach the carrier.', refused(Array.from({ length: 51 }, () => PLAIN_PARCEL))],
+      ['An empty parcel list never reaches the carrier.', refused([])],
+      ['A normal basket reaches the carrier once and gets the cheapest rate.', async () => {
+        const { answer, calls } = await askRate([PLAIN_PARCEL])
+        if (calls !== 1) return `the carrier was asked ${calls} times`
+        if (answer?.rateId !== 'cheap') return `got ${JSON.stringify(answer)}`
+        return null
       }],
     ],
   },
