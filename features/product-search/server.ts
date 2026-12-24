@@ -7,7 +7,7 @@ import { scopeOf } from '@/features/product-filtering';
 import { getSearchSuggestions } from './queries/searchSuggestions';
 import { getSearchPage as getSearchPageQuery, type SearchParams } from './queries/getSearchPage';
 import type { SearchPage } from './queries/getSearchPage';
-import { createVisitorLimit } from './core/rules/visitorLimit';
+import { createVisitorLimit } from '@/platform/utils/visitorLimit';
 import { visitorKey } from './adapters/next/visitorKey';
 import type { SearchSource } from './core/ports';
 import type { AutocompleteProduct } from './core/types/searchTypes';
