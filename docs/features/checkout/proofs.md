@@ -156,6 +156,7 @@ Every test runs `runHousekeeping(ports, "Bearer proof-cron")` after its setup an
 - Lost event: buyer one pays amp ×1 and `succeed(P)`, with no event and no sync → the order is paid with one money row: charge +102500 `ch_1`; status 200, findings `[]`.
 - Lost order: seed L with `lines` `proof-cable:1:25000`, amount and charge 27500 → order `…0009` is paid with one line (proof-cable, 1, 25000, "Proof Cable") and one money row: charge +27500 `ch_lost`; cable `free` 1; findings `rebuilt 00000000-0000-4000-8000-000000000009`; status 500.
 - Short: buyer one pays amp ×1, `succeed(P)`, `syncOrder` (paid). Seed L with `lines` `proof-amp:1:100000`, amount and charge 102500 → order `…0009` paid; findings `rebuilt 00000000-0000-4000-8000-000000000009`, then `short proof-amp 1`; status 500.
+- Bad copy: seed L with `lines` `proof-cable:1:25000` but amount and charge 27499 → findings `failed pi_lost`; no order `…0009`; cable `free` 2; status 500.
 - Ended hold: buyer one pays amp ×1 (P unpaid); clock +16 min → the order expired; amp `free` 1; status 200, findings `[]`.
 - Lost refund: buyer one pays amp ×1, `succeed(P)`, `syncOrder` (paid); the bank adds refund `re_9` −10000 for P, `at` = start in seconds, and sends no event → `money` gains refund −10000 `re_9`; status 200, findings `[]`.
 - Broken stock: `update offers set free = free + 1 where id = 'proof-fuse'` → findings `stock proof-fuse`; status 500.

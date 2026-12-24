@@ -206,7 +206,7 @@ Stripe cancels a PaymentIntent in requires_payment_method, requires_confirmation
 2. Stripe's succeeded PaymentIntents of the last 30 days that carry an `order_id`: no such order → `rebuildPaid`, titles from Sanity (a product no longer there gets its id as title); an order not yet paid → sync (its event was lost). Every PaymentIntent with a refund or dispute movement in the last 30 days → sync (sync is idempotent).
 3. `checks()`.
 
-Findings, in this order: per rebuilt order, `rebuilt <order id>`, then `short <offer id> <units>` per offer it was short; then the lines of `checks()`. Any finding makes the route answer 500 with the list, which Sentry and Workers Logs record.
+Findings, in the order they happen: per rebuilt order, `rebuilt <order id>`, then `short <offer id> <units>` per offer it was short; `failed <payment id>` for a payment whose sync or rebuild threw (the rest still run); then the lines of `checks()`. Any finding makes the route answer 500 with the list, which Sentry and Workers Logs record.
 
 **Storefront stock**: after a `markPaid` that answered `paid`, a `rebuildPaid` and an `addUnits`, `server.ts` writes each touched offer's unsold count into its Sanity product (`stock` = unsold, `reservedStock` = 0), and the daily sweep rewrites every count that differs. The storefront reads Sanity as today. Holds and releases leave unsold unchanged, so a held item shows as available; Pay then says "someone is paying for this; back at HH:MM if they don't". A failed write only delays the count: Pay alone decides what sells.
 
