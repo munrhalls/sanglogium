@@ -1,7 +1,7 @@
 -- Offers: free units anyone can hold now, and units the owner has received (net).
 create table offers (
   id        text primary key,
-  free      integer not null check (free >= 0),
+  free      integer not null check (free >= 0 and typeof(free) = 'integer'),
   received  integer not null
 );
 

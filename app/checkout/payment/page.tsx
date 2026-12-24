@@ -11,7 +11,8 @@ export default async function Page() {
     shippingEstimatedDays,
     shippingLabel,
     address,
-    metadata,
+    email,
+    requestKey,
     traceId,
   } = await getPaymentPageData();
 
@@ -34,7 +35,14 @@ export default async function Page() {
           <PaymentNav />
         </div>
         <div className="min-w-0">
-          <PaymentForm grandTotal={grandTotal} metadata={metadata} address={address} traceId={traceId} />
+          <PaymentForm
+            grandTotal={grandTotal}
+            requestKey={requestKey}
+            address={address}
+            email={email}
+            turnstileSiteKey={process.env.TURNSTILE_SITE_KEY ?? ""}
+            traceId={traceId}
+          />
         </div>
       </div>
     </div>

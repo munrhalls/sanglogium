@@ -1,5 +1,6 @@
 
 import type { PaymentMethodDetails } from '@/features/order';
+import type { Line, PayResult, ShipTo } from '@/features/checkout/core/types/order';
 
 export type OwnerNotice = { key: string; subject: string; text: string };
 
@@ -48,7 +49,42 @@ export interface CheckoutSession {
   completedPaymentIntentId?: string;
   lastPaymentIntentId?: string; // Set for any PI processed by return handler (not just succeeded)
   checkoutSessionId?: string; // Unified Trace ID for checkout flow logging
+  orderId?: string; // the order the last Pay made or found
+  completedOrderId?: string; // the last order whose payment succeeded
 }
+
+// What POST /api/checkout/orders answers. holdUntil and heldUntil: epoch ms.
+export type PayResponse =
+  | { ok: true; total: number; clientSecret: string; holdUntil: number }
+  | {
+      ok: false;
+      reason: Extract<PayResult, { ok: false }>["reason"] | "bad_request" | "error";
+      total?: number;
+      heldUntil?: number;
+    };
+
+// The paid order as the success page shows it. Money in grosz.
+export type Receipt = {
+  orderId: string;
+  lines: Line[];
+  shipMethod: string;
+  shipGrosz: number;
+  totalGrosz: number;
+  name: string;
+  phone: string;
+  email: string;
+  shipTo: ShipTo;
+};
+
+export type ReceiptResult =
+  | { kind: "succeeded"; receipt: Receipt }
+  | { kind: "verificationFailed" | "processing" | "declined" | "canceled" | "unexpected" };
+
+// The products slice's stock count writes, as the checkout needs them.
+export type StockCounts = {
+  set: (counts: { id: string; stock: number }[]) => Promise<void>;
+  read: () => Promise<{ id: string; stock: number | null; reservedStock: number | null }[]>;
+};
 
 export interface OrderForSuccessPage {
   _id: string;

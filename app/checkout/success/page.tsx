@@ -1,44 +1,27 @@
-import { getSuccessPageResult, getOrderByPaymentIntentId } from '@/features/checkout/server'
-import { PaymentConfirmedView } from '@/features/checkout/server'
+import { getReceipt, PaymentConfirmedView } from '@/features/checkout/server'
 import { PaymentVerificationFailed, PaymentDeclined, PaymentCanceled, PaymentProcessing, PaymentUnexpectedStatus } from '@/features/checkout'
-
-interface SuccessPageSearchParams {
-  payment_intent?: string
-  status?: 'failed' | 'canceled' | 'processing'
-  error?: 'verification_failed'
-}
 
 export default async function SuccessPage({
   searchParams,
 }: {
-  searchParams: Promise<SuccessPageSearchParams>
+  searchParams: Promise<{ payment_intent?: string }>
 }) {
-  const { payment_intent, error } = await searchParams
+  const { payment_intent: paymentIntentId = '' } = await searchParams
 
-  const result = await getSuccessPageResult({
-    paymentIntent: payment_intent,
-    errorParam: error,
-  })
+  const result = await getReceipt(paymentIntentId)
 
   switch (result.kind) {
-    case 'verificationFailed':
-      return <PaymentVerificationFailed paymentIntentId={result.paymentIntentId} />
     case 'succeeded':
-      return (
-        <PaymentConfirmedView
-          paymentIntentId={result.paymentIntentId}
-          amount={result.amount}
-          paymentMethod={result.paymentMethod}
-          orderPromise={getOrderByPaymentIntentId(result.paymentIntentId)}
-        />
-      )
+      return <PaymentConfirmedView paymentIntentId={paymentIntentId} receipt={result.receipt} />
+    case 'verificationFailed':
+      return <PaymentVerificationFailed paymentIntentId={paymentIntentId} />
     case 'declined':
-      return <PaymentDeclined message={result.message} />
+      return <PaymentDeclined message="Payment was declined." />
     case 'canceled':
       return <PaymentCanceled />
     case 'processing':
-      return <PaymentProcessing paymentIntentId={result.paymentIntentId} />
+      return <PaymentProcessing paymentIntentId={paymentIntentId} />
     default:
-      return <PaymentUnexpectedStatus paymentIntentId={result.paymentIntentId} />
+      return <PaymentUnexpectedStatus paymentIntentId={paymentIntentId} />
   }
 }

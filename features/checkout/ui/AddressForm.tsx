@@ -11,15 +11,18 @@ const REGIONS = [{ code: "PL", label: "Poland" }] as const;
 interface AddressFormProps {
   traceId: string;
   initialAddress?: Address;
+  initialEmail?: string;
 }
 
 export default function AddressForm({
   traceId,
   initialAddress,
+  initialEmail,
 }: AddressFormProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({
+    email: initialEmail ?? "",
     firstName: "",
     lastName: "",
     phone: "",
@@ -41,7 +44,8 @@ export default function AddressForm({
   // dirty-guard prevents re-hydration from clobbering edits in the current visit.
   useEffect(() => {
     if (!initialAddress || isDirty.current) return;
-    setForm({
+    setForm((prev) => ({
+      email: prev.email,
       firstName: initialAddress.firstName || "",
       lastName: initialAddress.lastName || "",
       phone: initialAddress.phone || "",
@@ -52,7 +56,7 @@ export default function AddressForm({
       street: initialAddress.street || "",
       streetNumber: initialAddress.streetNumber || "",
       city: initialAddress.city || "",
-    });
+    }));
   }, [initialAddress]);
 
   const handleChange = (field: keyof typeof form, value: string) => {
@@ -93,7 +97,8 @@ export default function AddressForm({
     });
 
     try {
-      const result = await saveAddressAction(addressData, { skipValidation });
+      const email = formData.get("email") as string;
+      const result = await saveAddressAction(addressData, email, { skipValidation });
       console.log("[ADDRESS FORM] saveAddress resolved", result);
       if (result && result.status === "FIX") {
         console.log(
@@ -154,6 +159,20 @@ export default function AddressForm({
               className="input-field"
             />
           </div>
+        </div>
+
+        <div>
+          <label className="type-caption mb-1.5 block">Email</label>
+          <input
+            name="email"
+            type="email"
+            autoComplete="email"
+            maxLength={254}
+            value={form.email}
+            onChange={(e) => handleChange("email", e.target.value)}
+            required
+            className="input-field"
+          />
         </div>
 
         <div>
