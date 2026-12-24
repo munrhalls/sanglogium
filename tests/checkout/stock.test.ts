@@ -21,6 +21,10 @@ test('buyer two is refused held until the hold ends, amp stays at 0 free with on
   assert.equal((await w.sql('select count(*) as n from order_lines where offer_id = ?', ['proof-amp']))[0].n, 1)
   await assert.rejects(w.sql("update offers set free = -1 where id = 'proof-amp'", []))
   assert.equal(await free(w, 'proof-amp'), 0)
+  await assert.rejects(w.sql('update order_lines set qty = 2', []))
+  await assert.rejects(w.sql('delete from order_lines', []))
+  const lines = await w.sql('select count(*) as n, max(qty) as q from order_lines where offer_id = ?', ['proof-amp'])
+  assert.deepEqual(lines, [{ n: 1, q: 1 }])
 })
 
 test('a refused Pay for amp and cable leaves stock and orders untouched, and amp alone then succeeds', async () => {

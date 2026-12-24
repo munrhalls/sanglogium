@@ -99,6 +99,8 @@ test('markExpired on a paid order answers false and the state stays paid; the ra
 
   await assert.rejects(w.sql("update orders set state = 'awaiting_payment' where id = ?", [orderId]))
   assert.equal(await state(w, orderId), 'paid')
+  await assert.rejects(w.sql('delete from orders where id = ?', [orderId]))
+  assert.deepEqual(await w.sql('select count(*) as n from orders where id = ?', [orderId]), [{ n: 1 }])
 })
 
 // Proof 12: Is each money movement recorded exactly once, and never changed?
@@ -140,5 +142,7 @@ test('each money movement is recorded once as its hand-written row, the sum is 1
 
   await assert.rejects(w.sql('delete from money', []))
   await assert.rejects(w.sql('update money set amount_grosz = 0', []))
+  assert.deepEqual(await money(w), ledger)
+  await assert.rejects(w.store.recordMoney('00000000-0000-4000-8000-00000000dead', 'refund', -100, 're_orphan', w.clock.now()))
   assert.deepEqual(await money(w), ledger)
 })
