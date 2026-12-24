@@ -86,7 +86,7 @@ test('while dark every bank method but readEvent is unavailable; after light the
   await assert.rejects(async () => b.succeededSince(0), (e) => e.kind === 'unavailable')
   await assert.rejects(async () => b.moneyMovesSince(0), (e) => e.kind === 'unavailable')
   assert.deepEqual(
-    b.readEvent(b.event('payment_intent.succeeded', 'pi_1'), 'proof-signed'),
+    await b.readEvent(b.event('payment_intent.succeeded', 'pi_1'), 'proof-signed'),
     { type: 'payment_intent.succeeded', paymentId: 'pi_1' },
   )
   b.light()
@@ -102,6 +102,6 @@ test('readEvent refuses a wrong signature and returns type and paymentId for pro
   const c = clock(START)
   const b = bank(c)
   const body = b.event('payment_intent.succeeded', 'pi_1')
-  await assert.rejects(async () => b.readEvent(body, 'forged'), (e) => e.kind === 'refused')
-  assert.deepEqual(b.readEvent(body, 'proof-signed'), { type: 'payment_intent.succeeded', paymentId: 'pi_1' })
+  await assert.rejects(b.readEvent(body, 'forged'), (e) => e.kind === 'refused')
+  assert.deepEqual(await b.readEvent(body, 'proof-signed'),{ type: 'payment_intent.succeeded', paymentId: 'pi_1' })
 })

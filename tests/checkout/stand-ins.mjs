@@ -95,7 +95,6 @@ export function bank(clock) {
         shipping: { name: p.shipping.name, phone: p.shipping.phone },
         receiptEmail: p.receiptEmail,
         charge: null,
-        failedCharges: 0,
         created: Math.floor(clock.now() / 1000),
       })
       const response = copy(payments.get(id))
@@ -136,8 +135,8 @@ export function bank(clock) {
       return moves.filter((m) => m.at >= epochSeconds).map((m) => copy(m))
     },
 
-    // Not async; works while dark, since it checks the signature locally.
-    readEvent(rawBody, signature) {
+    // Async like the real one, which checks the signature with Web Crypto; works while dark, since the check is local.
+    async readEvent(rawBody, signature) {
       calls.push({ method: 'readEvent', args: [rawBody, signature] })
       if (signature !== 'proof-signed') throw bankError('refused', 'bad signature')
       const { type, paymentId } = JSON.parse(rawBody)
@@ -152,12 +151,6 @@ export function bank(clock) {
       }
       payment.status = 'succeeded'
       payment.charge = { id: 'ch_' + id.replace(/^pi_/, ''), amount: payment.amount }
-    },
-
-    fail(id) {
-      const payment = find(id)
-      payment.failedCharges += 1
-      payment.status = 'requires_payment_method'
     },
 
     process(id) {
