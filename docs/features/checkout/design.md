@@ -133,6 +133,7 @@ The schema keeps every rule, by triggers, so a rule holds for any statement, inc
 | A line takes its units from `free` when it is written; a line for an unknown offer is refused | insert into order_lines |
 | An order's units return to `free` exactly when it moves from awaiting_payment to expired | update of orders.state |
 | A state only moves forward: out of awaiting_payment, never back, never out of paid or expired | update of orders.state |
+| An order's amounts and its PaymentIntent never change once set | update of orders |
 | At most 3 open holds (awaiting_payment, hold not ended) per IP hash [C] | insert into orders |
 | Every money row needs its order; a charge row needs that order paid and equal to its total | insert into money |
 | Ledger rows and order lines are never changed or deleted; orders are never deleted | update, delete |
@@ -148,7 +149,7 @@ No rule relies on foreign keys being switched on.
 | `reserve(r)` | hold + order, all or nothing (below) | `idemKey` |
 | `attachPi(orderId, pi) → boolean` | saves the PaymentIntent id, only while awaiting_payment; false if another id is already there | sets only if empty or equal |
 | `markPaid(orderId, chargeId, amount, at) → 'paid' \| 'already'` | awaiting_payment → paid, drops `ip_hash`, writes the charge row; throws on an expired or unknown order, or an amount other than the total | conditional move; unique row |
-| `markExpired(orderId, at) → boolean` | awaiting_payment → expired (its units return); erases email, name, phone, ship_to, ip_hash | conditional move |
+| `markExpired(orderId, at, pi) → boolean` | awaiting_payment → expired (its units return), only while its PaymentIntent is still `pi` (null: none), so one saved meanwhile is never cut off; erases email, name, phone, ship_to, ip_hash | conditional move |
 | `recordMoney(orderId, kind, amount, stripeId, at) → boolean` | one ledger row; false if it was already there | unique `(stripe_id, kind)` |
 | `rebuildPaid(r) → { short }` | a paid order from Stripe's copy (below) | the order id and `stripe_pi` are unique: a repeat throws and changes nothing |
 | `addUnits(offerId, n) → free` | creates the offer if new; `free += n`, `received += n`; n may be negative | the CHECK refuses removing held or sold units |
@@ -159,7 +160,7 @@ Reads: `stock()` (per offer: unsold = free + held), `orderView(orderId)` and `or
 1. A live order (not expired) with this `idemKey`: same `requestHash` → awaiting_payment: return it as ok; paid: `paid_already`. Different hash → `key_reused`.
 2. More than 5 units in all [C] → `too_many_units`.
 3. total = Σ unit × qty + shipGrosz. Differs from `expectedTotal` → `total_changed` with the new total.
-4. One batch: expire `replaces` if given (its PaymentIntent is already canceled at Stripe, or it never had one), so its units pass to the new order with no gap; insert the order, `hold_until` = now + 15 min [C]; insert its lines.
+4. One batch: expire `replaces` (`{ orderId, pi }`) if given, while its PaymentIntent is still `pi` (already canceled at Stripe, or null: it never had one), so its units pass to the new order with no gap; insert the order, `hold_until` = now + 15 min [C]; insert its lines.
 5. The batch broke a rule, so nothing was written. Read why, in the batch's order: a live order with this key now exists (a twin request won) → step 1; 3 open holds on this IP hash besides `replaces` → `too_many_holds`; then, judging every line: an offer that doesn't exist → `unknown_offer`; else a line whose free + held < qty (releasing every hold wouldn't be enough) → `sold`; else `held`, with `heldUntil` (when the last live hold on a missing line ends) and `ended` (the awaiting orders on missing lines whose hold ended). None of these → rethrow the batch's error.
 
 `rebuildPaid` takes `{ orderId, stripePi, chargeId, amount, lines, email, name, phone, shipTo, shipMethod, shipGrosz, created, now }` and returns `{ short: [{ offerId, units }] }`. One batch: each line's offer is created if missing (nothing free) and given the units it lacks, added to `free` and `received` (those units are its `short`); then the order is inserted as paid, with no `idemKey`, `requestHash` or `ipHash`, `created_at` and `hold_until` = created, `paid_at` = now; then its lines and its charge row. The schema refuses an amount other than items + shipping.
@@ -179,21 +180,21 @@ No other route reaches the database: the storefront reads Sanity, and after payi
 **Pay**
 1. Browser: the payment step shows the items (Sanity prices), the shipping quote and the total; the card is typed into the Payment Element, which has no PaymentIntent yet. On Pay: `elements.submit()`, then `POST /api/checkout/orders` with a fresh Turnstile token, the total shown and an `idemKey` kept in the tab: reused on retry, new whenever the basket or total changes. Basket, email, name (first and last), phone, address and shipping quote come from the signed session.
 2. Server: Turnstile fails → `bot`; nothing else runs.
-3. The session holds an open order with another `idemKey` (the buyer changed something): cancel its PaymentIntent as `release` does (none → nothing to cancel), but leave the expiring to `reserve`. Canceled → `reserve` expires that order and hands its units on in the same batch (`replaces`). Succeeded → sync it, `paid_already`. Processing → `processing`. Anything else, or no answer → `bank_unavailable`. Those three end the Pay with no new order.
+3. The session holds an open order with another `idemKey` (the buyer changed something): cancel its PaymentIntent as `release` does (none → nothing to cancel), but leave the expiring to `reserve`. Canceled → `reserve` expires that order and hands its units on in the same batch (`replaces`: its id and PaymentIntent). Succeeded → sync it, `paid_already`. Processing → `processing`. Anything else, or no answer → `bank_unavailable`. Those three end the Pay with no new order.
 4. Read prices and titles from Sanity; a product missing or without a valid price → `no_price`. `requestHash` = SHA-256 of the lines (sorted by offer id), email, name, phone, address, shipping and shown total. `reserve`. Refused `held` with ended holds → `release` each, then `reserve` once more; that answer stands.
-5. Order without a PaymentIntent → create one: idempotency key = order id; amount = total; PLN; card; 3DS requested [C]; metadata as in §13; shipping; receipt_email. Then `attachPi`. Order with one → read it for its client secret. No answer from Stripe → `bank_unavailable`; a retry carries on.
+5. Order without a PaymentIntent → create one: idempotency key = order id; amount = total; PLN; card; 3DS requested [C]; metadata as in §13; shipping; receipt_email. Then `attachPi`; false means a release expired the order meanwhile → `bank_unavailable`, and a retry makes a new order. Order with one → read it for its client secret. No answer from Stripe → `bank_unavailable`; a retry carries on.
 6. Save the order id in the session; return total, client secret and `holdUntil`.
 7. Browser: `stripe.confirmPayment` (redirects only when the bank needs it), then shows the outcome Stripe gives it (after a redirect, `retrievePaymentIntent`). Succeeded → the server empties the basket and forgets the order: a session write that reaches neither the database nor Stripe. The order becomes paid through sync: its event, or later a Pay, a release or housekeeping.
 
 **sync(payment)**: read the PaymentIntent. One without `order_id` in its metadata is not ours (made in the dashboard or by the old flow): ignore it. Otherwise find the order by PaymentIntent id or by that `order_id`; none → error (housekeeping rebuilds it).
 - succeeded → `markPaid` (the currency must be PLN; the store checks amount and state); then every refund and dispute money movement → `recordMoney`.
-- canceled → `markExpired`.
+- canceled → `markExpired` with that PaymentIntent.
 - otherwise nothing.
 
 **release(order)**
 - Paid or expired already → that state.
-- No PaymentIntent → `markExpired`. Safe: a PaymentIntent not yet saved never had its client secret sent, so nobody can pay it.
-- Otherwise cancel it at Stripe (idempotency key `cancel-<order id>`). Canceled → `markExpired`. On any error, read it: succeeded → sync; canceled → `markExpired`; anything else (processing, no answer) → units stay held until the next try.
+- No PaymentIntent → `markExpired` with none. Safe: a PaymentIntent not yet saved never had its client secret sent, so nobody can pay it. False means a retried Pay saved one meanwhile: release again, now with it.
+- Otherwise cancel it at Stripe (idempotency key `cancel-<order id>`). Canceled → `markExpired` with it. On any error, read it: succeeded → sync; canceled → `markExpired`; anything else (processing, no answer) → units stay held until the next try.
 - Runs when a Pay is refused by ended holds, and in housekeeping. No timer frees units.
 
 Stripe cancels a PaymentIntent in requires_payment_method, requires_confirmation, requires_action, requires_capture and rarely processing; after that "no additional charges are made by the PaymentIntent and any operations on the PaymentIntent fail with an error" [V]. That is what makes `release` safe.
@@ -216,6 +217,7 @@ Findings, in this order: per rebuilt order, `rebuilt <order id>`, then `short <o
 | Failure | What happens | Why money and stock stay right |
 |---|---|---|
 | Buyer leaves mid-payment | the order waits, units held | freed only after Stripe confirms the cancel; a late payment still finds its units |
+| A release and a retried Pay at once | the expiry applies only while the order still has the PaymentIntent the release saw; one saved meanwhile is canceled first | a client secret that was handed out is never cut off from its units |
 | Two Pays with the same key at once (a double click) | the database writes one at a time; the second finds the first's order | one order, one PaymentIntent |
 | Server stops after the hold, before the PaymentIntent | the retry (same `idemKey`) carries on; else released later | no PaymentIntent, nothing to charge |
 | Server stops after creating the PaymentIntent, before saving it | the retry gets the same one (key = order id); else released later | its client secret never left the server |
@@ -307,7 +309,7 @@ export type ReserveInput = {
   email: string; name: string; phone: string; shipTo: ShipTo
   shipMethod: string; shipGrosz: number
   expectedTotal: number
-  replaces: string | null
+  replaces: { orderId: string; pi: string | null } | null
   now: number
 }
 export type ReserveResult =
@@ -342,7 +344,7 @@ export type Store = {
   reserve(r: ReserveInput): Promise<ReserveResult>
   attachPi(orderId: string, pi: string): Promise<boolean>
   markPaid(orderId: string, chargeId: string, amount: number, at: number): Promise<"paid" | "already">
-  markExpired(orderId: string, at: number): Promise<boolean>
+  markExpired(orderId: string, at: number, pi: string | null): Promise<boolean>
   recordMoney(orderId: string, kind: MoneyMove["kind"], amount: number, stripeId: string, at: number): Promise<boolean>
   rebuildPaid(r: RebuildInput): Promise<{ short: { offerId: string; units: number }[] }>
   addUnits(offerId: string, n: number): Promise<number>

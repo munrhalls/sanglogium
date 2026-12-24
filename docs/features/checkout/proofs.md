@@ -75,14 +75,14 @@ Cannot lie: the hook reads the database at the moment the bank is called, so a s
 
 ### 4. Is a total other than the server's refused? `pay`
 - Buyer two pays fuse ×1 showing 6498 → reason `total_changed`, total 6499; fuse `free` 5; no payment.
-- Then buyer two pays fuse ×1 showing 6499 → ok; the payment's amount is 6499.
+- Then buyer two pays fuse ×1 showing 6499 → ok; the payment's amount is 6499. Then `update orders set items_grosz = 3998, total_grosz = 6498 where id = <that order>` throws; its total stays 6499.
 - Buyer two pays proof-ghost ×1 showing 2500 → reason `no_price`; every `free` unchanged; no payment.
-Cannot lie: the shown total is off by one grosz only, and prices come from the catalog stand-in, which the buyer's input never reaches.
+Cannot lie: the shown total is off by one grosz only, and prices come from the catalog stand-in, which the buyer's input never reaches; the raw update keeps total = items + shipping, so only the rule that amounts never change can refuse it.
 
 ### 5. Does a retried Pay make no second order or payment? `pay`
 - Buyer one sends the same Pay for amp ×1 twice (same idemKey), the second time with the first's order as `sessionOrderId`, as after a reload → both ok, same order id, same client secret; one `createPayment` call; no `cancelPayment` call.
 - Then the same idemKey with basket fuse ×1 → reason `key_reused`.
-- Then `store.attachPi(<that order>, 'pi_other')` → false; the order's `stripe_pi` stays `pi_1`.
+- Then `store.attachPi(<that order>, 'pi_other')` → false, and `update orders set stripe_pi = 'pi_other' where id = <that order>` throws; the order's `stripe_pi` stays `pi_1`.
 - Then `succeed(P)` and `syncOrder(ports, P)`; the first Pay once more → reason `paid_already`; still one `createPayment` call.
 - Buyer one pays amp ×1 (O1). Clock +16 min; `releaseOrder` → expired. Then the same Pay once more (same idemKey) → ok with a new order; amp `free` 0.
 Cannot lie: the bank counts `createPayment` and `cancelPayment` calls, so a second payment or a canceled first one shows; the last bullet shows that only expiry frees a key.
@@ -112,7 +112,9 @@ Each row: buyer one pays amp ×1 (order O, payment P), the row's setup, then `re
 | `dark()` | `held` | awaiting_payment | 0 |
 | the bank was dark during the Pay (reason `bank_unavailable`, so no P), then `light()` | `expired` | expired | 1 |
 
-Cannot lie: every row starts from the same held unit and the expected `free` differs between rows, so a shop that always or never frees fails a row.
+- Race: buyer one pays amp ×1 while the bank is dark (reason `bank_unavailable`, order O with no payment), then `light()`. `releaseOrder` runs with a store whose first `markExpired` call first sends buyer one's same Pay again (same idemKey, `sessionOrderId` O), which creates and saves payment P → answer `expired`; P is canceled at the bank; O expired; amp `free` 1.
+
+Cannot lie: every row starts from the same held unit and the expected `free` differs between rows, so a shop that always or never frees fails a row; in the race, a release that expires without checking the payment leaves P payable while amp is free again.
 
 ### 9. Does an expired order keep no personal data? `release`
 - Buyer one pays amp ×1: email, name, phone, ship_to and ip_hash hold buyer one's values. Then `releaseOrder` (P unpaid) → all five are null.
@@ -127,7 +129,7 @@ Cannot lie: the first event is signed and says "succeeded" before the bank did, 
 
 ### 11. Does an order's state only move forward? `sync`
 - Buyer one pays amp ×1; `releaseOrder` (P unpaid) → expired. Then `store.markPaid(<order>, 'ch_1', 102500, now)` throws; state expired; amp `free` 1; no `money` row.
-- Buyer one pays amp ×1; `succeed(P)`; `syncOrder` → paid. Then `store.markExpired(<order>, now)` → false; state paid; amp `free` 0.
+- Buyer one pays amp ×1; `succeed(P)`; `syncOrder` → paid. Then `store.markExpired(<order>, now, P)` → false; state paid; amp `free` 0.
 - Then `update orders set state = 'awaiting_payment' where id = <that order>` throws; state paid.
 Cannot lie: every call is direct and well-formed, so only the state rule can refuse it; the raw statement shows the rule lives in the database, not only in the store.
 
