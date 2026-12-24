@@ -276,7 +276,7 @@ Slice `features/checkout`, homes per `docs/organizational-pattern.md`:
 - `server.ts` wires the real adapters, with `@libsql/client/web` as the `Db`. Its store writes the stock counts after a `markPaid` that answered `paid`, a `rebuildPaid` and an `addUnits`, through the products slice, which owns every write to a product (`features/products/server.ts`). Routes in `app/` only call `server.ts`.
 - The address step gains an email field, stored in the session's `email`, which nothing fills today.
 - No new package.
-- The build deletes what this replaces: the Sanity order write after payment, the old payment commands and return handling, the old checkout proofs and `proof-book.md`.
+- The old flow (Sanity order write after payment, the old payment commands and return handling, the old proof book) is deleted.
 
 PaymentIntent metadata, enough to rebuild the order: `order_id` (uuid), `lines` (`offer:qty:unit` joined by `,`; at most 5 lines, well under Stripe's 500-character limit), `ship` (`method:grosz`), `ship_to` (the address as JSON). Name and phone go in Stripe's `shipping`, email in `receipt_email`.
 

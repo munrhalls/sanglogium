@@ -39,6 +39,8 @@ const TYPED = {
 
 const OLD = { ...TYPED, city: 'Gdansk', street: 'Old' }
 
+const EMAIL = 'ada@lovelace.invalid'
+
 const ACCEPTED = {
   status: 'ACCEPT',
   address: { ...TYPED, city: 'Krakow', street: 'Registry' },
@@ -130,7 +132,7 @@ const priceQuestion = 'A shipping price is saved only when it is one of the rate
 const addressCases = [
   ['An empty basket does not save an address', async () => {
     const row = beginSession({ basket: [] })
-    const result = await ask(() => saveAddressAction(TYPED))
+    const result = await ask(() => saveAddressAction(TYPED, EMAIL))
     const finding = expectGo(result, '/basket')
     if (finding) return finding
     if (checkCount() !== 0) return 'checked the address'
@@ -140,7 +142,7 @@ const addressCases = [
   }],
   ['A missing basket does not save an address', async () => {
     const row = beginSession({ basket: undefined })
-    const result = await ask(() => saveAddressAction(TYPED))
+    const result = await ask(() => saveAddressAction(TYPED, EMAIL))
     const finding = expectGo(result, '/basket')
     if (finding) return finding
     if (checkCount() !== 0) return 'checked the address'
@@ -150,7 +152,7 @@ const addressCases = [
   ['A rejected address stays on the address step', async () => {
     const row = beginSession({ address: OLD, shippingOffers: OFFERED })
     scriptCheck({ status: 'FIX', errors: { message: 'no such street' } })
-    const result = await ask(() => saveAddressAction(TYPED))
+    const result = await ask(() => saveAddressAction(TYPED, EMAIL))
     if (result.kind !== 'done' || result.value?.status !== 'FIX') return seen(result)
     if (saveCount() !== 0) return 'saved the session'
     if (row.address?.city !== 'Gdansk') return `address became ${row.address?.city ?? 'nothing'}`
@@ -161,7 +163,7 @@ const addressCases = [
   ['An unconfirmed address stays on the address step', async () => {
     const row = beginSession({ address: OLD, shippingOffers: OFFERED })
     scriptCheck({ status: 'CONFIRM' })
-    const result = await ask(() => saveAddressAction(TYPED))
+    const result = await ask(() => saveAddressAction(TYPED, EMAIL))
     if (result.kind !== 'done' || result.value?.status !== 'CONFIRM') return seen(result)
     if (saveCount() !== 0) return 'saved the session'
     if (!keptOldShipping(row)) return `shipping became ${row.shippingCost}`
@@ -171,7 +173,7 @@ const addressCases = [
   ['An accepted address is stored and the old shipping choice is cleared', async () => {
     beginSession({ address: OLD, shippingOffers: OFFERED })
     scriptCheck(ACCEPTED)
-    const result = await ask(() => saveAddressAction(TYPED))
+    const result = await ask(() => saveAddressAction(TYPED, EMAIL))
     const finding = expectGo(result, '/checkout/shipping')
     if (finding) return finding
     if (saveCount() !== 1) return `saved ${saveCount()} times`
@@ -206,7 +208,7 @@ const priceCases = [
     return ''
   }],
   ['No session does not save a shipping price', async () => {
-    const row = beginSession({ checkoutSessionId: undefined, address: OLD })
+    const row = beginSession({ basket: undefined, address: undefined })
     const result = await ask(() => saveShippingAction('inpost', 500, 'Locker', 'InPost', 2))
     const finding = expectGo(result, '/basket')
     if (finding) return finding
@@ -286,7 +288,6 @@ async function rememberOffers() {
     catalogue: {
       getProductsByIds: async () => [{ _id: 'a', parcel: { length: 10, width: 10, height: 10, weight: 500 } }],
       getPaymentProducts: async () => [],
-      getProductUnitAmountsByIds: async () => [],
     },
     shipping: { fetchShippingOptions: async () => options },
   }))

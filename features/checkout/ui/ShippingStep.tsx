@@ -27,13 +27,11 @@ interface ShippingOption {
 
 interface ShippingPageClientProps {
   shippingOptions: ShippingOption[];
-  traceId: string;
   error?: string;
 }
 
 export default function ShippingStep({
   shippingOptions,
-  traceId,
   error: initialError,
 }: ShippingPageClientProps) {
   const [selectedRateId, setSelectedRateId] = useState<string | null>(null);
@@ -47,22 +45,6 @@ export default function ShippingStep({
 
     setIsSubmitting(true);
     setError(null);
-
-    // Log shipping selection (frontend) — fire-and-forget, don't block navigation
-    fetch("/api/trace", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        traceId,
-        step: "shipping_option_selected",
-        data: {
-          rateId: selectedOption.rateId,
-          provider: selectedOption.provider,
-          service: selectedOption.servicelevel.name,
-          amount: selectedOption.amount,
-        },
-      }),
-    }).catch(() => {});
 
     try {
       await saveShippingAction(

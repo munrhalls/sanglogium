@@ -111,7 +111,7 @@ function basketIs(row, items) {
 
 async function start(from, items) {
   const row = beginSession({ ...SHIPPING, basket: from })
-  const result = await ask(() => initCheckoutSessionAction(items, 'sess_init'))
+  const result = await ask(() => initCheckoutSessionAction(items))
   return { row, result }
 }
 

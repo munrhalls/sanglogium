@@ -75,23 +75,15 @@ interface PaymentFormProps {
   address: NonNullable<CheckoutSession["address"]>;
   email: string;
   turnstileSiteKey: string;
-  traceId: string;
 }
 
-function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSiteKey, traceId }: PaymentFormProps) {
+function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSiteKey }: PaymentFormProps) {
   const stripe = useStripe();
   const elements = useElements();
   const router = useRouter();
   const { containerRef, token, reset } = useTurnstile(turnstileSiteKey);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const trace = (step: string, data: Record<string, unknown>) =>
-    fetch('/api/trace', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ traceId, step, data }),
-    }).catch(() => {});
 
   const handlePay = async () => {
     if (!stripe || !elements) return;
@@ -105,11 +97,8 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
     let leaving = false;
 
     try {
-      await trace('payment_submit_start', { hasStripe: !!stripe, hasElements: !!elements });
-
       const { error: submitError } = await elements.submit();
       if (submitError) {
-        await trace('payment_submit_error', { error: submitError.message });
         setError(submitError.message ?? "Please check your payment details.");
         return;
       }
@@ -131,7 +120,6 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
       }
 
       const returnUrl = `${window.location.origin}/checkout/success`;
-      await trace('payment_confirm_call', { returnUrl });
       const { error: confirmError, paymentIntent } = await stripe.confirmPayment({
         elements,
         clientSecret: answer.clientSecret,
@@ -154,7 +142,6 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
         redirect: "if_required",
       });
       if (confirmError) {
-        await trace('payment_confirm_error', { error: confirmError.message, type: confirmError.type });
         setError(confirmError.message ?? "A payment system error occurred. Please try again later.");
         return;
       }

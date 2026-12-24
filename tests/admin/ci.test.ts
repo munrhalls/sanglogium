@@ -21,7 +21,7 @@ function answer() {
   const question = 'Does every change to the shop run all of these proofs automatically?'
   const dir = path.join(repoRoot, '.github', 'workflows')
   const files = existsSync(dir) ? readdirSync(dir).filter((name) => /\.ya?ml$/.test(name)).sort() : []
-  const runsAll = new RegExp(`${escape(COMMAND)}(?![ \\t]+(entry|config|list|notices|ci)\\b)`)
+  const runsAll = new RegExp(`${escape(COMMAND)}(?![ \\t]+(entry|config|list|ci)\\b)`)
   for (const name of files) {
     const text = readFileSync(path.join(dir, name), 'utf8')
     const at = text.search(runsAll)

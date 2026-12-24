@@ -1,5 +1,5 @@
-// Starts the admin proof without the sign-in database, Stripe, Sanity or Resend.
-// Each outside system the admin area or the owner emails can reach is swapped
+// Starts the admin proof without the sign-in database, Stripe or Sanity.
+// Each outside system the admin area can reach is swapped
 // for a stand-in in standins.mjs. Everything else falls through to
 // tools/alias-loader.mjs, which must be imported before this file.
 //
@@ -11,8 +11,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 process.env.STRIPE_SECRET_KEY = 'admin-proof-stand-in'
 process.env.STRIPE_WEBHOOK_SECRET = 'whsec_admin_proof'
-process.env.RESEND_API_KEY = 'admin-proof-stand-in'
-process.env.RESEND_FROM_EMAIL = 'shop@harbour.invalid'
 process.env.NEXT_PUBLIC_BASE_URL = 'https://shop.invalid'
 process.env.LOG_LEVEL = 'silent'
 process.env.NODE_ENV = 'production'
@@ -30,7 +28,6 @@ const replaced = {
   '@/features/auth/server': `export { getSignInFacts, getSession, requireSession, verifySession, isGoogleAuthEnabled, authRouteHandlers, updateUserName } from '${standins}'`,
   '@/platform/sanity/backendClient': `export { backendClient } from '${standins}'`,
   stripe: `export { Stripe as default, Stripe } from '${standins}'`,
-  resend: `export { Resend } from '${standins}'`,
   '@next/bundle-analyzer': 'export default () => (config) => config',
   '@sentry/nextjs/config': 'export const withSentryConfig = (config) => config',
 }

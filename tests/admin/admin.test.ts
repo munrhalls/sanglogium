@@ -4,14 +4,14 @@
 // it must. NO means it did not, and the words after the question say what really
 // happened. A NO is a true answer. Never edit a question to match the shop.
 //
-// Nothing here calls Stripe, Sanity, Resend or the sign-in database. Each is a
+// Nothing here calls Stripe, Sanity or the sign-in database. Each is a
 // stand-in in tests/admin/standins.mjs that records every call, and the stand-ins
 // are checked against their own rules before the shop is asked anything.
 // Made-up people live at .invalid addresses. The same run twice prints the same lines.
 //
 // All questions:
 //   node --experimental-strip-types --import ./tools/alias-loader.mjs --import ./tests/admin/load.mjs tests/admin/admin.test.ts
-// One group: add entry, config, list, notices or ci at the end.
+// One group: add entry, config, list or ci at the end.
 //
 // Exit 0: every line PASS. 1: one or more NO. 2: the proof itself broke.
 
@@ -21,7 +21,6 @@ const groups: Record<string, string> = {
   entry: './entry.test.ts',
   config: './config.test.ts',
   list: './list.test.ts',
-  notices: './notices.test.ts',
   ci: './ci.test.ts',
 }
 

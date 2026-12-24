@@ -104,7 +104,7 @@ export async function ask() {
   {
     const id = 'write-admin'
     const question = 'Does the admin area ever ask Stripe or Sanity to change anything?'
-    const writes = calls.filter((call) => (call.system === 'stripe' && !STRIPE_READS.includes(call.method)) || (call.system === 'sanity' && call.method !== 'fetch' && call.method !== 'unknown question') || call.system === 'resend')
+    const writes = calls.filter((call) => (call.system === 'stripe' && !STRIPE_READS.includes(call.method)) || (call.system === 'sanity' && call.method !== 'fetch' && call.method !== 'unknown question'))
     if (failure) lines.push(line(id, question, false, `It could not be watched: ${failure}.`))
     else if (writes.length) lines.push(line(id, question, false, `It answered yes: it called ${writes.map((call) => `${call.system} ${call.method}`).join(', ')}.`))
     else {

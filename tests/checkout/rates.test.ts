@@ -87,7 +87,6 @@ function open(extra) {
   const row = {
     basket: [{ productId: 'a', quantity: 1 }],
     address: { regionCode: 'PL', postalCode: '00-001', city: 'Krakow' },
-    checkoutSessionId: 'sess_rates',
     shippingCode: 'inpost',
     shippingCost: 1550,
     shippingMethodName: 'Locker',

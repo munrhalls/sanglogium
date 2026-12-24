@@ -1,6 +1,6 @@
-// Every outside system the admin area and the owner emails touch, kept on this machine.
+// Every outside system the admin area touches, kept on this machine.
 //
-// Sign-in, Stripe, Sanity and Resend are stand-ins. Each one writes every call it
+// Sign-in, Stripe and Sanity are stand-ins. Each one writes every call it
 // gets into `calls`, answers only the reads it knows, and refuses everything else.
 // No call leaves this machine. Made-up people live at .invalid addresses, which
 // cannot exist anywhere.
@@ -40,7 +40,7 @@ export const OWNER = 'keeper@harbour.invalid'
 export const SECOND_OWNER = 'second.keeper@harbour.invalid'
 export const CUSTOMER = 'traveller@meadow.invalid'
 
-// A customer's private details. None of these may reach an admin page or an owner email.
+// A customer's private details. None of these may reach an admin page.
 export const PRIVATE = {
   name: 'Wren Halloway',
   email: 'wren.halloway@meadow.invalid',
@@ -250,7 +250,6 @@ export class Stripe {
 export const ORDER_IDS_QUERY = '*[_type == "order" && paymentIntentId in $ids].paymentIntentId'
 
 let sanityOrders = []
-let extraAnswer = null
 
 function normal(query) {
   return String(query).replace(/\s+/g, ' ').trim()
@@ -258,11 +257,6 @@ function normal(query) {
 
 export function setSanityOrders(list) {
   sanityOrders = structuredClone(list)
-}
-
-// For one question that only needs to see which fields a query asks for.
-export function answerOtherSanityQuestions(fn) {
-  extraAnswer = fn
 }
 
 export const backendClient = new Proxy({}, {
@@ -275,7 +269,6 @@ export const backendClient = new Proxy({}, {
           const ids = new Set(params.ids ?? [])
           return sanityOrders.filter((order) => order._type === 'order' && ids.has(order.paymentIntentId)).map((order) => order.paymentIntentId)
         }
-        if (extraAnswer) return extraAnswer(query, params)
         calls.push({ system: 'sanity', method: 'unknown question', query: normal(query) })
         throw new Error('stand-in Sanity does not know this question')
       }
@@ -287,63 +280,6 @@ export const backendClient = new Proxy({}, {
   },
 })
 
-// ---- Resend -------------------------------------------------------------------
-
-// Emails that really went out.
-export const outbox = []
-const keptKeys = new Map()
-let refusals = 0
-
-export function refuseNextSends(count) {
-  refusals = count
-}
-
-// Like Resend: a key already used with the same email returns the first answer and
-// sends nothing; the same key with a different email is refused.
-export class Resend {
-  constructor() {
-    this.emails = {
-      send: async (payload, options) => {
-        const key = options?.idempotencyKey ?? null
-        calls.push({ system: 'resend', method: 'emails.send', key })
-        if (refusals > 0) {
-          refusals -= 1
-          return { data: null, error: { name: 'application_error', message: 'stand-in Resend refused this send', statusCode: 500 }, headers: null }
-        }
-        const body = JSON.stringify(payload)
-        if (key && keptKeys.has(key)) {
-          const kept = keptKeys.get(key)
-          if (kept.body !== body) {
-            return { data: null, error: { name: 'invalid_idempotent_request', message: 'same key, different email', statusCode: 409 }, headers: null }
-          }
-          return { data: { id: kept.id }, error: null, headers: null }
-        }
-        const id = `email-${outbox.length + 1}`
-        outbox.push({ ...structuredClone(payload), idempotencyKey: key })
-        if (key) keptKeys.set(key, { id, body })
-        return { data: { id }, error: null, headers: null }
-      },
-    }
-  }
-}
-
-export function emailText(email) {
-  const html = String(email.html ?? '')
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-  return `${email.subject ?? ''}\n${email.text ?? ''}\n${html}`.replace(/[ \t]+/g, ' ')
-}
-
-export function recipients(email) {
-  const to = Array.isArray(email.to) ? email.to : String(email.to ?? '').split(',')
-  return to.map((address) => String(address).trim().toLowerCase()).filter(Boolean).sort()
-}
-
 // ---- Resetting between questions ----------------------------------------------
 
 export function resetWorld() {
@@ -351,10 +287,6 @@ export function resetWorld() {
   signedIn = null
   stripePayments = []
   sanityOrders = []
-  extraAnswer = null
-  outbox.length = 0
-  keptKeys.clear()
-  refusals = 0
   delete process.env.OWNER_EMAILS
 }
 
@@ -362,14 +294,6 @@ export function resetWorld() {
 
 export async function standInsKeepTheirRules() {
   resetWorld()
-  const mail = new Resend()
-  await mail.emails.send({ to: ['a@x.invalid'], subject: 's', html: 'h' }, { idempotencyKey: 'k' })
-  await mail.emails.send({ to: ['a@x.invalid'], subject: 's', html: 'h' }, { idempotencyKey: 'k' })
-  const conflict = await mail.emails.send({ to: ['a@x.invalid'], subject: 's2', html: 'h' }, { idempotencyKey: 'k' })
-  refuseNextSends(1)
-  const refused = await mail.emails.send({ to: ['a@x.invalid'], subject: 's', html: 'h' }, { idempotencyKey: 'k2' })
-  if (outbox.length !== 1 || !conflict.error || !refused.error) throw broken('stand-in Resend does not keep one email per key')
-
   setStripePayments(Array.from({ length: 205 }, (_, i) => ({ id: `pi_ruler_${String(i).padStart(3, '0')}`, created: 1000 + i, status: 'succeeded' })))
   const stripe = new Stripe()
   const firstPage = await stripe.paymentIntents.list({ limit: 100 })

@@ -3,7 +3,7 @@
 
 Scope: proves the design ([design.md](design.md)) on stock, money and gates, written before the build. Looks, wording, emails and the old flow are outside it.
 
-Run: `npm run proof:checkout-sql`. It runs proofs 0–16 with `node:test` on this machine, with no network and no setup, in about a second; exit 0 means every proof said yes. CI runs the same on every pull request.
+Run: `npm run proof:checkout`. It runs proofs 0–16 with `node:test` on this machine, with no network and no setup, in about a second; exit 0 means every proof said yes. The same script also runs the kept address and shipping step proofs. CI runs the same on every pull request.
 Proofs 1–16 are written in the build's last step, after the commands exist, because the import gate refuses an import of a module that does not exist yet. Their writers see only this file, the harness and the stand-ins, never the shop's code, so a proof cannot be shaped to the build.
 
 ## Why a yes can be trusted

@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { unstable_rethrow } from 'next/navigation'
 import { initCheckoutSessionAction } from '@/features/checkout/actions/initCheckoutSessionAction'
-import { generateCheckoutSessionId } from '@/features/checkout/core/rules/checkoutSessionId'
 
 interface CheckoutButtonProps {
   basketData?: Array<{
@@ -43,17 +42,13 @@ export function CheckoutButton({
     setError(null)
 
     try {
-      // Generate checkoutSessionId (traceId) at first click
-      const checkoutSessionId = generateCheckoutSessionId()
-
       // Transform basketData to minimal payload format
       const items = basketData.map(item => ({
         productId: item.productId,
         quantity: item.quantity
       }))
 
-      // Call Server Action with checkoutSessionId
-      await initCheckoutSessionAction(items, checkoutSessionId)
+      await initCheckoutSessionAction(items)
     } catch (err) {
       unstable_rethrow(err)
       const message = err instanceof Error ? err.message : 'Checkout failed'

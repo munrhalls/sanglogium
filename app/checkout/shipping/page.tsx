@@ -5,8 +5,8 @@ export default async function Page() {
   const data = await getShippingPageData();
 
   if (data.kind === "error") {
-    return <ShippingStep shippingOptions={[]} traceId={data.traceId} error={data.error} />;
+    return <ShippingStep shippingOptions={[]} error={data.error} />;
   }
 
-  return <ShippingStep shippingOptions={data.shippingOptions} traceId={data.traceId} />;
+  return <ShippingStep shippingOptions={data.shippingOptions} />;
 }
