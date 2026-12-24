@@ -2,7 +2,7 @@
 # Checkout system — design
 
 Status: redesigned on 2026-12-24 at the owner's word: orders, stock and the ledger live in the app's existing Turso database, not a new Neon one (§3 says why). It changes only on the owner's word.
-Scope: a buyer's basket becomes a paid order the owner can ship. Boutique audio shop, PLN, card, Stripe test mode, $0 extra running cost. This replaces how checkout stores orders, holds stock and takes payment. Kept as they are: the shipping step, the address step (it gains an email field, §13), the signed session cookie, the AlleKurier shipping quote, product content and prices in Sanity. Out, each a later step: page looks, emails, account order history, an owner page.
+Scope: a buyer's basket becomes a paid order the owner can ship. Boutique audio shop, PLN, card, Stripe test mode, $0 extra running cost. This replaces how checkout stores orders, holds stock and takes payment. Kept as they are: the address step (it gains an email field and checks its fields, §13), the shipping step (choosing a rate fetches the rates again and binds the quote to the goods, §7), the signed session cookie, the AlleKurier shipping quote, product content and prices in Sanity. Out, each a later step: page looks, emails, account order history, an owner page.
 Proofs: [proofs.md](proofs.md).
 
 Marks: [V] checked in the provider's docs or by a test run · [C] a choice the owner may change · unmarked = follows from logic or arithmetic.
@@ -39,7 +39,7 @@ The owner's choices: Stripe PaymentIntent created by the server and paid in Stri
 Ceilings:
 - Turso Free, the database the accounts already use: 500M rows read and 10M rows written a month, 5 GB, 1 day of point-in-time restore. It bills no compute time, so traffic can't put it to sleep or use up a month early. [V: pricing pages, 2026-12-24]
   - A checkout writes about 10 rows (order, lines, stock counts, ledger): ~1M checkouts a month.
-  - Every query a Pay runs reads through an index, so a Pay reads tens of rows, not whole tables.
+  - Every query a Pay runs reads through an index: a hold reads its offers and order; a refused hold also reads the past lines of the offers it missed, which grow with their sales.
 - Cloudflare Workers Paid (already paid): 10M requests a month included. A checkout makes about 5 requests, so storefront traffic reaches this first.
 - Turnstile Free: unlimited challenges, up to 20 widgets.
 - Stripe test mode: nothing is charged.
@@ -173,16 +173,18 @@ Reads: `stock()` (per offer: unsold = free + held), `orderView(orderId)` and `or
 | `POST /api/webhooks/stripe` (today's path) | Stripe signature | sync |
 | `GET /api/checkout/sweep` (today's path, the Worker's daily cron) | `CRON_SECRET` bearer; an unset secret refuses every call | housekeeping |
 
-No other route reaches the database: the storefront reads Sanity, and after paying the page learns the outcome from Stripe and the server writes only the session (§7). `CHECKOUT_SECRET` keys the IP hashes (HMAC-SHA-256), so the database never holds an IP.
+No other route reaches the database: the storefront reads Sanity, and after paying the page learns the outcome from Stripe and the server writes only the session (§7). `CHECKOUT_SECRET` keys the IP hashes (HMAC-SHA-256 of the whole IPv4 address, or of the IPv6 /64, since one IPv6 user can rotate through a /64), so the database never holds an IP.
+
+The Pay route checks, before any of the above: a uuid `idemKey`, a token, a positive whole `expectedTotal`; a session with a basket of whole quantities of at least 1, an address whose fields are non-empty and within their caps, an email, and a shipping quote whose `shippingFor` is the basket it was quoted for (`productId:quantity` joined by `,`, sorted). Else 400.
 
 ## 7. Flows
 
 **Pay**
 1. Browser: the payment step shows the items (Sanity prices), the shipping quote and the total; the card is typed into the Payment Element, which has no PaymentIntent yet. On Pay: `elements.submit()`, then `POST /api/checkout/orders` with a fresh Turnstile token, the total shown and an `idemKey` kept in the tab: reused on retry, new whenever the basket or total changes. Basket, email, name (first and last), phone, address and shipping quote come from the signed session.
 2. Server: Turnstile fails → `bot`; nothing else runs.
-3. The session holds an open order with another `idemKey` (the buyer changed something): cancel its PaymentIntent as `release` does (none → nothing to cancel), but leave the expiring to `reserve`. Canceled → `reserve` expires that order and hands its units on in the same batch (`replaces`: its id and PaymentIntent). Succeeded → sync it, `paid_already`. Processing → `processing`. Anything else, or no answer → `bank_unavailable`. Those three end the Pay with no new order.
-4. Read prices and titles from Sanity; a product missing or without a valid price → `no_price`. `requestHash` = SHA-256 of the lines (sorted by offer id), email, name, phone, address, shipping and shown total. `reserve`. Refused `held` with ended holds → `release` each, then `reserve` once more; that answer stands.
-5. Order without a PaymentIntent → create one: idempotency key = order id; amount = total; PLN; card; 3DS requested [C]; metadata as in §13; shipping; receipt_email. Then `attachPi`; false means a release expired the order meanwhile → `bank_unavailable`, and a retry makes a new order. Order with one → read it for its client secret. No answer from Stripe → `bank_unavailable`; a retry carries on.
+3. The session holds a paid order (its receipt not yet seen) → `paid_already` with its `paymentId`; the page shows that receipt, and a new purchase starts after it. The session holds an open order with another `idemKey` (the buyer changed something): cancel its PaymentIntent as `release` does (none → nothing to cancel), but leave the expiring to `reserve`. Canceled → `reserve` expires that order and hands its units on in the same batch (`replaces`: its id and PaymentIntent). Succeeded → sync it, `paid_already`. Processing → `processing`. Anything else, or no answer → `bank_unavailable`. Those three end the Pay with no new order.
+4. Read prices and titles from Sanity; a product missing or without a valid price → `no_price`. `requestHash` = SHA-256 of the lines (sorted by offer id), email, name, phone, address, shipping and shown total. `reserve`. Refused `held` with ended holds → `release` each (one that throws is skipped), then `reserve` once more; that answer stands.
+5. Order without a PaymentIntent → create one: idempotency key = order id; amount = total; PLN; card; 3DS requested [C]; metadata as in §13; shipping; receipt_email. A create that fails → expire the order at once (no payment was saved, so nothing can be paid) → `bank_unavailable`; a retry makes a new order with a new key, so Stripe's cached answer to the failed key never blocks it. Then `attachPi`; false means a release expired the order meanwhile → `bank_unavailable`. Order with one → read it: succeeded → sync, `paid_already` with its `paymentId`; canceled → `release`, `bank_unavailable` (the retry makes a new order); otherwise its client secret. No answer → `bank_unavailable`.
 6. Save the order id in the session; return total, client secret and `holdUntil`.
 7. Browser: `stripe.confirmPayment` (redirects only when the bank needs it), then shows the outcome Stripe gives it (after a redirect, `retrievePaymentIntent`). Succeeded → the server empties the basket and forgets the order: a session write that reaches neither the database nor Stripe. The order becomes paid through sync: its event, or later a Pay, a release or housekeeping.
 
@@ -202,7 +204,7 @@ Stripe cancels a PaymentIntent in requires_payment_method, requires_confirmation
 **Stripe events**: 6 types: payment_intent.succeeded, payment_intent.canceled, charge.refunded, charge.refund.updated, charge.dispute.funds_withdrawn, charge.dispute.funds_reinstated. Stripe's webhook endpoint subscribes to exactly these. Check the signature, sync that PaymentIntent, answer 200; another type answers 200 and does nothing; an error answers 500 so Stripe retries. The event only triggers a fresh read, so lost, repeated, reordered or early events do no harm.
 
 **Housekeeping** (daily by the Worker's cron; run it at once after a database restore):
-1. `release` every order in `endedHolds(now)`.
+1. `release` every order in `endedHolds(now)`; one that throws → `failed <order id>`, and the rest still run.
 2. Stripe's succeeded PaymentIntents of the last 30 days that carry an `order_id`: no such order → `rebuildPaid`, titles from Sanity (a product no longer there gets its id as title); an order not yet paid → sync (its event was lost). Every PaymentIntent with a refund or dispute movement in the last 30 days → sync (sync is idempotent).
 3. `checks()`.
 
@@ -221,25 +223,25 @@ Findings, in the order they happen: per rebuilt order, `rebuilt <order id>`, the
 | Two Pays with the same key at once (a double click) | the database writes one at a time; the second finds the first's order | one order, one PaymentIntent |
 | Server stops after the hold, before the PaymentIntent | the retry (same `idemKey`) carries on; else released later | no PaymentIntent, nothing to charge |
 | Server stops after creating the PaymentIntent, before saving it | the retry gets the same one (key = order id); else released later | its client secret never left the server |
-| Stripe doesn't answer | create: retry with the same key; cancel: units stay held | unknown ≠ failed |
+| Stripe doesn't answer | create: the order expires at once and the retry makes a new one; read or cancel: units stay held | a payment never saved cannot be paid; unknown ≠ failed |
 | Event lost, repeated, early or out of order | a later Pay, release and housekeeping read Stripe too | every path re-reads Stripe; states only move forward; ledger rows unique |
 | Database down | Pay refuses before calling Stripe | no hold, no PaymentIntent, no charge |
 | Payments land while the database or site is down | Stripe retries the events; housekeeping | synced on the next trigger |
 | Turnstile down | Pay refuses | holds keep their cost |
 | Sanity down | Pay refuses (`no_price`); stock counts wait for the next write or sweep | prices come only from Sanity; counts are display only |
-| Database restored to an earlier point (Turso keeps 1 day) | run housekeeping at once: it rebuilds paid orders from Stripe; until then their events answer 500 and Stripe retries | a unit resold in between shows as short; the owner refunds one buyer |
+| Database restored to an earlier point (Turso keeps 1 day) | run housekeeping at once: it rebuilds the paid orders of the last 30 days from Stripe; until then their events answer 500 and Stripe retries | a unit resold in between shows as short; the owner refunds one buyer |
 | `markPaid` on an expired order | refused; the event answers 500 | can't happen: an order expires only after its payment can no longer happen |
 | Units removed that are held or sold | refused | `CHECK (free >= 0)` |
 | A price changes in Sanity mid-checkout | held orders keep their price; a Pay with the old total is refused | `expectedTotal` |
 
-No backup copies: every paid order is whole on its Stripe PaymentIntent and every money movement is Stripe's record, so losing the database loses only the stock counts, which the owner recounts from the shelf.
+No backup copies: every paid order is whole on its Stripe PaymentIntent and every money movement is Stripe's record. Losing the database loses the stock counts, which the owner recounts from the shelf; housekeeping rebuilds the orders paid in the last 30 days, and older ones stay readable in Stripe's dashboard.
 
 ## 9. Abuse
 
 | Attack | Stopped by |
 |---|---|
-| Hold stock so others can't buy | Turnstile per hold; ≤ 5 units per order; ≤ 3 open holds per IP; holds end after 15 min and are released on demand |
-| Test stolen cards through the form | a PaymentIntent needs a Turnstile-checked hold; 3DS on every card; Stripe's Radar |
+| Hold stock so others can't buy | Turnstile per hold; ≤ 5 units per order; ≤ 3 open holds per IP (an IPv6 /64 counts as one); holds end after 15 min and are released on demand |
+| Test stolen cards through the form | limited, not stopped: a PaymentIntent needs a Turnstile-checked hold; 3DS on every card; Stripe's Radar. One hold still lets a script try cards until 3DS or Radar stops it |
 | Fake a payment | only sync's read of Stripe marks an order paid |
 | Pay less | Sanity prices and the session's quote; the total must equal the one shown; the server sets the amount; the database refuses a charge row other than the total |
 | Forged or replayed Stripe events | signature; events only trigger a fresh read |
@@ -254,7 +256,10 @@ No backup copies: every paid order is whole on its Stripe PaymentIntent and ever
 - An abandoned order keeps its personal data until it is released: by the next Pay for the same item or the next daily housekeeping.
 - Without Stripe's webhook (local development without `stripe listen`), a paid order stays awaiting payment until a later Pay, a release or housekeeping reads Stripe; the buyer's page shows it paid at once.
 - The storefront's count lags a sale by Sanity's cache (up to 5 minutes); Pay is never wrong.
-- Until the owner page exists, stock changes are `addUnits` calls the agent or the developer runs.
+- The owner page (`/manager`, owner only) lists paid orders of the last 30 days, payments of that time without an order, and adds units; shipping states, refunds and emails are later steps.
+- One Stripe account serves one database: a second environment on the same Stripe account would see this one's payments, and its housekeeping would rebuild them.
+- Paid orders keep the buyer's details, which shipping needs; a retention period is the owner's decision.
+- Stripe keeps the answer to an idempotency key for 24 hours, a failed cancel included: a release whose cancel failed reads the payment and tries again the next day.
 - Going live adds Stripe's per-sale fees and needs a host whose plan allows selling (not checked).
 
 ## 11. Not in this build
@@ -274,7 +279,8 @@ Slice `features/checkout`, homes per `docs/organizational-pattern.md`:
 - `core/ports.ts`: the ports below, added beside today's. `core/types/order.ts`: the data types below.
 - `commands/`: `pay.ts`, `releaseOrder.ts`, `syncOrder.ts`, `handleStripeEvent.ts`, `runHousekeeping.ts`. Each takes its ports first (organizational pattern §2), then its input.
 - `server.ts` wires the real adapters, with `@libsql/client/web` as the `Db`. Its store writes the stock counts after a `markPaid` that answered `paid`, a `rebuildPaid` and an `addUnits`, through the products slice, which owns every write to a product (`features/products/server.ts`). Routes in `app/` only call `server.ts`.
-- The address step gains an email field, stored in the session's `email`, which nothing fills today.
+- The address step gains an email field, stored in the session's `email`, and refuses empty or overlong fields. The shipping step's page only reads; choosing a rate fetches the rates again, saves the quote only if it is among them, and records `shippingFor`.
+- The owner page, in the admin slice through `features/checkout/server.ts`: paid orders of the last 30 days, payments without an order (the old Sanity orders or the store), and an add-units form.
 - No new package.
 - The old flow (Sanity order write after payment, the old payment commands and return handling, the old proof book) is deleted.
 
@@ -332,7 +338,7 @@ export type PayInput = {
 }
 export type PayResult =
   | { ok: true; orderId: string; total: number; clientSecret: string; holdUntil: number }   // holdUntil and heldUntil: epoch ms
-  | { ok: false; reason: "bot" | "no_price" | "processing" | "bank_unavailable" | ReserveRefusal; total?: number; heldUntil?: number }
+  | { ok: false; reason: "bot" | "no_price" | "processing" | "bank_unavailable" | ReserveRefusal; total?: number; heldUntil?: number; paymentId?: string }   // paymentId: with paid_already, the paid payment
 
 // core/ports.ts
 export type Statement = { sql: string; args: (string | number | null)[] }
