@@ -2,6 +2,7 @@
 // the same client library production uses (in memory instead of over HTTP).
 // It runs the real features/checkout/adapters/turso/schema.sql. Nothing stands in for the database;
 // only outside systems are stood in for, in stand-ins.mjs.
+// Foreign keys are off, so a yes shows the schema's own rules keep stock and money right (production may run either way).
 
 import { createClient } from '@libsql/client'
 import { readFileSync, existsSync } from 'node:fs'
@@ -27,6 +28,7 @@ function plain(result) {
 
 export async function startDatabase() {
   const client = createClient({ url: ':memory:' })
+  await client.execute('pragma foreign_keys = off')
   await client.executeMultiple(schema())
 
   let count = 0
@@ -53,8 +55,15 @@ export async function startDatabase() {
 export async function startSharedDatabase(n) {
   const file = join(tmpdir(), 'checkout-proof-' + randomUUID() + '.db')
   const first = createClient({ url: 'file:' + file })
+  await first.execute('pragma foreign_keys = off')
   await first.executeMultiple(schema())
-  const dbs = Array.from({ length: n }, () => createClient({ url: 'file:' + file }))
+  const dbs = await Promise.all(
+    Array.from({ length: n }, async () => {
+      const client = createClient({ url: 'file:' + file })
+      await client.execute('pragma foreign_keys = off')
+      return client
+    }),
+  )
   async function sql(text, args = []) {
     return plain(await first.execute({ sql: text, args }))
   }
