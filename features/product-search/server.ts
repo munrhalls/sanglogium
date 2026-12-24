@@ -33,7 +33,7 @@ export async function getSuggestions(query: string): Promise<AutocompleteProduct
 export async function getSearchPage(params: SearchParams): Promise<SearchPage> {
   if (!visitorLimit.allow(await visitorKey())) {
     const q = Array.isArray(params.q) ? params.q[0] : params.q;
-    return { kind: 'results', query: typeof q === 'string' ? q : '', resultsPromise: Promise.resolve({ products: [], totalCount: 0, unfilteredCount: 0 }) };
+    return { kind: 'results', query: typeof q === 'string' ? q : '', resultsPromise: Promise.resolve({ products: [], totalCount: 0, unfilteredCount: 0, failed: true }) };
   }
   return getSearchPageQuery(searchSource, params);
 }
