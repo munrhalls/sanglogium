@@ -62,6 +62,7 @@ test('a shown total one grosz off is refused; the right total pays 6499 and the 
   assert.equal(w.bank.peek((await w.store.orderView(r.orderId)).stripePi).amount, 6499)
   await assert.rejects(
     w.sql('update orders set items_grosz = 3998, total_grosz = 6498 where id = ?', [r.orderId]),
+    /order_terms_final/,
   )
   assert.equal((await w.store.orderView(r.orderId)).totalGrosz, 6499)
 })
@@ -94,7 +95,10 @@ test('a retried Pay returns the same order and payment; a reused key, a second P
   assert.equal(reused.ok ? 'ok' : reused.reason, 'key_reused')
 
   assert.equal(await w.store.attachPi(first.orderId, 'pi_other'), false)
-  await assert.rejects(w.sql('update orders set stripe_pi = ? where id = ?', ['pi_other', first.orderId]))
+  await assert.rejects(
+    w.sql('update orders set stripe_pi = ? where id = ?', ['pi_other', first.orderId]),
+    /order_terms_final/,
+  )
   assert.equal(await stripePiOf(w, first.orderId), 'pi_1')
 
   w.bank.succeed('pi_1')
@@ -115,6 +119,36 @@ test('after the first order expired, the same key and the same Pay make a new or
   assert.ok(again.ok)
   assert.notEqual(again.orderId, o1.orderId)
   assert.equal(await freeOf(w, 'proof-amp'), 0)
+})
+
+test('a Pay after the payment succeeded, with no event and no sync, is refused paid_already with its payment; the order is paid', async () => {
+  const w = await world(createStore)
+  const input = payInput(buyerOne, { 'proof-amp': 1 }, 102500)
+  const first = await pay(w.ports, input)
+  assert.ok(first.ok)
+  const p = (await w.store.orderView(first.orderId)).stripePi
+  w.bank.succeed(p)
+  const again = await pay(w.ports, input)
+  assert.equal(again.ok ? 'ok' : again.reason, 'paid_already')
+  assert.equal(again.ok ? null : again.paymentId, p)
+  assert.equal(await stateOf(w, first.orderId), 'paid')
+  assert.equal(countCalls(w, 'createPayment'), 1)
+})
+
+test('a payment the bank cancels on its own is refused bank_unavailable and its order expires; the same Pay once more makes a new order', async () => {
+  const w = await world(createStore)
+  const input = payInput(buyerOne, { 'proof-amp': 1 }, 102500)
+  const first = await pay(w.ports, input)
+  assert.ok(first.ok)
+  const p = (await w.store.orderView(first.orderId)).stripePi
+  await w.bank.cancelPayment(p, 'proof-cancel')
+  const again = await pay(w.ports, input)
+  assert.equal(again.ok ? 'ok' : again.reason, 'bank_unavailable')
+  assert.equal(await stateOf(w, first.orderId), 'expired')
+  assert.equal(await freeOf(w, 'proof-amp'), 1)
+  const third = await pay(w.ports, input)
+  assert.ok(third.ok)
+  assert.notEqual(third.orderId, first.orderId)
 })
 
 // Proof 6: Does changing the basket hand the held units to the new order with no gap?
@@ -187,6 +221,21 @@ test('a basket change while the bank does not answer is refused bank_unavailable
   assert.equal(r.ok ? 'ok' : r.reason, 'bank_unavailable')
   assert.equal(await stateOf(w, o1.orderId), 'awaiting_payment')
   assert.equal(await freeOf(w, 'proof-amp'), 0)
+  assert.equal(await freeOf(w, 'proof-fuse'), 5)
+  assert.equal(countCalls(w, 'createPayment'), 1)
+})
+
+test('a paid order in the session is refused paid_already with its payment, even under a new key; no new order is made', async () => {
+  const w = await world(createStore)
+  const o1 = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.ok(o1.ok)
+  const p = (await w.store.orderView(o1.orderId)).stripePi
+  w.bank.succeed(p)
+  await syncOrder(w.ports, p)
+  const r = await pay(w.ports, payInput(buyerOne, { 'proof-fuse': 1 }, 6499, { sessionOrderId: o1.orderId }))
+  assert.equal(r.ok ? 'ok' : r.reason, 'paid_already')
+  assert.equal(r.ok ? null : r.paymentId, p)
+  assert.equal((await w.sql('select count(*) as n from orders', []))[0].n, 1)
   assert.equal(await freeOf(w, 'proof-fuse'), 5)
   assert.equal(countCalls(w, 'createPayment'), 1)
 })
