@@ -1,0 +1,148 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { world, payInput, buyerOne, foreignPayment, START } from './fixture.mjs'
+import { createStore } from '@/features/checkout/adapters/turso/store'
+import { pay } from '@/features/checkout/commands/pay'
+import { syncOrder } from '@/features/checkout/commands/syncOrder'
+import { releaseOrder } from '@/features/checkout/commands/releaseOrder'
+import { handleStripeEvent } from '@/features/checkout/commands/handleStripeEvent'
+
+// Proofs 10–12 (docs/features/checkout/proofs.md): sync from the bank, state only forward, the ledger.
+
+type World = Awaited<ReturnType<typeof world>>
+
+const LEDGER_ROWS = 'select kind, amount_grosz, stripe_id from money order by stripe_id, kind'
+
+async function payAmp(w: World) {
+  const r = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  if (!r.ok) throw new Error(`pay refused: ${r.reason}`)
+  const view = await w.store.orderView(r.orderId)
+  return { orderId: r.orderId, P: view?.stripePi as string }
+}
+
+async function state(w: World, orderId: string) {
+  return (await w.store.orderView(orderId))?.state
+}
+
+async function freeOf(w: World, offerId: string) {
+  const rows = await w.sql('select free from offers where id = ?', [offerId])
+  return rows[0].free
+}
+
+const money = (w: World) => w.sql(LEDGER_ROWS, [])
+
+// Proof 10: Does an order become paid only from the bank's read, exactly once?
+
+test('an event that says succeeded before the bank did is answered 200 and pays nothing; after the bank succeeds it pays once, however often it repeats', async () => {
+  const w = await world(createStore)
+  const { orderId, P } = await payAmp(w)
+  const early = w.bank.event('payment_intent.succeeded', P)
+  assert.equal(await handleStripeEvent(w.ports, early, 'proof-signed'), 200)
+  assert.equal(await state(w, orderId), 'awaiting_payment')
+  assert.deepEqual(await money(w), [])
+
+  w.bank.succeed(P)
+  assert.equal(await handleStripeEvent(w.ports, early, 'proof-signed'), 200)
+  assert.equal(await state(w, orderId), 'paid')
+  assert.deepEqual(await money(w), [{ kind: 'charge', amount_grosz: 102500, stripe_id: 'ch_1' }])
+
+  await syncOrder(w.ports, P)
+  await syncOrder(w.ports, P)
+  await syncOrder(w.ports, P)
+  assert.equal(await handleStripeEvent(w.ports, early, 'proof-signed'), 200)
+  assert.equal(await handleStripeEvent(w.ports, early, 'proof-signed'), 200)
+  assert.deepEqual(await money(w), [{ kind: 'charge', amount_grosz: 102500, stripe_id: 'ch_1' }])
+  assert.equal(await state(w, orderId), 'paid')
+})
+
+test('markPaid with a wrong amount is refused and leaves the order unpaid; the same call with the right amount pays it', async () => {
+  const w = await world(createStore)
+  const { orderId } = await payAmp(w)
+  await assert.rejects(w.store.markPaid(orderId, 'ch_wrong', 102499, w.clock.now()))
+  assert.equal(await state(w, orderId), 'awaiting_payment')
+  assert.deepEqual(await money(w), [])
+
+  assert.equal(await w.store.markPaid(orderId, 'ch_wrong', 102500, w.clock.now()), 'paid')
+  assert.equal(await state(w, orderId), 'paid')
+})
+
+test('an event for a payment that is not ours is answered 200 and no order is created', async () => {
+  const w = await world(createStore)
+  w.bank.seed(foreignPayment)
+  assert.equal(await handleStripeEvent(w.ports, w.bank.event('payment_intent.succeeded', 'pi_foreign'), 'proof-signed'), 200)
+  assert.deepEqual(await w.sql('select count(*) as n from orders', []), [{ n: 0 }])
+  assert.equal(await w.store.orderByPi('pi_foreign'), null)
+})
+
+// Proof 11: Does an order's state only move forward? (the second test's "Then" bullet is in the same test)
+
+test('markPaid on an expired order is refused: it stays expired, the unit is free, and there is no money row', async () => {
+  const w = await world(createStore)
+  const { orderId } = await payAmp(w)
+  assert.equal(await releaseOrder(w.ports, orderId), 'expired')
+  await assert.rejects(w.store.markPaid(orderId, 'ch_1', 102500, w.clock.now()))
+  assert.equal(await state(w, orderId), 'expired')
+  assert.equal(await freeOf(w, 'proof-amp'), 1)
+  assert.deepEqual(await money(w), [])
+})
+
+test('markExpired on a paid order answers false and the state stays paid; the raw state update is refused by the database too', async () => {
+  const w = await world(createStore)
+  const { orderId, P } = await payAmp(w)
+  w.bank.succeed(P)
+  await syncOrder(w.ports, P)
+  assert.equal(await state(w, orderId), 'paid')
+
+  assert.equal(await w.store.markExpired(orderId, w.clock.now(), P), false)
+  assert.equal(await state(w, orderId), 'paid')
+  assert.equal(await freeOf(w, 'proof-amp'), 0)
+
+  await assert.rejects(w.sql("update orders set state = 'awaiting_payment' where id = ?", [orderId]))
+  assert.equal(await state(w, orderId), 'paid')
+  await assert.rejects(w.sql('delete from orders where id = ?', [orderId]))
+  assert.deepEqual(await w.sql('select count(*) as n from orders where id = ?', [orderId]), [{ n: 1 }])
+})
+
+// Proof 12: Is each money movement recorded exactly once, and never changed?
+
+test('each money movement is recorded once as its hand-written row, the sum is 102500, and the ledger refuses deletes and edits', async () => {
+  const w = await world(createStore)
+  const { orderId, P } = await payAmp(w)
+  w.bank.succeed(P)
+  await syncOrder(w.ports, P)
+  assert.equal(await state(w, orderId), 'paid')
+
+  const at = START / 1000
+  w.bank.addMove({ paymentId: P, kind: 'refund', amount: -30000, stripeId: 're_1', at })
+  w.bank.addMove({ paymentId: P, kind: 'refund_failed', amount: 30000, stripeId: 're_1', at })
+  w.bank.addMove({ paymentId: P, kind: 'dispute', amount: -102500, stripeId: 'txn_1', at })
+  w.bank.addMove({ paymentId: P, kind: 'dispute', amount: 102500, stripeId: 'txn_2', at })
+  await syncOrder(w.ports, P)
+
+  const ledger = [
+    { kind: 'charge', amount_grosz: 102500, stripe_id: 'ch_1' },
+    { kind: 'refund', amount_grosz: -30000, stripe_id: 're_1' },
+    { kind: 'refund_failed', amount_grosz: 30000, stripe_id: 're_1' },
+    { kind: 'dispute', amount_grosz: -102500, stripe_id: 'txn_1' },
+    { kind: 'dispute', amount_grosz: 102500, stripe_id: 'txn_2' },
+  ]
+  assert.deepEqual(await money(w), ledger)
+  assert.deepEqual(await w.sql('select sum(amount_grosz) as total from money', []), [{ total: 102500 }])
+
+  await syncOrder(w.ports, P)
+  for (const type of [
+    'charge.refunded',
+    'charge.refund.updated',
+    'charge.dispute.funds_withdrawn',
+    'charge.dispute.funds_reinstated',
+  ]) {
+    await handleStripeEvent(w.ports, w.bank.event(type, P), 'proof-signed')
+  }
+  assert.deepEqual(await money(w), ledger)
+
+  await assert.rejects(w.sql('delete from money', []))
+  await assert.rejects(w.sql('update money set amount_grosz = 0', []))
+  assert.deepEqual(await money(w), ledger)
+  await assert.rejects(w.store.recordMoney('00000000-0000-4000-8000-00000000dead', 'refund', -100, 're_orphan', w.clock.now()))
+  assert.deepEqual(await money(w), ledger)
+})

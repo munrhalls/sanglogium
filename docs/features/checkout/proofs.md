@@ -8,7 +8,7 @@ Proofs 1–16 are written in the build's last step, after the commands exist, be
 
 ## Why a yes can be trusted
 
-- **Real database.** libSQL, the engine behind Turso, runs inside the proof with the real `features/checkout/adapters/turso/schema.sql`, through `@libsql/client`, the same client library production uses (in memory instead of over HTTP). Nothing stands in for the database.
+- **Real database.** libSQL, the engine behind Turso, runs inside the proof with the real `features/checkout/adapters/turso/schema.sql`, through `@libsql/client`, the same client library production uses (in memory instead of over HTTP), with foreign keys switched off, so a yes shows the schema's own rules keep stock and money right. Nothing stands in for the database.
 - **Stand-ins only for outside systems**: the bank (Stripe), the bot check (Turnstile), the catalog (Sanity prices) and the clock. Proof 0 shows the bank stand-in keeps Stripe's rules before any shop proof is believed.
 - **Expected values are written by hand** from the design. The shop is never asked what the right answer is.
 - **Every refusal has a control**: the same call with one thing changed succeeds, so the refusal can only come from its own reason.
@@ -30,14 +30,14 @@ Proofs 1–16 are written in the build's last step, after the commands exist, be
 - `tests/checkout/stand-ins.mjs`: `clock(start)` (`now()` in epoch ms, `advance(ms)`), `botCheck()`, `catalog(table)`, `bank(clock)`. Each records its port calls in `calls`.
   - The bank is design.md §13's `Bank` with Stripe's rules (proof 0). Payments are `pi_1`, `pi_2`, … in creation order, with client secret `pi_1_secret` and, once succeeded, charge `ch_1`.
   - Stripe's side, not recorded in `calls`: `succeed(id)`, `process(id)`, `dark()` and `light()` (no answers, then answers again), `addMove(move)` (a refund or dispute), `seed(payment)`, `event(type, paymentId)` (a signed body), `peek(id)`, and `onCreate` (runs inside `createPayment`, before the payment exists).
-- `tests/checkout/fixture.mjs`: the fixture below; `world()` (a fresh database with the fixture stock, its store, fresh stand-ins, `ports` and the cron secret); `payInput(buyer, lines, expectedTotal, extra)` (a Pay input with a new idemKey; `lines` as `{ offerId: qty }`).
+- `tests/checkout/fixture.mjs`: the fixture below; `world(createStore)` (a fresh database with the fixture stock, the store built by the `createStore` the proof hands it, fresh stand-ins, `ports` and the cron secret; tooling never imports the runtime, organizational pattern A2, so each proof file imports `createStore` and passes it); `sharedWorld(createStore, n)` (the fixture stock on `startSharedDatabase(n)`, one store per connection); `payInput(buyer, lines, expectedTotal, extra)` (a Pay input with a new idemKey; `lines` as `{ offerId: qty }`).
 - Proof files: `bank-rules`, `stock`, `pay`, `release`, `sync`, `gates`, `caps`, `housekeeping`, `race`, each `tests/checkout/<name>.test.ts`.
 
 ## Fixture: real format, alien content
 
 - Clock starts at `1767225600000` (2026-01-01T00:00Z) and moves only when a proof moves it. "+16 min" means one hold has ended.
 - Stock, set with `store.addUnits`: `proof-amp` 1, `proof-cable` 2, `proof-fuse` 5.
-- Catalog: `proof-amp` "Proof Amp" 100000; `proof-cable` "Proof Cable" 25000; `proof-fuse` "Proof Fuse" 3999; `proof-ghost` "Proof Ghost" no price.
+- Catalog: `proof-amp` "Proof Amp" 100000; `proof-cable` "Proof Cable" 25000; `proof-fuse` "Proof Fuse" 3999; `proof-ghost` "Proof Ghost" no price; `proof-new` "Proof New" 5000, never stocked (no offer).
 - Shipping quote `{ method: "proof-courier", grosz: 2500 }`.
 - Buyer one: `one@proof.invalid`, "Proof One", `+48 500 000 001`, ipHash `ip-one`, address `{ regionCode: "PL", postalCode: "00-001", street: "Proofowa", streetNumber: "1", city: "Proofów" }`. Buyer two: `two@proof.invalid`, "Proof Two", `+48 500 000 002`, `ip-two`, the same address with streetNumber "2".
 - Bot token `pass` passes, any other fails. Cron secret `proof-cron`. The bank's valid event signature is `proof-signed`.
@@ -61,13 +61,14 @@ Cannot lie: each rule is tried on both sides, allowed and refused.
 
 ### 1. Is one unit never held by two orders? `stock`
 - Buyer one pays amp ×1 → ok. Buyer two pays amp ×1 → reason `held`, heldUntil start + 15 min. amp `free` 0; exactly one order line holds amp.
-- Then `update offers set free = -1 where id = 'proof-amp'` throws; amp `free` 0.
-Cannot lie: buyer two's Pay differs only in key, contact and address, so only the hold can refuse it.
+- Then `update offers set free = -1 where id = 'proof-amp'` throws; amp `free` 0. Then `update order_lines set qty = 2` throws and `delete from order_lines` throws; still one order line holds amp, at qty 1.
+Cannot lie: buyer two's Pay differs only in key, contact and address, so only the hold can refuse it; the raw statements show the database itself refuses an oversell and a changed or deleted line.
 
 ### 2. Does a refused Pay leave stock and orders untouched? `stock`
 - Buyer one pays amp ×1 + cable ×3 (cable has 2) → reason `sold`. amp `free` 1, cable `free` 2, no orders, no `createPayment` call.
 - Then buyer one pays amp ×1 → ok.
-Cannot lie: the last Pay shows the amp line alone succeeds, so the refusal undid a hold it had taken.
+- Buyer one pays proof-new ×1 showing 7500 → reason `unknown_offer`; no orders; no `createPayment` call.
+Cannot lie: the last Pay of the first bullet shows the amp line alone succeeds, so the refusal undid a hold it had taken; proof-new has a valid price, so only the missing offer can refuse it.
 
 ### 3. Is the order saved before its payment, and does the payment carry the whole order? `pay`
 - Buyer one pays amp ×1 + fuse ×2. Inside `createPayment`, `onCreate` reads the order whose id is the idempotency key: state `awaiting_payment`. The payment: amount 110498; idempotency key and metadata `order_id` = the order id; metadata `lines` `proof-amp:1:100000,proof-fuse:2:3999`, `ship` `proof-courier:2500`, `ship_to` buyer one's address as JSON; shipping "Proof One", `+48 500 000 001`, buyer one's address; receiptEmail `one@proof.invalid`. The order's `stripe_pi` is `pi_1`; the Pay returns client secret `pi_1_secret` and total 110498.
@@ -130,12 +131,12 @@ Cannot lie: the first event is signed and says "succeeded" before the bank did, 
 ### 11. Does an order's state only move forward? `sync`
 - Buyer one pays amp ×1; `releaseOrder` (P unpaid) → expired. Then `store.markPaid(<order>, 'ch_1', 102500, now)` throws; state expired; amp `free` 1; no `money` row.
 - Buyer one pays amp ×1; `succeed(P)`; `syncOrder` → paid. Then `store.markExpired(<order>, now, P)` → false; state paid; amp `free` 0.
-- Then `update orders set state = 'awaiting_payment' where id = <that order>` throws; state paid.
+- Then `update orders set state = 'awaiting_payment' where id = <that order>` throws; state paid. Then `delete from orders where id = <that order>` throws; the order is still there.
 Cannot lie: every call is direct and well-formed, so only the state rule can refuse it; the raw statement shows the rule lives in the database, not only in the store.
 
 ### 12. Is each money movement recorded exactly once, and never changed? `sync`
 - Buyer one pays amp ×1; `succeed(P)`; `syncOrder` → paid. The bank adds moves for P: refund `re_1` −30000; refund_failed `re_1` +30000; dispute `txn_1` −102500; dispute `txn_2` +102500. Then `syncOrder` → `money`, read sorted by stripe_id then kind, is exactly: charge +102500 `ch_1`; refund −30000 `re_1`; refund_failed +30000 `re_1`; dispute −102500 `txn_1`; dispute +102500 `txn_2`; sum 102500. Then `syncOrder` again and one event per move (`charge.refunded`, `charge.refund.updated`, `charge.dispute.funds_withdrawn`, `charge.dispute.funds_reinstated`) → still those 5 rows.
-- Then `delete from money` throws and `update money set amount_grosz = 0` throws; still those 5 rows.
+- Then `delete from money` throws and `update money set amount_grosz = 0` throws; still those 5 rows. Then `store.recordMoney('00000000-0000-4000-8000-00000000dead', 'refund', -100, 're_orphan', now)` throws (no such order); still those 5 rows.
 Cannot lie: the rows are compared to a hand-written list, so a missing, doubled or wrongly signed row shows; the raw statements show the ledger refuses edits whoever sends them.
 
 ### 13. Does every gate refuse before the database or the bank is touched? `gates`
@@ -156,6 +157,7 @@ Every test runs `runHousekeeping(ports, "Bearer proof-cron")` after its setup an
 - Lost event: buyer one pays amp ×1 and `succeed(P)`, with no event and no sync → the order is paid with one money row: charge +102500 `ch_1`; status 200, findings `[]`.
 - Lost order: seed L with `lines` `proof-cable:1:25000`, amount and charge 27500 → order `…0009` is paid with one line (proof-cable, 1, 25000, "Proof Cable") and one money row: charge +27500 `ch_lost`; cable `free` 1; findings `rebuilt 00000000-0000-4000-8000-000000000009`; status 500.
 - Short: buyer one pays amp ×1, `succeed(P)`, `syncOrder` (paid). Seed L with `lines` `proof-amp:1:100000`, amount and charge 102500 → order `…0009` paid; findings `rebuilt 00000000-0000-4000-8000-000000000009`, then `short proof-amp 1`; status 500.
+- Bad copy: seed L with `lines` `proof-cable:1:25000` but amount and charge 27499 → findings `failed pi_lost`; no order `…0009`; cable `free` 2; status 500.
 - Ended hold: buyer one pays amp ×1 (P unpaid); clock +16 min → the order expired; amp `free` 1; status 200, findings `[]`.
 - Lost refund: buyer one pays amp ×1, `succeed(P)`, `syncOrder` (paid); the bank adds refund `re_9` −10000 for P, `at` = start in seconds, and sends no event → `money` gains refund −10000 `re_9`; status 200, findings `[]`.
 - Broken stock: `update offers set free = free + 1 where id = 'proof-fuse'` → findings `stock proof-fuse`; status 500.
@@ -165,8 +167,8 @@ Cannot lie: the clean run must answer 200 with no findings, so a housekeeping th
 ### 16. Does a real rush sell each unit once? `race`
 Runs on `startSharedDatabase`: each call has its own connection, and all start together (`Promise.all`), with the fixture stock and `store.reserve` built on its own connection.
 - 20 `reserve` calls for amp ×1 at once, each with its own idemKey and ipHash → exactly 1 ok and 19 refused `held`; amp `free` 0; one order line holds amp.
-- 10 `reserve` calls at once with the same idemKey, ipHash and body → all 10 ok with one order id; one order exists.
-Cannot lie: every call reads before any call writes, on separate connections, so a hold that reads and then writes sells amp twice; the 19 refusals show the calls really reached the database.
+- 10 `reserve` calls at once for fuse ×1 (total 6499) with the same idemKey, ipHash and body → all 10 ok with one order id; one order exists; fuse `free` 4.
+Cannot lie: every call reads before any call writes, on separate connections, so a hold that reads and then writes sells amp twice; the 19 refusals show the calls really reached the database; fuse has 5 units, so only the one-live-order-per-key rule, not the stock, can keep the 10 twins to one order.
 
 ## Not proven here, and why
 
