@@ -154,7 +154,7 @@ No rule relies on foreign keys being switched on.
 | `rebuildPaid(r) → { short }` | a paid order from Stripe's copy (below) | the order id and `stripe_pi` are unique: a repeat throws and changes nothing |
 | `addUnits(offerId, n) → free` | creates the offer if new; `free += n`, `received += n`; n may be negative | the CHECK refuses removing held or sold units |
 
-Reads: `stock()` (per offer: unsold = free + held), `orderView(orderId)` and `orderByPi(pi)` (id, state, idemKey, stripePi, totalGrosz, holdUntil and lines, or null), `endedHolds(now)` (awaiting_payment orders whose hold ended, oldest first), `checks()` (one line per broken rule: `charge <order id>` when a paid order lacks exactly one charge row equal to its total; `stock <offer id>` when received ≠ free + held + sold).
+Reads: `stock()` (per offer: unsold = free + held), `orderView(orderId)` and `orderByPi(pi)` (id, state, idemKey, stripePi, totalGrosz, holdUntil and lines, or null), `endedHolds(now)` (awaiting_payment orders whose hold ended, oldest first), `paidOrders(since)` (paid orders with paid_at ≥ since, newest first, each with what shipping needs, for the owner page), `checks()` (one line per broken rule: `charge <order id>` when a paid order lacks exactly one charge row equal to its total; `stock <offer id>` when received ≠ free + held + sold).
 
 `reserve` takes `{ idemKey, requestHash, ipHash, lines: [{ offerId, qty, title, unitGrosz }], email, name, phone, shipTo, shipMethod, shipGrosz, expectedTotal, replaces, now }` and returns `{ ok: true, orderId, total, holdUntil }` or `{ ok: false, reason, total?, heldUntil?, ended? }`. Reasons: `key_reused`, `paid_already`, `too_many_units`, `total_changed`, `too_many_holds`, `unknown_offer`, `sold`, `held`.
 1. A live order (not expired) with this `idemKey`: same `requestHash` → awaiting_payment: return it as ok; paid: `paid_already`. Different hash → `key_reused`.
@@ -175,7 +175,7 @@ Reads: `stock()` (per offer: unsold = free + held), `orderView(orderId)` and `or
 
 No other route reaches the database: the storefront reads Sanity, and after paying the page learns the outcome from Stripe and the server writes only the session (§7). `CHECKOUT_SECRET` keys the IP hashes (HMAC-SHA-256 of the whole IPv4 address, or of the IPv6 /64, since one IPv6 user can rotate through a /64), so the database never holds an IP.
 
-The Pay route checks, before any of the above: a uuid `idemKey`, a token, a positive whole `expectedTotal`; a session with a basket of whole quantities of at least 1, an address whose fields are non-empty and within their caps, an email, and a shipping quote whose `shippingFor` is the basket it was quoted for (`productId:quantity` joined by `,`, sorted). Else 400.
+The Pay route takes the JSON body `{ idemKey, botToken, expectedTotal }` and answers `{ ok: true, total, clientSecret, holdUntil }` or a refusal `{ ok: false, reason, total?, heldUntil?, paymentId? }` with status 200; `{ ok: false, reason: "bad_request" }` with 400; `{ ok: false, reason: "error" }` with 500. It checks, before any of the above: a uuid `idemKey`, a token, a positive whole `expectedTotal`; a session with a basket of whole quantities of at least 1, an address whose fields are non-empty and within their caps, an email, and a shipping quote whose `shippingFor` is the basket it was quoted for (`productId:quantity` joined by `,`, sorted). Else 400.
 
 ## 7. Flows
 
@@ -308,6 +308,7 @@ export type Payment = {
 export type MoneyMove = { paymentId: string; kind: "refund" | "refund_failed" | "dispute"; amount: number; stripeId: string; at: number }   // at: epoch seconds
 export type Line = { offerId: string; qty: number; title: string; unitGrosz: number }
 export type OrderView = { id: string; state: OrderState; idemKey: string | null; stripePi: string | null; totalGrosz: number; holdUntil: number; lines: Line[] }
+export type PaidOrder = { id: string; paidAt: number; totalGrosz: number; email: string; name: string; phone: string; shipTo: ShipTo; shipMethod: string; lines: Line[] }
 export type ReserveRefusal = "key_reused" | "paid_already" | "too_many_units" | "total_changed" | "too_many_holds" | "unknown_offer" | "sold" | "held"
 export type ReserveInput = {
   idemKey: string; requestHash: string; ipHash: string
@@ -358,6 +359,7 @@ export type Store = {
   orderView(orderId: string): Promise<OrderView | null>
   orderByPi(pi: string): Promise<OrderView | null>
   endedHolds(now: number): Promise<string[]>
+  paidOrders(since: number): Promise<PaidOrder[]>
   checks(): Promise<string[]>
 }
 export type Bank = {
