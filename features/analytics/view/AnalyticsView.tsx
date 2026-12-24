@@ -18,7 +18,7 @@ export default function AnalyticsView({ report }: { report: AnalyticsReport | nu
       ) : (
         <>
           <PlainTable
-            head={["", "Sales", "Orders", "Visitors"]}
+            head={["Day", "Sales", "Orders", "Visitors"]}
             rows={[
               {
                 key: "today",
