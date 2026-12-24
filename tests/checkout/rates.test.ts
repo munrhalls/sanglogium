@@ -1,11 +1,15 @@
 // The rates just returned.
 //
-// One question. A saved shipping price stays chosen only when that rate and
+// Question 1. A saved shipping price stays chosen only when that rate and
 // that price are among the rates the shipping page just returned. A different
 // price, a missing rate, another rate at the same grosze, or a price of 0
 // is not that offer, and the page then shows no saved choice. The page only
 // reads: it never changes or saves the session. No address and an empty basket
 // leave before any rates. The page shows every option the carrier returned.
+//
+// Question 2. A parcel lighter than the carrier's minimum (0.1 kg) goes out at
+// 0.1 kg, and a parcel above it goes out as it is. The carrier is stood in for:
+// nothing is sent anywhere.
 //
 // A PASS line ended as its sentence says. A NO line did not, and the text after
 // NO is what actually happened. A NO is a true answer. Do not edit the sentence
@@ -20,6 +24,7 @@
 // node --experimental-strip-types --import ./tools/alias-loader.mjs --import ./tests/checkout/load.mjs tests/checkout/rates.test.ts
 
 import { getShippingPageData } from '@/features/checkout/queries/getShippingPageData'
+import { fetchShippingOptions } from '@/features/shipping/adapters/allekurier/rates'
 
 const PARCEL = { _id: 'a', parcel: { length: 10, width: 10, height: 10, weight: 500 } }
 
@@ -163,6 +168,38 @@ async function leave(extra, url) {
   return null
 }
 
+async function sentWeight(kg) {
+  const email = process.env.ALLEKURIER_EMAIL
+  const password = process.env.ALLEKURIER_PASSWORD
+  const fetchBefore = globalThis.fetch
+  const logBefore = console.log
+  let body
+  process.env.ALLEKURIER_EMAIL = 'proof@example.test'
+  process.env.ALLEKURIER_PASSWORD = 'proof'
+  globalThis.fetch = async (_url, init) => {
+    body = init.body
+    return new Response(JSON.stringify({ Response: [] }), { status: 200 })
+  }
+  console.log = () => {}
+  try {
+    await fetchShippingOptions({
+      fromCountry: 'PL',
+      fromZip: '00-001',
+      toCountry: 'PL',
+      toZip: '02-001',
+      packages: [{ weight: kg, width: 10, height: 10, length: 10 }],
+    })
+    return Number(body.get('Packages[0][weight]'))
+  } finally {
+    globalThis.fetch = fetchBefore
+    console.log = logBefore
+    if (email === undefined) delete process.env.ALLEKURIER_EMAIL
+    else process.env.ALLEKURIER_EMAIL = email
+    if (password === undefined) delete process.env.ALLEKURIER_PASSWORD
+    else process.env.ALLEKURIER_PASSWORD = password
+  }
+}
+
 const groups = [
   {
     question: 'A saved shipping price stays chosen only when it is one of the rates just returned.',
@@ -182,6 +219,19 @@ const groups = [
       }, BOTH)],
       ['No address keeps the saved price', () => leave({ address: undefined }, '/checkout/address')],
       ['An empty basket keeps the saved price', () => leave({ basket: [] }, '/basket')],
+    ],
+  },
+  {
+    question: 'A parcel lighter than the carrier\'s minimum goes to the carrier at the minimum weight, and a heavier parcel goes as it is.',
+    cases: [
+      ['A parcel of 0.02 kg is sent to the carrier as 0.1 kg.', async () => {
+        const sent = await sentWeight(0.02)
+        return sent === 0.1 ? null : `the carrier got ${sent} kg`
+      }],
+      ['A parcel of 2.5 kg is sent to the carrier as 2.5 kg.', async () => {
+        const sent = await sentWeight(2.5)
+        return sent === 2.5 ? null : `the carrier got ${sent} kg`
+      }],
     ],
   },
 ]
