@@ -1,0 +1,226 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { world, payInput, buyerOne, buyerTwo, MIN } from './fixture.mjs'
+import { createStore } from '@/features/checkout/adapters/turso/store'
+import { pay } from '@/features/checkout/commands/pay'
+import { syncOrder } from '@/features/checkout/commands/syncOrder'
+import { releaseOrder } from '@/features/checkout/commands/releaseOrder'
+
+// Proofs 3–7 (docs/features/checkout/proofs.md). Each test starts from a fresh world.
+
+const countCalls = (w, method) => w.bank.calls.filter((c) => c.method === method).length
+const freeOf = async (w, offerId) => (await w.sql('select free from offers where id = ?', [offerId]))[0].free
+const stateOf = async (w, orderId) => (await w.sql('select state from orders where id = ?', [orderId]))[0].state
+const stripePiOf = async (w, orderId) =>
+  (await w.sql('select stripe_pi from orders where id = ?', [orderId]))[0].stripe_pi
+const linesOf = (w, orderId) =>
+  w.sql('select offer_id, qty from order_lines where order_id = ? order by offer_id', [orderId])
+
+// Proof 3: Is the order saved before its payment, and does the payment carry the whole order?
+
+test('the order is saved as awaiting_payment before its payment exists, and the payment carries the whole order', async () => {
+  const w = await world(createStore)
+  let seen: unknown
+  w.bank.onCreate = async (p) => {
+    seen = await w.sql('select state from orders where id = ?', [p.idempotencyKey])
+  }
+  const r = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1, 'proof-fuse': 2 }, 110498))
+  assert.ok(r.ok)
+  assert.deepEqual(seen, [{ state: 'awaiting_payment' }])
+  const p = w.bank.calls.find((c) => c.method === 'createPayment').args[0]
+  assert.equal(p.amount, 110498)
+  assert.equal(p.idempotencyKey, r.orderId)
+  assert.deepEqual(p.metadata, {
+    order_id: r.orderId,
+    lines: 'proof-amp:1:100000,proof-fuse:2:3999',
+    ship: 'proof-courier:2500',
+    ship_to: '{"regionCode":"PL","postalCode":"00-001","street":"Proofowa","streetNumber":"1","city":"Proofów"}',
+  })
+  assert.deepEqual(p.shipping, {
+    name: 'Proof One',
+    phone: '+48 500 000 001',
+    address: { regionCode: 'PL', postalCode: '00-001', street: 'Proofowa', streetNumber: '1', city: 'Proofów' },
+  })
+  assert.equal(p.receiptEmail, 'one@proof.invalid')
+  assert.equal(await stripePiOf(w, r.orderId), 'pi_1')
+  assert.equal(r.clientSecret, 'pi_1_secret')
+  assert.equal(r.total, 110498)
+})
+
+// Proof 4: Is a total other than the server's refused?
+
+test('a shown total one grosz off is refused; the right total pays 6499 and the stored total cannot be rewritten', async () => {
+  const w = await world(createStore)
+  const off = await pay(w.ports, payInput(buyerTwo, { 'proof-fuse': 1 }, 6498))
+  assert.equal(off.ok ? 'ok' : off.reason, 'total_changed')
+  assert.equal(off.ok ? null : off.total, 6499)
+  assert.equal(await freeOf(w, 'proof-fuse'), 5)
+  assert.equal(countCalls(w, 'createPayment'), 0)
+
+  const r = await pay(w.ports, payInput(buyerTwo, { 'proof-fuse': 1 }, 6499))
+  assert.ok(r.ok)
+  assert.equal(w.bank.peek((await w.store.orderView(r.orderId)).stripePi).amount, 6499)
+  await assert.rejects(
+    w.sql('update orders set items_grosz = 3998, total_grosz = 6498 where id = ?', [r.orderId]),
+  )
+  assert.equal((await w.store.orderView(r.orderId)).totalGrosz, 6499)
+})
+
+test('a product with no price is refused as no_price, with every stock count and the bank untouched', async () => {
+  const w = await world(createStore)
+  const r = await pay(w.ports, payInput(buyerTwo, { 'proof-ghost': 1 }, 2500))
+  assert.equal(r.ok ? 'ok' : r.reason, 'no_price')
+  assert.equal(await freeOf(w, 'proof-amp'), 1)
+  assert.equal(await freeOf(w, 'proof-cable'), 2)
+  assert.equal(await freeOf(w, 'proof-fuse'), 5)
+  assert.equal(countCalls(w, 'createPayment'), 0)
+})
+
+// Proof 5: Does a retried Pay make no second order or payment?
+
+test('a retried Pay returns the same order and payment; a reused key, a second PI and a Pay after paid are refused', async () => {
+  const w = await world(createStore)
+  const input = payInput(buyerOne, { 'proof-amp': 1 }, 102500)
+  const first = await pay(w.ports, input)
+  assert.ok(first.ok)
+  const second = await pay(w.ports, { ...input, sessionOrderId: first.orderId })
+  assert.ok(second.ok)
+  assert.equal(second.orderId, first.orderId)
+  assert.equal(second.clientSecret, first.clientSecret)
+  assert.equal(countCalls(w, 'createPayment'), 1)
+  assert.equal(countCalls(w, 'cancelPayment'), 0)
+
+  const reused = await pay(w.ports, { ...input, lines: [{ offerId: 'proof-fuse', qty: 1 }], expectedTotal: 6499, sessionOrderId: first.orderId })
+  assert.equal(reused.ok ? 'ok' : reused.reason, 'key_reused')
+
+  assert.equal(await w.store.attachPi(first.orderId, 'pi_other'), false)
+  await assert.rejects(w.sql('update orders set stripe_pi = ? where id = ?', ['pi_other', first.orderId]))
+  assert.equal(await stripePiOf(w, first.orderId), 'pi_1')
+
+  w.bank.succeed('pi_1')
+  await syncOrder(w.ports, 'pi_1')
+  const paid = await pay(w.ports, input)
+  assert.equal(paid.ok ? 'ok' : paid.reason, 'paid_already')
+  assert.equal(countCalls(w, 'createPayment'), 1)
+})
+
+test('after the first order expired, the same key and the same Pay make a new order', async () => {
+  const w = await world(createStore)
+  const input = payInput(buyerOne, { 'proof-amp': 1 }, 102500)
+  const o1 = await pay(w.ports, input)
+  assert.ok(o1.ok)
+  w.clock.advance(16 * MIN)
+  assert.equal(await releaseOrder(w.ports, o1.orderId), 'expired')
+  const again = await pay(w.ports, input)
+  assert.ok(again.ok)
+  assert.notEqual(again.orderId, o1.orderId)
+  assert.equal(await freeOf(w, 'proof-amp'), 0)
+})
+
+// Proof 6: Does changing the basket hand the held units to the new order with no gap?
+
+test('changing the basket moves the held unit to the new order: the old payment is canceled, the old order expired, and buyer two is held out', async () => {
+  const w = await world(createStore)
+  const o1 = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.ok(o1.ok)
+  const p1 = (await w.store.orderView(o1.orderId)).stripePi
+  const o2 = await pay(
+    w.ports,
+    payInput(buyerOne, { 'proof-amp': 1, 'proof-fuse': 1 }, 106499, { sessionOrderId: o1.orderId }),
+  )
+  assert.ok(o2.ok)
+  assert.notEqual(o2.orderId, o1.orderId)
+  assert.equal(w.bank.peek(p1).status, 'canceled')
+  assert.equal(await stateOf(w, o1.orderId), 'expired')
+  assert.deepEqual(await linesOf(w, o2.orderId), [
+    { offer_id: 'proof-amp', qty: 1 },
+    { offer_id: 'proof-fuse', qty: 1 },
+  ])
+  assert.equal(await freeOf(w, 'proof-amp'), 0)
+  assert.equal(await freeOf(w, 'proof-fuse'), 4)
+
+  const held = await pay(w.ports, payInput(buyerTwo, { 'proof-amp': 1 }, 102500))
+  assert.equal(held.ok ? 'ok' : held.reason, 'held')
+})
+
+test('a basket change while the old payment has succeeded is refused paid_already; the old order is paid', async () => {
+  const w = await world(createStore)
+  const o1 = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.ok(o1.ok)
+  w.bank.succeed((await w.store.orderView(o1.orderId)).stripePi)
+  const r = await pay(
+    w.ports,
+    payInput(buyerOne, { 'proof-amp': 1, 'proof-fuse': 1 }, 106499, { sessionOrderId: o1.orderId }),
+  )
+  assert.equal(r.ok ? 'ok' : r.reason, 'paid_already')
+  assert.equal(await stateOf(w, o1.orderId), 'paid')
+  assert.equal(await freeOf(w, 'proof-amp'), 0)
+  assert.equal(await freeOf(w, 'proof-fuse'), 5)
+  assert.equal(countCalls(w, 'createPayment'), 1)
+})
+
+test('a basket change while the old payment is processing is refused processing; the old order stays awaiting_payment', async () => {
+  const w = await world(createStore)
+  const o1 = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.ok(o1.ok)
+  w.bank.process((await w.store.orderView(o1.orderId)).stripePi)
+  const r = await pay(
+    w.ports,
+    payInput(buyerOne, { 'proof-amp': 1, 'proof-fuse': 1 }, 106499, { sessionOrderId: o1.orderId }),
+  )
+  assert.equal(r.ok ? 'ok' : r.reason, 'processing')
+  assert.equal(await stateOf(w, o1.orderId), 'awaiting_payment')
+  assert.equal(await freeOf(w, 'proof-amp'), 0)
+  assert.equal(await freeOf(w, 'proof-fuse'), 5)
+  assert.equal(countCalls(w, 'createPayment'), 1)
+})
+
+test('a basket change while the bank does not answer is refused bank_unavailable; the old order stays awaiting_payment', async () => {
+  const w = await world(createStore)
+  const o1 = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.ok(o1.ok)
+  w.bank.dark()
+  const r = await pay(
+    w.ports,
+    payInput(buyerOne, { 'proof-amp': 1, 'proof-fuse': 1 }, 106499, { sessionOrderId: o1.orderId }),
+  )
+  assert.equal(r.ok ? 'ok' : r.reason, 'bank_unavailable')
+  assert.equal(await stateOf(w, o1.orderId), 'awaiting_payment')
+  assert.equal(await freeOf(w, 'proof-amp'), 0)
+  assert.equal(await freeOf(w, 'proof-fuse'), 5)
+  assert.equal(countCalls(w, 'createPayment'), 1)
+})
+
+// Proof 7: Does a Pay blocked only by an ended hold release it and succeed?
+
+test('a Pay blocked only by an ended hold releases that hold and succeeds; buyer two gets the unit', async () => {
+  const w = await world(createStore)
+  const o1 = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.ok(o1.ok)
+  const p1 = (await w.store.orderView(o1.orderId)).stripePi
+  w.clock.advance(16 * MIN)
+  const r = await pay(w.ports, payInput(buyerTwo, { 'proof-amp': 1 }, 102500))
+  assert.ok(r.ok)
+  assert.equal(w.bank.peek(p1).status, 'canceled')
+  assert.equal(await stateOf(w, o1.orderId), 'expired')
+  assert.deepEqual(await linesOf(w, r.orderId), [{ offer_id: 'proof-amp', qty: 1 }])
+})
+
+test('without the clock moving, the same Pay is refused held while the hold lives', async () => {
+  const w = await world(createStore)
+  const o1 = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.ok(o1.ok)
+  const r = await pay(w.ports, payInput(buyerTwo, { 'proof-amp': 1 }, 102500))
+  assert.equal(r.ok ? 'ok' : r.reason, 'held')
+})
+
+test('a Pay blocked by a paid order after the hold ended is refused sold; the paid order stays paid', async () => {
+  const w = await world(createStore)
+  const o1 = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.ok(o1.ok)
+  w.bank.succeed((await w.store.orderView(o1.orderId)).stripePi)
+  w.clock.advance(16 * MIN)
+  const r = await pay(w.ports, payInput(buyerTwo, { 'proof-amp': 1 }, 102500))
+  assert.equal(r.ok ? 'ok' : r.reason, 'sold')
+  assert.equal(await stateOf(w, o1.orderId), 'paid')
+})
