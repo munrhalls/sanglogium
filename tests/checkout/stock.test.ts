@@ -35,3 +35,12 @@ test('a refused Pay for amp and cable leaves stock and orders untouched, and amp
   const again = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
   assert.equal(again.ok, true)
 })
+
+test('a Pay for a priced product with no offer is refused as unknown_offer, with no order and no payment', async () => {
+  const w = await world(createStore)
+  const unknown = await pay(w.ports, payInput(buyerOne, { 'proof-new': 1 }, 7500))
+  assert.equal(unknown.ok, false)
+  assert.equal(unknown.reason, 'unknown_offer')
+  assert.equal((await w.sql('select count(*) as n from orders', []))[0].n, 0)
+  assert.equal(w.bank.calls.filter((c) => c.method === 'createPayment').length, 0)
+})

@@ -50,6 +50,7 @@ const PRICES = {
   'proof-cable': { title: 'Proof Cable', unitGrosz: 25000 },
   'proof-fuse': { title: 'Proof Fuse', unitGrosz: 3999 },
   'proof-ghost': { title: 'Proof Ghost', unitGrosz: null },
+  'proof-new': { title: 'Proof New', unitGrosz: 5000 },
 }
 
 export async function world(createStore) {
