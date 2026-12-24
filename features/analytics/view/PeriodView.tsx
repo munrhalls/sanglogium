@@ -33,7 +33,8 @@ export default function PeriodView({ period, countingSince }: { period: PeriodRe
           <dd className="text-2xl font-bold tabular-nums">{formatPrice(period.salesGrosz)}</dd>
           <dd className="text-sm opacity-70">
             {`${formatPrice(before.salesGrosz)} in the ${n} days before`}
-            {period.refundedGrosz !== 0 && ` · ${formatPrice(period.refundedGrosz)} refunded`}
+            {period.refundedGrosz > 0 && ` · ${formatPrice(period.refundedGrosz)} went back to buyers`}
+            {period.refundedGrosz < 0 && ` · ${formatPrice(-period.refundedGrosz)} came back from buyers`}
           </dd>
         </div>
         <div>

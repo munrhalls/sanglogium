@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { getSignInFacts } from "@/features/auth/server";
 import { orderForPayment, paidOrders, addUnits as addCheckoutUnits } from "@/features/checkout/server";
 import type { PaidOrder } from "@/features/checkout";
+import { analyticsReport } from "@/features/analytics/server";
+import type { AnalyticsReport } from "@/features/analytics";
 import { ownerList } from "@/platform/utils/ownerList";
 import { isOwner } from "./core/rules/isOwner";
 import type { AdminLedgers } from "./core/ports";
@@ -28,6 +30,12 @@ export const getPaymentsWithoutOrder = async (): Promise<PaymentWithoutOrder[]> 
 export const getPaidOrders = async (): Promise<PaidOrder[]> => {
   await requireOwner();
   return paidOrders(Date.now() - 30 * 24 * 60 * 60 * 1000);
+};
+
+// null: the sales could not be read.
+export const getAnalyticsReport = async (): Promise<AnalyticsReport | null> => {
+  await requireOwner();
+  return analyticsReport();
 };
 
 // Returns the offer's free units after the change.
