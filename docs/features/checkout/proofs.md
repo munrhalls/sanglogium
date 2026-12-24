@@ -61,8 +61,8 @@ Cannot lie: each rule is tried on both sides, allowed and refused.
 
 ### 1. Is one unit never held by two orders? `stock`
 - Buyer one pays amp ×1 → ok. Buyer two pays amp ×1 → reason `held`, heldUntil start + 15 min. amp `free` 0; exactly one order line holds amp.
-- Then `update offers set free = -1 where id = 'proof-amp'` throws; amp `free` 0.
-Cannot lie: buyer two's Pay differs only in key, contact and address, so only the hold can refuse it.
+- Then `update offers set free = -1 where id = 'proof-amp'` throws; amp `free` 0. Then `update order_lines set qty = 2` throws and `delete from order_lines` throws; still one order line holds amp, at qty 1.
+Cannot lie: buyer two's Pay differs only in key, contact and address, so only the hold can refuse it; the raw statements show the database itself refuses an oversell and a changed or deleted line.
 
 ### 2. Does a refused Pay leave stock and orders untouched? `stock`
 - Buyer one pays amp ×1 + cable ×3 (cable has 2) → reason `sold`. amp `free` 1, cable `free` 2, no orders, no `createPayment` call.
@@ -131,12 +131,12 @@ Cannot lie: the first event is signed and says "succeeded" before the bank did, 
 ### 11. Does an order's state only move forward? `sync`
 - Buyer one pays amp ×1; `releaseOrder` (P unpaid) → expired. Then `store.markPaid(<order>, 'ch_1', 102500, now)` throws; state expired; amp `free` 1; no `money` row.
 - Buyer one pays amp ×1; `succeed(P)`; `syncOrder` → paid. Then `store.markExpired(<order>, now, P)` → false; state paid; amp `free` 0.
-- Then `update orders set state = 'awaiting_payment' where id = <that order>` throws; state paid.
+- Then `update orders set state = 'awaiting_payment' where id = <that order>` throws; state paid. Then `delete from orders where id = <that order>` throws; the order is still there.
 Cannot lie: every call is direct and well-formed, so only the state rule can refuse it; the raw statement shows the rule lives in the database, not only in the store.
 
 ### 12. Is each money movement recorded exactly once, and never changed? `sync`
 - Buyer one pays amp ×1; `succeed(P)`; `syncOrder` → paid. The bank adds moves for P: refund `re_1` −30000; refund_failed `re_1` +30000; dispute `txn_1` −102500; dispute `txn_2` +102500. Then `syncOrder` → `money`, read sorted by stripe_id then kind, is exactly: charge +102500 `ch_1`; refund −30000 `re_1`; refund_failed +30000 `re_1`; dispute −102500 `txn_1`; dispute +102500 `txn_2`; sum 102500. Then `syncOrder` again and one event per move (`charge.refunded`, `charge.refund.updated`, `charge.dispute.funds_withdrawn`, `charge.dispute.funds_reinstated`) → still those 5 rows.
-- Then `delete from money` throws and `update money set amount_grosz = 0` throws; still those 5 rows.
+- Then `delete from money` throws and `update money set amount_grosz = 0` throws; still those 5 rows. Then `store.recordMoney('00000000-0000-4000-8000-00000000dead', 'refund', -100, 're_orphan', now)` throws (no such order); still those 5 rows.
 Cannot lie: the rows are compared to a hand-written list, so a missing, doubled or wrongly signed row shows; the raw statements show the ledger refuses edits whoever sends them.
 
 ### 13. Does every gate refuse before the database or the bank is touched? `gates`
