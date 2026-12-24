@@ -1,0 +1,133 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { world, payInput, buyerOne, buyerTwo } from './fixture.mjs'
+import { createStore } from '@/features/checkout/adapters/turso/store'
+import { pay } from '@/features/checkout/commands/pay'
+import { releaseOrder } from '@/features/checkout/commands/releaseOrder'
+import { syncOrder } from '@/features/checkout/commands/syncOrder'
+
+// Proofs 8 and 9: do units come back only when the payment can no longer happen, and does an expired order keep no personal data? (proofs.md)
+
+test('a released order with an unpaid payment expires and its unit comes back', async () => {
+  const w = await world(createStore)
+  const paid = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.equal(paid.ok, true)
+  const O = paid.orderId
+  assert.equal(await releaseOrder(w.ports, O), 'expired')
+  assert.equal((await w.store.orderView(O)).state, 'expired')
+  assert.equal((await w.sql("select free from offers where id = 'proof-amp'", []))[0].free, 1)
+})
+
+test('a released order whose payment succeeded is paid and its unit stays sold', async () => {
+  const w = await world(createStore)
+  const paid = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.equal(paid.ok, true)
+  const O = paid.orderId
+  const P = (await w.store.orderView(O)).stripePi
+  w.bank.succeed(P)
+  assert.equal(await releaseOrder(w.ports, O), 'paid')
+  assert.equal((await w.store.orderView(O)).state, 'paid')
+  assert.equal((await w.sql("select free from offers where id = 'proof-amp'", []))[0].free, 0)
+})
+
+test('a released order whose payment is processing stays held and its unit stays held', async () => {
+  const w = await world(createStore)
+  const paid = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.equal(paid.ok, true)
+  const O = paid.orderId
+  const P = (await w.store.orderView(O)).stripePi
+  w.bank.process(P)
+  assert.equal(await releaseOrder(w.ports, O), 'held')
+  assert.equal((await w.store.orderView(O)).state, 'awaiting_payment')
+  assert.equal((await w.sql("select free from offers where id = 'proof-amp'", []))[0].free, 0)
+})
+
+test('a released order while the bank is dark stays held and its unit stays held', async () => {
+  const w = await world(createStore)
+  const paid = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.equal(paid.ok, true)
+  const O = paid.orderId
+  w.bank.dark()
+  assert.equal(await releaseOrder(w.ports, O), 'held')
+  assert.equal((await w.store.orderView(O)).state, 'awaiting_payment')
+  assert.equal((await w.sql("select free from offers where id = 'proof-amp'", []))[0].free, 0)
+})
+
+test('a released order from a Pay the bank never answered for expires and its unit comes back', async () => {
+  const w = await world(createStore)
+  w.bank.dark()
+  const refused = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.equal(refused.ok, false)
+  assert.equal(refused.reason, 'bank_unavailable')
+  w.bank.light()
+  const O = (await w.sql('select id from orders', []))[0].id
+  assert.equal(await releaseOrder(w.ports, O), 'expired')
+  assert.equal((await w.store.orderView(O)).state, 'expired')
+  assert.equal((await w.sql("select free from offers where id = 'proof-amp'", []))[0].free, 1)
+})
+
+test('a release that races a retried Pay cancels the new payment and expires the order', async () => {
+  const w = await world(createStore)
+  w.bank.dark()
+  const first = payInput(buyerOne, { 'proof-amp': 1 }, 102500)
+  const refused = await pay(w.ports, first)
+  assert.equal(refused.ok, false)
+  assert.equal(refused.reason, 'bank_unavailable')
+  w.bank.light()
+  const O = (await w.sql('select id from orders', []))[0].id
+  const sameInput = { ...first, sessionOrderId: O }
+  let sent = false
+  const ports = {
+    ...w.ports,
+    store: {
+      ...w.store,
+      async markExpired(...args) {
+        if (!sent) {
+          sent = true
+          await pay(ports, sameInput)
+        }
+        return w.store.markExpired(...args)
+      },
+    },
+  }
+  assert.equal(await releaseOrder(ports, O), 'expired')
+  const P = (await w.store.orderView(O)).stripePi
+  assert.equal(w.bank.peek(P).status, 'canceled')
+  assert.equal((await w.store.orderView(O)).state, 'expired')
+  assert.equal((await w.sql("select free from offers where id = 'proof-amp'", []))[0].free, 1)
+})
+
+test('an expired order erases email, name, phone, ship_to and ip_hash', async () => {
+  const w = await world(createStore)
+  const paid = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.equal(paid.ok, true)
+  const O = paid.orderId
+  const before = (await w.sql('select email, name, phone, ship_to, ip_hash from orders where id = ?', [O]))[0]
+  assert.equal(before.email, 'one@proof.invalid')
+  assert.equal(before.name, 'Proof One')
+  assert.equal(before.phone, '+48 500 000 001')
+  assert.deepEqual(JSON.parse(before.ship_to), buyerOne.shipTo)
+  assert.equal(before.ip_hash, 'ip-one')
+  await releaseOrder(w.ports, O)
+  const after = (await w.sql('select email, name, phone, ship_to, ip_hash from orders where id = ?', [O]))[0]
+  assert.deepEqual(after, { email: null, name: null, phone: null, ship_to: null, ip_hash: null })
+})
+
+test('a paid order keeps email, name, phone and ship_to, and loses ip_hash', async () => {
+  const w = await world(createStore)
+  const paid = await pay(w.ports, payInput(buyerTwo, { 'proof-cable': 1 }, 27500))
+  assert.equal(paid.ok, true)
+  const O = paid.orderId
+  const P = (await w.store.orderView(O)).stripePi
+  const before = (await w.sql('select ip_hash from orders where id = ?', [O]))[0]
+  assert.equal(before.ip_hash, 'ip-two')
+  w.bank.succeed(P)
+  await syncOrder(w.ports, P)
+  const after = (await w.sql('select state, email, name, phone, ship_to, ip_hash from orders where id = ?', [O]))[0]
+  assert.equal(after.state, 'paid')
+  assert.equal(after.email, 'two@proof.invalid')
+  assert.equal(after.name, 'Proof Two')
+  assert.equal(after.phone, '+48 500 000 002')
+  assert.deepEqual(JSON.parse(after.ship_to), buyerTwo.shipTo)
+  assert.equal(after.ip_hash, null)
+})
