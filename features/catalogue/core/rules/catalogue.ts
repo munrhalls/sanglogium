@@ -95,8 +95,27 @@ export interface CategoryLookup {
   idBySlug: Record<string, string>;
 }
 
+/**
+ * The one address of every category that has a page, by node id: its slug after the slugs above it.
+ * The menu, the sitemap, the breadcrumbs and the canonical tag all use it.
+ */
+export function categoryPaths(tree: CatalogueTree): Map<string, string[]> {
+  const paths = new Map<string, string[]>();
+  const walk = (nodes: CatalogueTree, above: string[]) => {
+    for (const node of nodes) {
+      const slug = node.slug?.current;
+      const path = slug ? [...above, slug] : above;
+      if (slug) paths.set(node._key, path);
+      walk(node.children ?? [], path);
+    }
+  };
+  walk(tree, []);
+  return paths;
+}
+
 // Transform VFS tree to navigation format
 export const catalogueToNavigation = (tree: CatalogueTree): NavigationItem[] => {
+  const paths = categoryPaths(tree);
   return tree.map(rootItem => {
     const navigationItem: NavigationItem = {
       id: rootItem.slug?.current || rootItem.title.toLowerCase().replace(/\s+/g, '-'),
@@ -120,7 +139,7 @@ export const catalogueToNavigation = (tree: CatalogueTree): NavigationItem[] => 
             .filter(link => link.type === "link" && link.slug?.current)
             .map(link => ({
               label: link.title,
-              url: `/products/${rootItem.slug?.current}/${link.slug?.current}`,
+              url: `/products/${paths.get(link._key)!.join('/')}`,
               slug: link.slug?.current
             }));
         }
