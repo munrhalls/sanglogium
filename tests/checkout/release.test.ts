@@ -97,6 +97,16 @@ test('a release that races a retried Pay cancels the new payment and expires the
   assert.equal((await w.sql("select free from offers where id = 'proof-amp'", []))[0].free, 1)
 })
 
+test('a failed create leaves its order expired and its unit free, with no release', async () => {
+  const w = await world(createStore)
+  w.bank.dark()
+  const refused = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.equal(refused.ok, false)
+  assert.equal(refused.reason, 'bank_unavailable')
+  assert.equal((await w.sql('select state from orders', []))[0].state, 'expired')
+  assert.equal((await w.sql("select free from offers where id = 'proof-amp'", []))[0].free, 1)
+})
+
 test('an expired order erases email, name, phone, ship_to and ip_hash', async () => {
   const w = await world(createStore)
   const paid = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
