@@ -145,7 +145,6 @@ export async function validateWithGoogle(
     .filter(Boolean)
     .join(" ")
     .trim();
-  console.log("Address Line:", addressLine);
 
   const payload: RequestBody = {
     address: {
