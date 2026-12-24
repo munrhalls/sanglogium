@@ -1,9 +1,11 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import type {
+  Catalog,
   CheckoutSessions,
   CheckoutCatalog,
 } from "@/features/checkout/core/ports";
+import { goodsOf } from "@/features/checkout/core/rules/goods";
 import type { CheckoutSession } from "@/features/checkout/core/types/checkoutTypes";
 import { buildPaymentLineItems, computePaymentTotals } from "@/features/checkout/core/rules/paymentSummary";
 import type { PaymentLineItem } from "@/features/checkout/core/rules/paymentSummary";
@@ -25,6 +27,7 @@ type PaymentPageData = {
 export async function getPaymentPageData(ports: {
   sessions: CheckoutSessions;
   catalogue: CheckoutCatalog;
+  catalog: Catalog; // prices: the same fresh reader Pay uses
 }): Promise<PaymentPageData> {
   const session = await ports.sessions.getCheckoutSession();
 
@@ -40,7 +43,8 @@ export async function getPaymentPageData(ports: {
     redirect("/checkout/address");
   }
 
-  if (session.shippingCost === undefined || session.shippingCost === null) {
+  // No quote, or a quote for other goods.
+  if (session.shippingCost === undefined || session.shippingCost === null || session.shippingFor !== goodsOf(session.basket)) {
     redirect("/checkout/shipping");
   }
 
@@ -54,7 +58,14 @@ export async function getPaymentPageData(ports: {
 
   const ids = session.basket.map((i) => i.productId);
 
-  const sanityProducts = await ports.catalogue.getPaymentProducts(ids);
+  const [found, priced] = await Promise.all([
+    ports.catalogue.getPaymentProducts(ids),
+    ports.catalog.prices(ids),
+  ]);
+  const sanityProducts = found.map((product) => {
+    const unit = priced.find((p) => p.id === product._id)?.unitGrosz;
+    return { ...product, price_data: typeof unit === "number" ? { unit_amount: unit } : null };
+  });
 
   if (sanityProducts.length !== session.basket.length) {
     redirect("/basket?error=invalid_basket");

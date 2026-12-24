@@ -27,14 +27,16 @@ interface ShippingOption {
 
 interface ShippingPageClientProps {
   shippingOptions: ShippingOption[];
+  savedRateId?: string;
   error?: string;
 }
 
 export default function ShippingStep({
   shippingOptions,
+  savedRateId,
   error: initialError,
 }: ShippingPageClientProps) {
-  const [selectedRateId, setSelectedRateId] = useState<string | null>(null);
+  const [selectedRateId, setSelectedRateId] = useState<string | null>(savedRateId ?? null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(initialError ?? null);
 

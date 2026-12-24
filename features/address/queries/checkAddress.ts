@@ -33,7 +33,6 @@ async function validateWithTeryt(
   }
 
   if (!t.valid) {
-    console.warn(`[TERYT] Rejected — ${t.reason}`);
     return {
       status: "FIX",
       errors: {
@@ -43,7 +42,6 @@ async function validateWithTeryt(
     };
   }
 
-  console.log(`[TERYT] ACCEPT — ${t.streetName ?? input.street}, ${input.city}`);
   return { status: "ACCEPT", address: { ...input, regionCode: normalizedRegion } };
 }
 

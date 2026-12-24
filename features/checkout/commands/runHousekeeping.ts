@@ -14,7 +14,11 @@ export async function runHousekeeping(
   const since = Math.floor(now / 1000) - 30 * 24 * 60 * 60;
 
   for (const id of await ports.store.endedHolds(now)) {
-    await releaseOrder(ports, id);
+    try {
+      await releaseOrder(ports, id);
+    } catch {
+      findings.push("failed " + id);
+    }
   }
 
   for (const p of await ports.bank.succeededSince(since)) {

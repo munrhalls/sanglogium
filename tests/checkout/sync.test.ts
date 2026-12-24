@@ -58,7 +58,7 @@ test('an event that says succeeded before the bank did is answered 200 and pays 
 test('markPaid with a wrong amount is refused and leaves the order unpaid; the same call with the right amount pays it', async () => {
   const w = await world(createStore)
   const { orderId } = await payAmp(w)
-  await assert.rejects(w.store.markPaid(orderId, 'ch_wrong', 102499, w.clock.now()))
+  await assert.rejects(w.store.markPaid(orderId, 'ch_wrong', 102499, w.clock.now()), /charge_is_not_total/)
   assert.equal(await state(w, orderId), 'awaiting_payment')
   assert.deepEqual(await money(w), [])
 
@@ -80,7 +80,7 @@ test('markPaid on an expired order is refused: it stays expired, the unit is fre
   const w = await world(createStore)
   const { orderId } = await payAmp(w)
   assert.equal(await releaseOrder(w.ports, orderId), 'expired')
-  await assert.rejects(w.store.markPaid(orderId, 'ch_1', 102500, w.clock.now()))
+  await assert.rejects(w.store.markPaid(orderId, 'ch_1', 102500, w.clock.now()), /charge_needs_paid_order/)
   assert.equal(await state(w, orderId), 'expired')
   assert.equal(await freeOf(w, 'proof-amp'), 1)
   assert.deepEqual(await money(w), [])
@@ -97,9 +97,9 @@ test('markExpired on a paid order answers false and the state stays paid; the ra
   assert.equal(await state(w, orderId), 'paid')
   assert.equal(await freeOf(w, 'proof-amp'), 0)
 
-  await assert.rejects(w.sql("update orders set state = 'awaiting_payment' where id = ?", [orderId]))
+  await assert.rejects(w.sql("update orders set state = 'awaiting_payment' where id = ?", [orderId]), /state_is_final/)
   assert.equal(await state(w, orderId), 'paid')
-  await assert.rejects(w.sql('delete from orders where id = ?', [orderId]))
+  await assert.rejects(w.sql('delete from orders where id = ?', [orderId]), /orders_are_final/)
   assert.deepEqual(await w.sql('select count(*) as n from orders where id = ?', [orderId]), [{ n: 1 }])
 })
 
@@ -140,9 +140,9 @@ test('each money movement is recorded once as its hand-written row, the sum is 1
   }
   assert.deepEqual(await money(w), ledger)
 
-  await assert.rejects(w.sql('delete from money', []))
-  await assert.rejects(w.sql('update money set amount_grosz = 0', []))
+  await assert.rejects(w.sql('delete from money', []), /ledger_is_final/)
+  await assert.rejects(w.sql('update money set amount_grosz = 0', []), /ledger_is_final/)
   assert.deepEqual(await money(w), ledger)
-  await assert.rejects(w.store.recordMoney('00000000-0000-4000-8000-00000000dead', 'refund', -100, 're_orphan', w.clock.now()))
+  await assert.rejects(w.store.recordMoney('00000000-0000-4000-8000-00000000dead', 'refund', -100, 're_orphan', w.clock.now()), /unknown_order/)
   assert.deepEqual(await money(w), ledger)
 })

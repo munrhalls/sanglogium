@@ -1,7 +1,8 @@
 import type { AdminLedgers } from '@/features/admin/core/ports'
 import type { PaymentWithoutOrder } from '@/features/admin/core/types/adminTypes'
 
-// Paid Stripe payments of the last 30 days that have no order in Sanity, newest first.
+// Paid Stripe payments of the last 30 days that have no order, neither an old one in Sanity
+// nor one in the checkout's store, newest first.
 export async function getPaymentsWithoutOrder(
   ports: AdminLedgers,
   now: number
@@ -10,8 +11,10 @@ export async function getPaymentsWithoutOrder(
   const payments = await ports.listSucceededPayments(createdSince)
   if (payments.length === 0) return []
   const orderedIds = await ports.findOrderedPaymentIds(payments.map((p) => p.id))
-  return payments
-    .filter((p) => !orderedIds.includes(p.id))
+  const notInSanity = payments.filter((p) => !orderedIds.includes(p.id))
+  const stored = await Promise.all(notInSanity.map((p) => ports.orderForPayment(p.id)))
+  return notInSanity
+    .filter((_, i) => !stored[i])
     .sort((a, b) => b.created - a.created)
     .map((p) => ({
       paymentIntentId: p.id,

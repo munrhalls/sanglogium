@@ -33,9 +33,13 @@ export async function getReceipt(
     const [offerId, qty, unitGrosz] = part.split(":");
     return { offerId, qty: Number(qty), unitGrosz: Number(unitGrosz) };
   });
-  const titles = new Map(
-    (await ports.catalog.prices(parsed.map((l) => l.offerId))).map((p): [string, string] => [p.id, p.title])
-  );
+  // A catalog that is down costs the titles, never the receipt.
+  const titles = new Map<string, string>();
+  try {
+    for (const p of await ports.catalog.prices(parsed.map((l) => l.offerId))) titles.set(p.id, p.title);
+  } catch (error) {
+    console.error("receipt titles", error);
+  }
   const ship = payment.metadata.ship;
   const colon = ship.lastIndexOf(":");
 

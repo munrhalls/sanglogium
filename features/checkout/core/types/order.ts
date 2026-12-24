@@ -18,6 +18,7 @@ export type Payment = {
 export type MoneyMove = { paymentId: string; kind: "refund" | "refund_failed" | "dispute"; amount: number; stripeId: string; at: number }   // at: epoch seconds
 export type Line = { offerId: string; qty: number; title: string; unitGrosz: number }
 export type OrderView = { id: string; state: OrderState; idemKey: string | null; stripePi: string | null; totalGrosz: number; holdUntil: number; lines: Line[] }
+export type PaidOrder = { id: string; paidAt: number; totalGrosz: number; email: string; name: string; phone: string; shipTo: ShipTo; shipMethod: string; lines: Line[] }
 export type ReserveRefusal = "key_reused" | "paid_already" | "too_many_units" | "total_changed" | "too_many_holds" | "unknown_offer" | "sold" | "held"
 export type ReserveInput = {
   idemKey: string; requestHash: string; ipHash: string
@@ -48,4 +49,4 @@ export type PayInput = {
 }
 export type PayResult =
   | { ok: true; orderId: string; total: number; clientSecret: string; holdUntil: number }   // holdUntil and heldUntil: epoch ms
-  | { ok: false; reason: "bot" | "no_price" | "processing" | "bank_unavailable" | ReserveRefusal; total?: number; heldUntil?: number }
+  | { ok: false; reason: "bot" | "no_price" | "processing" | "bank_unavailable" | ReserveRefusal; total?: number; heldUntil?: number; paymentId?: string }   // paymentId: with paid_already, the paid payment

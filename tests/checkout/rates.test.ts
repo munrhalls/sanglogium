@@ -1,11 +1,11 @@
 // The rates just returned.
 //
-// One question. A saved shipping price stays only when that rate and that
-// price are among the rates the shipping page just returned. A different
+// One question. A saved shipping price stays chosen only when that rate and
+// that price are among the rates the shipping page just returned. A different
 // price, a missing rate, another rate at the same grosze, or a price of 0
-// is not that offer, and the saved price is then gone. The new rates are
-// still remembered. No address and an empty basket leave before any rates,
-// and the saved price stays. The page shows every option the carrier returned.
+// is not that offer, and the page then shows no saved choice. The page only
+// reads: it never changes or saves the session. No address and an empty basket
+// leave before any rates. The page shows every option the carrier returned.
 //
 // A PASS line ended as its sentence says. A NO line did not, and the text after
 // NO is what actually happened. A NO is a true answer. Do not edit the sentence
@@ -92,7 +92,6 @@ function open(extra) {
     shippingMethodName: 'Locker',
     shippingCarrier: 'InPost',
     shippingEstimatedDays: 2,
-    shippingOffers: [{ rateId: 'inpost', priceInCents: 1550 }],
     ...extra,
   }
   row.save = async () => {
@@ -127,14 +126,6 @@ function selectionKept(row) {
     && row.shippingEstimatedDays === 2
 }
 
-function selectionCleared(row) {
-  return row.shippingCode === undefined
-    && row.shippingCost === undefined
-    && row.shippingMethodName === undefined
-    && row.shippingCarrier === undefined
-    && row.shippingEstimatedDays === undefined
-}
-
 function seen(result) {
   if (result.kind === 'go') return `sent to ${result.url}`
   if (result.kind === 'stop') return `stopped: ${result.error?.message ?? result.error}`
@@ -143,32 +134,25 @@ function seen(result) {
 
 async function load(extra, options) {
   const row = open(extra)
+  const before = JSON.stringify(row)
   const calls = { products: 0, rates: 0 }
   const result = await ask(() => getShippingPageData(ports(row, options, calls)))
-  return { row, calls, result }
+  return { row, calls, result, unchanged: JSON.stringify(row) === before }
 }
 
-async function stay(extra, options) {
-  const { row, calls, result } = await load(extra, options)
+async function shown(extra, options, savedRateId) {
+  const { calls, result, unchanged } = await load(extra, options)
   if (result.kind !== 'done' || result.value?.kind !== 'ok') return seen(result)
   if (JSON.stringify(result.value.shippingOptions) !== JSON.stringify(options)) return 'showed different options'
   if (calls.rates !== 1) return `asked the carrier ${calls.rates} times`
-  if (saves !== 1) return `saved ${saves} times`
-  if (!selectionKept(row)) return 'the saved rate was dropped'
-  if (JSON.stringify(row.shippingOffers) !== JSON.stringify(OFFERS)) return `remembered ${JSON.stringify(row.shippingOffers)}`
+  if (saves !== 0) return `saved ${saves} times`
+  if (!unchanged) return 'the session was changed'
+  if (result.value.savedRateId !== savedRateId) return `showed ${result.value.savedRateId ?? 'no saved choice'}`
   return null
 }
 
-async function drop(extra, options, offers) {
-  const { row, calls, result } = await load(extra, options)
-  if (result.kind !== 'done' || result.value?.kind !== 'ok') return seen(result)
-  if (JSON.stringify(result.value.shippingOptions) !== JSON.stringify(options)) return 'showed different options'
-  if (calls.rates !== 1) return `asked the carrier ${calls.rates} times`
-  if (saves !== 1) return `saved ${saves} times`
-  if (!selectionCleared(row)) return 'the old shipping price was kept'
-  if (JSON.stringify(row.shippingOffers) !== JSON.stringify(offers)) return `remembered ${JSON.stringify(row.shippingOffers)}`
-  return null
-}
+const stay = (extra, options) => shown(extra, options, 'inpost')
+const drop = (extra, options) => shown(extra, options, undefined)
 
 async function leave(extra, url) {
   const { row, calls, result } = await load(extra, BOTH)
@@ -181,22 +165,21 @@ async function leave(extra, url) {
 
 const groups = [
   {
-    question: 'A saved shipping price stays only when it is one of the rates just returned.',
+    question: 'A saved shipping price stays chosen only when it is one of the rates just returned.',
     cases: [
-      ['The same offered rate keeps the saved price', () => stay({}, BOTH)],
+      ['The same offered rate keeps the saved choice', () => stay({}, BOTH)],
       ['The page shows every option the carrier returned', () => stay({}, ALL)],
-      ['A new price for that rate drops the saved price', () => drop({}, [option('inpost', 9)], [{ rateId: 'inpost', priceInCents: 900 }])],
-      ['A missing rate drops the saved price', () => drop({}, [DHL], [{ rateId: 'dhl', priceInCents: 900 }])],
-      ['Another rate at the same grosze drops the saved price', () => drop({}, [option('dhl', 15.5)], [{ rateId: 'dhl', priceInCents: 1550 }])],
-      ['A price of 0 is dropped', () => drop({ shippingCost: 0 }, BOTH, OFFERS)],
+      ['A new price for that rate drops the saved choice', () => drop({}, [option('inpost', 9)])],
+      ['A missing rate drops the saved choice', () => drop({}, [DHL])],
+      ['Another rate at the same grosze drops the saved choice', () => drop({}, [option('dhl', 15.5)])],
+      ['A price of 0 is dropped', () => drop({ shippingCost: 0 }, BOTH)],
       ['No saved price stays unsaved', () => drop({
         shippingCode: undefined,
         shippingCost: undefined,
         shippingMethodName: undefined,
         shippingCarrier: undefined,
         shippingEstimatedDays: undefined,
-        shippingOffers: undefined,
-      }, BOTH, OFFERS)],
+      }, BOTH)],
       ['No address keeps the saved price', () => leave({ address: undefined }, '/checkout/address')],
       ['An empty basket keeps the saved price', () => leave({ basket: [] }, '/basket')],
     ],

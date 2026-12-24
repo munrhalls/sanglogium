@@ -8,5 +8,5 @@ export default async function Page() {
     return <ShippingStep shippingOptions={[]} error={data.error} />;
   }
 
-  return <ShippingStep shippingOptions={data.shippingOptions} />;
+  return <ShippingStep shippingOptions={data.shippingOptions} savedRateId={data.savedRateId} />;
 }

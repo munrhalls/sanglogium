@@ -225,6 +225,10 @@ function listPayments(params = {}) {
 export const STRIPE_READS = ['paymentIntents.list']
 
 export class Stripe {
+  static createFetchHttpClient() {
+    return {}
+  }
+
   constructor() {
     return new Proxy({}, {
       get(_target, resource) {
@@ -243,6 +247,24 @@ export class Stripe {
       },
     })
   }
+}
+
+// ---- The checkout's store -----------------------------------------------------
+// The store holds no order here: every order in this proof is an old Sanity one.
+
+export async function orderForPayment(_paymentId) {
+  calls.push({ system: 'store', method: 'orderForPayment' })
+  return null
+}
+
+export async function paidOrders(_sinceMs) {
+  calls.push({ system: 'store', method: 'paidOrders' })
+  return []
+}
+
+export async function addUnits(_offerId, _n) {
+  calls.push({ system: 'store', method: 'addUnits' })
+  throw new Error('stand-in store refuses addUnits')
 }
 
 // ---- Sanity -------------------------------------------------------------------

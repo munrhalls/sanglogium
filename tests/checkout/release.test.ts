@@ -68,13 +68,11 @@ test('a released order from a Pay the bank never answered for expires and its un
 
 test('a release that races a retried Pay cancels the new payment and expires the order', async () => {
   const w = await world(createStore)
-  w.bank.dark()
   const first = payInput(buyerOne, { 'proof-amp': 1 }, 102500)
-  const refused = await pay(w.ports, first)
-  assert.equal(refused.ok, false)
-  assert.equal(refused.reason, 'bank_unavailable')
-  w.bank.light()
+  const failing = { ...w.ports, store: { ...w.store, async attachPi() { throw new Error("server stopped") } } }
+  await assert.rejects(pay(failing, first), { message: 'server stopped' })
   const O = (await w.sql('select id from orders', []))[0].id
+  assert.equal((await w.sql('select stripe_pi from orders where id = ?', [O]))[0].stripe_pi, null)
   const sameInput = { ...first, sessionOrderId: O }
   let sent = false
   const ports = {
@@ -84,16 +82,26 @@ test('a release that races a retried Pay cancels the new payment and expires the
       async markExpired(...args) {
         if (!sent) {
           sent = true
-          await pay(ports, sameInput)
+          await pay(w.ports, sameInput)
         }
         return w.store.markExpired(...args)
       },
     },
   }
   assert.equal(await releaseOrder(ports, O), 'expired')
-  const P = (await w.store.orderView(O)).stripePi
+  const P = 'pi_1'
   assert.equal(w.bank.peek(P).status, 'canceled')
   assert.equal((await w.store.orderView(O)).state, 'expired')
+  assert.equal((await w.sql("select free from offers where id = 'proof-amp'", []))[0].free, 1)
+})
+
+test('a failed create leaves its order expired and its unit free, with no release', async () => {
+  const w = await world(createStore)
+  w.bank.dark()
+  const refused = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.equal(refused.ok, false)
+  assert.equal(refused.reason, 'bank_unavailable')
+  assert.equal((await w.sql('select state from orders', []))[0].state, 'expired')
   assert.equal((await w.sql("select free from offers where id = 'proof-amp'", []))[0].free, 1)
 })
 

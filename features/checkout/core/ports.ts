@@ -7,6 +7,7 @@ import type {
 import type {
   MoneyMove,
   OrderView,
+  PaidOrder,
   Payment,
   RebuildInput,
   ReserveInput,
@@ -48,6 +49,7 @@ export type Store = {
   orderView(orderId: string): Promise<OrderView | null>
   orderByPi(pi: string): Promise<OrderView | null>
   endedHolds(now: number): Promise<string[]>
+  paidOrders(since: number): Promise<PaidOrder[]>
   checks(): Promise<string[]>
 }
 export type Bank = {

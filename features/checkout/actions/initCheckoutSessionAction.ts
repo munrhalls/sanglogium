@@ -23,7 +23,7 @@ export async function initCheckoutSessionAction(items: Array<{ productId: string
     session.shippingMethodName = undefined;
     session.shippingCarrier = undefined;
     session.shippingEstimatedDays = undefined;
-    session.shippingOffers = undefined;
+    session.shippingFor = undefined;
   }
 
   // Save items directly to the secure iron-session cookie

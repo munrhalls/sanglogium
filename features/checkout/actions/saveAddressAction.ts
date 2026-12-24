@@ -3,6 +3,7 @@
 import { getCheckoutSession } from "@/features/checkout/server";
 import { redirect } from "next/navigation";
 import type { Address } from "@/features/address";
+import { addressFault } from "@/features/checkout/core/rules/address";
 import { isEmail } from "@/features/checkout/core/rules/email";
 import { checkAddress } from "@/features/address/server";
 
@@ -23,10 +24,14 @@ export async function saveAddressAction(
     return { status: "FIX" as const, errors: { message: "Please enter a valid email address." } };
   }
 
+  const fault = addressFault(address);
+  if (fault) {
+    return { status: "FIX" as const, errors: { message: fault } };
+  }
+
   // Check the address (TERYT registry; Google only when ADDRESS_VERIFY_MODE=google)
   const validationResult = await checkAddress(address, opts);
   console.log("[SAVE ADDRESS] validationResult.status:", validationResult.status);
-  console.log("[SAVE ADDRESS] validationResult.address:", validationResult.address);
 
   // Only proceed if validation succeeds
   if (validationResult.status !== "ACCEPT") {
@@ -40,8 +45,6 @@ export async function saveAddressAction(
     geocode: validationResult.geocode,
     placeId: validationResult.placeId,
   };
-  console.log("[SAVE ADDRESS] About to save session.address:", session.address);
-
   session.email = email;
 
   // Cascade invalidation: Delete downstream shipping data
@@ -50,10 +53,9 @@ export async function saveAddressAction(
   session.shippingMethodName = undefined;
   session.shippingCarrier = undefined;
   session.shippingEstimatedDays = undefined;
-  session.shippingOffers = undefined;
+  session.shippingFor = undefined;
 
   await session.save();
-  console.log("[SAVE ADDRESS] Session saved. session.address after save:", session.address);
 
   // Redirect to shipping page
   redirect("/checkout/shipping");

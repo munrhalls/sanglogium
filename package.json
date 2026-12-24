@@ -16,7 +16,7 @@
     "ts-check": "tsc --noEmit --pretty",
     "ts-check:watch": "tsc --noEmit --watch",
     "analyze": "ANALYZE=true npm run build",
-    "proof:checkout": "node --experimental-strip-types --import ./tools/alias-loader.mjs --test tests/checkout/bank-rules.test.ts tests/checkout/stock.test.ts tests/checkout/pay.test.ts tests/checkout/release.test.ts tests/checkout/sync.test.ts tests/checkout/gates.test.ts tests/checkout/caps.test.ts tests/checkout/housekeeping.test.ts tests/checkout/race.test.ts && node --experimental-strip-types --import ./tools/alias-loader.mjs --import ./tests/checkout/load.mjs --import ./tests/checkout/save-load.mjs --test tests/checkout/save.test.ts tests/checkout/rates.test.ts tests/checkout/basket.test.ts",
+    "proof:checkout": "node --experimental-strip-types --import ./tools/alias-loader.mjs --test tests/checkout/bank-rules.test.ts tests/checkout/stock.test.ts tests/checkout/pay.test.ts tests/checkout/release.test.ts tests/checkout/sync.test.ts tests/checkout/gates.test.ts tests/checkout/caps.test.ts tests/checkout/housekeeping.test.ts tests/checkout/race.test.ts tests/checkout/bank-adapter.test.ts tests/checkout/wiring.test.ts && node --experimental-strip-types --import ./tools/alias-loader.mjs --import ./tests/checkout/load.mjs --import ./tests/checkout/save-load.mjs --test tests/checkout/save.test.ts tests/checkout/rates.test.ts tests/checkout/basket.test.ts",
     "proof:account": "node tests/account/run-all.mjs"
   },
   "dependencies": {

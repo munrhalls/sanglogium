@@ -1,6 +1,8 @@
 "use server";
 
-import { getCheckoutSession } from "@/features/checkout/server";
+import { getCheckoutSession, getShippingRates } from "@/features/checkout/server";
+import { goodsOf } from "@/features/checkout/core/rules/goods";
+import { isOffered } from "@/features/checkout/core/rules/shippingRate";
 import { redirect } from "next/navigation";
 
 export async function saveShippingAction(
@@ -28,9 +30,10 @@ export async function saveShippingAction(
     throw new Error("Invalid shipping price");
   }
 
-  const offers = session.shippingOffers;
-  const offered = Array.isArray(offers) && offers.some((offer) => offer.rateId === shippingCode && offer.priceInCents === priceInCents);
-  if (!offered) {
+  // The browser's choice counts only if the carrier offers it now, for these goods and this address.
+  const rates = await getShippingRates({ basket: session.basket, address: session.address });
+  if (rates.kind === "error") throw new Error(rates.error);
+  if (!isOffered(rates.shippingOptions, shippingCode, priceInCents)) {
     throw new Error("Invalid shipping price");
   }
 
@@ -40,6 +43,7 @@ export async function saveShippingAction(
   session.shippingMethodName = shippingMethodName;
   session.shippingCarrier = shippingCarrier;
   session.shippingEstimatedDays = shippingEstimatedDays;
+  session.shippingFor = goodsOf(session.basket);
 
   await session.save();
 
