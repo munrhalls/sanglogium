@@ -23,7 +23,7 @@ solo over 18+ months.
 
 **Auth & Session:** Better Auth (Kysely adapter) · iron-session (encrypted checkout cookies)
 
-**Email:** Resend (newsletter, checkout & auth emails)
+**Email:** Resend (newsletter & auth emails)
 
 **Shipping:** AlleKurier (rate quoting)
 

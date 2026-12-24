@@ -13,7 +13,6 @@ export default async function Page() {
     address,
     email,
     requestKey,
-    traceId,
   } = await getPaymentPageData();
 
   return (
@@ -41,7 +40,6 @@ export default async function Page() {
             address={address}
             email={email}
             turnstileSiteKey={process.env.TURNSTILE_SITE_KEY ?? ""}
-            traceId={traceId}
           />
         </div>
       </div>

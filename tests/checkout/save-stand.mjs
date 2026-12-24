@@ -19,7 +19,6 @@ export function beginSession(row) {
     shippingMethodName: 'Old',
     shippingCarrier: 'OldCarrier',
     shippingEstimatedDays: 2,
-    checkoutSessionId: 'sess_save',
     ...row,
   }
   data.save = async () => {

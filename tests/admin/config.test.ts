@@ -77,7 +77,7 @@ function walk(dir: string): string[] {
 
 function logs() {
   const id = 'leak-log'
-  const question = 'Does any admin or owner-email code write to the logs?'
+  const question = 'Does any admin or owner-list code write to the logs?'
   if (logProblems([{ file: 'sample.ts', text: 'console.log(user.email)' }]).length !== 1 || logProblems([{ file: 'ok.ts', text: 'return rows' }]).length !== 0) {
     throw broken('the log check does not tell a log call from plain code')
   }
@@ -86,7 +86,7 @@ function logs() {
   const files = [...new Set([...admin, ...owner])].map((full) => ({ file: path.relative(repoRoot, full), text: readFileSync(full, 'utf8') }))
   const problems = logProblems(files)
   if (problems.length) return line(id, question, false, `It answered yes: ${problems.join('; ')}.`)
-  return line(id, question, true, `It answered no: ${files.length} admin and owner-email file(s), none writes to the logs.`)
+  return line(id, question, true, `It answered no: ${files.length} admin and owner-list file(s), none writes to the logs.`)
 }
 
 export async function ask() {

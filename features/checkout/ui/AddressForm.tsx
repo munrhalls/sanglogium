@@ -9,13 +9,11 @@ import type { Address } from "@/features/address";
 const REGIONS = [{ code: "PL", label: "Poland" }] as const;
 
 interface AddressFormProps {
-  traceId: string;
   initialAddress?: Address;
   initialEmail?: string;
 }
 
 export default function AddressForm({
-  traceId,
   initialAddress,
   initialEmail,
 }: AddressFormProps) {
@@ -90,7 +88,6 @@ export default function AddressForm({
 
     // CLICK TRACE — log exactly what happens when the user clicks the submit button
     console.log("[ADDRESS FORM] Continue to Shipping clicked", {
-      traceId,
       skipValidation,
       addressData,
       initialAddressInSession: initialAddress,
