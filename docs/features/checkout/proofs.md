@@ -8,7 +8,7 @@ Proofs 1–16 are written in the build's last step, after the commands exist, be
 
 ## Why a yes can be trusted
 
-- **Real database.** libSQL, the engine behind Turso, runs inside the proof with the real `features/checkout/adapters/turso/schema.sql`, through `@libsql/client`, the same client library production uses (in memory instead of over HTTP). Nothing stands in for the database.
+- **Real database.** libSQL, the engine behind Turso, runs inside the proof with the real `features/checkout/adapters/turso/schema.sql`, through `@libsql/client`, the same client library production uses (in memory instead of over HTTP), with foreign keys switched off, so a yes shows the schema's own rules keep stock and money right. Nothing stands in for the database.
 - **Stand-ins only for outside systems**: the bank (Stripe), the bot check (Turnstile), the catalog (Sanity prices) and the clock. Proof 0 shows the bank stand-in keeps Stripe's rules before any shop proof is believed.
 - **Expected values are written by hand** from the design. The shop is never asked what the right answer is.
 - **Every refusal has a control**: the same call with one thing changed succeeds, so the refusal can only come from its own reason.
@@ -37,7 +37,7 @@ Proofs 1–16 are written in the build's last step, after the commands exist, be
 
 - Clock starts at `1767225600000` (2026-01-01T00:00Z) and moves only when a proof moves it. "+16 min" means one hold has ended.
 - Stock, set with `store.addUnits`: `proof-amp` 1, `proof-cable` 2, `proof-fuse` 5.
-- Catalog: `proof-amp` "Proof Amp" 100000; `proof-cable` "Proof Cable" 25000; `proof-fuse` "Proof Fuse" 3999; `proof-ghost` "Proof Ghost" no price.
+- Catalog: `proof-amp` "Proof Amp" 100000; `proof-cable` "Proof Cable" 25000; `proof-fuse` "Proof Fuse" 3999; `proof-ghost` "Proof Ghost" no price; `proof-new` "Proof New" 5000, never stocked (no offer).
 - Shipping quote `{ method: "proof-courier", grosz: 2500 }`.
 - Buyer one: `one@proof.invalid`, "Proof One", `+48 500 000 001`, ipHash `ip-one`, address `{ regionCode: "PL", postalCode: "00-001", street: "Proofowa", streetNumber: "1", city: "Proofów" }`. Buyer two: `two@proof.invalid`, "Proof Two", `+48 500 000 002`, `ip-two`, the same address with streetNumber "2".
 - Bot token `pass` passes, any other fails. Cron secret `proof-cron`. The bank's valid event signature is `proof-signed`.
@@ -67,7 +67,8 @@ Cannot lie: buyer two's Pay differs only in key, contact and address, so only th
 ### 2. Does a refused Pay leave stock and orders untouched? `stock`
 - Buyer one pays amp ×1 + cable ×3 (cable has 2) → reason `sold`. amp `free` 1, cable `free` 2, no orders, no `createPayment` call.
 - Then buyer one pays amp ×1 → ok.
-Cannot lie: the last Pay shows the amp line alone succeeds, so the refusal undid a hold it had taken.
+- Buyer one pays proof-new ×1 showing 7500 → reason `unknown_offer`; no orders; no `createPayment` call.
+Cannot lie: the last Pay of the first bullet shows the amp line alone succeeds, so the refusal undid a hold it had taken; proof-new has a valid price, so only the missing offer can refuse it.
 
 ### 3. Is the order saved before its payment, and does the payment carry the whole order? `pay`
 - Buyer one pays amp ×1 + fuse ×2. Inside `createPayment`, `onCreate` reads the order whose id is the idempotency key: state `awaiting_payment`. The payment: amount 110498; idempotency key and metadata `order_id` = the order id; metadata `lines` `proof-amp:1:100000,proof-fuse:2:3999`, `ship` `proof-courier:2500`, `ship_to` buyer one's address as JSON; shipping "Proof One", `+48 500 000 001`, buyer one's address; receiptEmail `one@proof.invalid`. The order's `stripe_pi` is `pi_1`; the Pay returns client secret `pi_1_secret` and total 110498.
@@ -166,8 +167,8 @@ Cannot lie: the clean run must answer 200 with no findings, so a housekeeping th
 ### 16. Does a real rush sell each unit once? `race`
 Runs on `startSharedDatabase`: each call has its own connection, and all start together (`Promise.all`), with the fixture stock and `store.reserve` built on its own connection.
 - 20 `reserve` calls for amp ×1 at once, each with its own idemKey and ipHash → exactly 1 ok and 19 refused `held`; amp `free` 0; one order line holds amp.
-- 10 `reserve` calls at once with the same idemKey, ipHash and body → all 10 ok with one order id; one order exists.
-Cannot lie: every call reads before any call writes, on separate connections, so a hold that reads and then writes sells amp twice; the 19 refusals show the calls really reached the database.
+- 10 `reserve` calls at once for fuse ×1 (total 6499) with the same idemKey, ipHash and body → all 10 ok with one order id; one order exists; fuse `free` 4.
+Cannot lie: every call reads before any call writes, on separate connections, so a hold that reads and then writes sells amp twice; the 19 refusals show the calls really reached the database; fuse has 5 units, so only the one-live-order-per-key rule, not the stock, can keep the 10 twins to one order.
 
 ## Not proven here, and why
 
