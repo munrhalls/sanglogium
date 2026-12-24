@@ -30,7 +30,7 @@ Proofs 1–16 are written in the build's last step, after the commands exist, be
 - `tests/checkout/stand-ins.mjs`: `clock(start)` (`now()` in epoch ms, `advance(ms)`), `botCheck()`, `catalog(table)`, `bank(clock)`. Each records its port calls in `calls`.
   - The bank is design.md §13's `Bank` with Stripe's rules (proof 0). Payments are `pi_1`, `pi_2`, … in creation order, with client secret `pi_1_secret` and, once succeeded, charge `ch_1`.
   - Stripe's side, not recorded in `calls`: `succeed(id)`, `process(id)`, `dark()` and `light()` (no answers, then answers again), `addMove(move)` (a refund or dispute), `seed(payment)`, `event(type, paymentId)` (a signed body), `peek(id)`, and `onCreate` (runs inside `createPayment`, before the payment exists).
-- `tests/checkout/fixture.mjs`: the fixture below; `world()` (a fresh database with the fixture stock, its store, fresh stand-ins, `ports` and the cron secret); `payInput(buyer, lines, expectedTotal, extra)` (a Pay input with a new idemKey; `lines` as `{ offerId: qty }`).
+- `tests/checkout/fixture.mjs`: the fixture below; `world(createStore)` (a fresh database with the fixture stock, the store built by the `createStore` the proof hands it, fresh stand-ins, `ports` and the cron secret; tooling never imports the runtime, organizational pattern A2, so each proof file imports `createStore` and passes it); `sharedWorld(createStore, n)` (the fixture stock on `startSharedDatabase(n)`, one store per connection); `payInput(buyer, lines, expectedTotal, extra)` (a Pay input with a new idemKey; `lines` as `{ offerId: qty }`).
 - Proof files: `bank-rules`, `stock`, `pay`, `release`, `sync`, `gates`, `caps`, `housekeeping`, `race`, each `tests/checkout/<name>.test.ts`.
 
 ## Fixture: real format, alien content
