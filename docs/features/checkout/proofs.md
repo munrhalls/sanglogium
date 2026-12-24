@@ -1,14 +1,14 @@
 [Back: Checkout](README.md)
 # Checkout proofs
 
-Scope: proves the locked design ([design.md](design.md)) on stock, money and gates, written before the build. Looks, wording, emails and the old flow are outside it.
+Scope: proves the design ([design.md](design.md)) on stock, money and gates, written before the build. Looks, wording, emails and the old flow are outside it.
 
-Run: `npm run proof:checkout-sql`. It runs proofs 0–15 with `node:test` on this machine, with no network and no setup; exit 0 means every proof said yes. Proof 16 needs many real connections, so it runs on its own (`npm run proof:checkout-race`) against a real Postgres: in CI, a Postgres service container.
-Now: proof 0 passes; it tests the stand-in bank, not the shop. Proofs 1–15 are written in the build's last step, after the commands exist, because the import gate refuses an import of a module that does not exist yet. Their writers see only this file, never the code, so a proof still cannot be shaped to the build.
+Run: `npm run proof:checkout-sql`. It runs proofs 0–16 with `node:test` on this machine, with no network and no setup, in about a second; exit 0 means every proof said yes. CI runs the same on every pull request.
+Proofs 1–16 are written in the build's last step, after the commands exist, because the import gate refuses an import of a module that does not exist yet. Their writers see only this file, the harness and the stand-ins, never the shop's code, so a proof cannot be shaped to the build.
 
 ## Why a yes can be trusted
 
-- **Real database.** Postgres runs inside the proof (PGlite) with the real `features/checkout/adapters/neon/schema.sql`. Nothing stands in for the database.
+- **Real database.** libSQL, the engine behind Turso, runs inside the proof with the real `features/checkout/adapters/turso/schema.sql`, through `@libsql/client`, the same client library production uses (in memory instead of over HTTP). Nothing stands in for the database.
 - **Stand-ins only for outside systems**: the bank (Stripe), the bot check (Turnstile), the catalog (Sanity prices) and the clock. Proof 0 shows the bank stand-in keeps Stripe's rules before any shop proof is believed.
 - **Expected values are written by hand** from the design. The shop is never asked what the right answer is.
 - **Every refusal has a control**: the same call with one thing changed succeeds, so the refusal can only come from its own reason.
@@ -23,24 +23,27 @@ Now: proof 0 passes; it tests the stand-in bank, not the shop. Proofs 1–15 are
 
 ## Files
 
-- `tests/checkout/postgres.mjs`: `startDatabase()` returns `{ sql, statements }`. `sql(text, params)` runs one statement on a fresh in-memory PGlite that has run `schema.sql`, and returns its rows. `statements()` counts the `sql` calls so far. A missing schema throws `schema not built yet: features/checkout/adapters/neon/schema.sql`.
+- `tests/checkout/database.mjs`:
+  - `startDatabase()` returns `{ db, sql, statements }` on a fresh in-memory database that has run `schema.sql`. `db` is design.md §13's `Db`, given to `createStore`. `sql(text, args)` runs one statement and returns its rows as plain objects; it throws what the database throws. `statements()` counts every `execute` and `batch` call made through `db` or `sql` so far.
+  - `startSharedDatabase(n)` returns `{ dbs, sql }`: `n` separate connections (`dbs`) to one fresh database file in the system's temp folder, which has run `schema.sql`.
+  - A missing schema throws `schema not built yet: features/checkout/adapters/turso/schema.sql`.
 - `tests/checkout/stand-ins.mjs`: `clock(start)` (`now()` in epoch ms, `advance(ms)`), `botCheck()`, `catalog(table)`, `bank(clock)`. Each records its port calls in `calls`.
   - The bank is design.md §13's `Bank` with Stripe's rules (proof 0). Payments are `pi_1`, `pi_2`, … in creation order, with client secret `pi_1_secret` and, once succeeded, charge `ch_1`.
-  - Stripe's side, not recorded in `calls`: `succeed(id)`, `fail(id)` (one failed charge), `process(id)`, `dark()` and `light()` (no answers, then answers again), `addMove(move)` (a refund or dispute), `seed(payment)`, `event(type, paymentId)` (a signed body), `peek(id)`, and `onCreate` (runs inside `createPayment`, before the payment exists).
-- `tests/checkout/fixture.mjs`: the fixture below; `world()` (a fresh database with the fixture stock, fresh stand-ins and the cron secret); `payInput(buyer, lines, expectedTotal, extra)` (a Pay input with a new idemKey; `lines` as `{ offerId: qty }`).
+  - Stripe's side, not recorded in `calls`: `succeed(id)`, `process(id)`, `dark()` and `light()` (no answers, then answers again), `addMove(move)` (a refund or dispute), `seed(payment)`, `event(type, paymentId)` (a signed body), `peek(id)`, and `onCreate` (runs inside `createPayment`, before the payment exists).
+- `tests/checkout/fixture.mjs`: the fixture below; `world()` (a fresh database with the fixture stock, its store, fresh stand-ins, `ports` and the cron secret); `payInput(buyer, lines, expectedTotal, extra)` (a Pay input with a new idemKey; `lines` as `{ offerId: qty }`).
 - Proof files: `bank-rules`, `stock`, `pay`, `release`, `sync`, `gates`, `caps`, `housekeeping`, `race`, each `tests/checkout/<name>.test.ts`.
 
 ## Fixture: real format, alien content
 
 - Clock starts at `1767225600000` (2026-01-01T00:00Z) and moves only when a proof moves it. "+16 min" means one hold has ended.
-- Stock, set with `add_units`: `proof-amp` 1, `proof-cable` 2, `proof-fuse` 5.
+- Stock, set with `store.addUnits`: `proof-amp` 1, `proof-cable` 2, `proof-fuse` 5.
 - Catalog: `proof-amp` "Proof Amp" 100000; `proof-cable` "Proof Cable" 25000; `proof-fuse` "Proof Fuse" 3999; `proof-ghost` "Proof Ghost" no price.
 - Shipping quote `{ method: "proof-courier", grosz: 2500 }`.
 - Buyer one: `one@proof.invalid`, "Proof One", `+48 500 000 001`, ipHash `ip-one`, address `{ regionCode: "PL", postalCode: "00-001", street: "Proofowa", streetNumber: "1", city: "Proofów" }`. Buyer two: `two@proof.invalid`, "Proof Two", `+48 500 000 002`, `ip-two`, the same address with streetNumber "2".
 - Bot token `pass` passes, any other fails. Cron secret `proof-cron`. The bank's valid event signature is `proof-signed`.
 - A payment that isn't ours: `pi_foreign`, succeeded, 5000, metadata `{}`, no shipping, charge `ch_foreign`, created = start in seconds.
 - Totals by hand (items + 2500 shipping): amp ×1 **102500** · amp ×1 + fuse ×2 **110498** · amp ×1 + fuse ×1 **106499** · amp ×1 + cable ×3 **177500** · cable ×1 **27500** · fuse ×1 **6499** · fuse ×5 **22495** · fuse ×6 **26494**.
-- A Pay uses a new idemKey, `sessionOrderId: null`, the bot token `pass` and the right total, unless the proof says otherwise. P is the order's payment.
+- A Pay uses a new idemKey, `sessionOrderId: null`, the bot token `pass` and the right total, unless the proof says otherwise. P is the order's payment. `now` is the clock's time.
 - Each bullet and each table row is its own test with a fresh world. A bullet that starts with "Then" continues the bullet above in the same test.
 
 ## Proofs
@@ -53,12 +56,12 @@ Now: proof 0 passes; it tests the stand-in bank, not the shop. Proofs 1–15 are
 - `succeed` a payment, then cancel it → throws `refused`; it stays succeeded.
 - `process` a payment, then cancel it → throws `refused`; it stays processing.
 - While dark, every bank method except `readEvent` (a local signature check) throws `unavailable`; after `light()` the same calls work.
-- `readEvent` with a wrong signature throws `refused`; with `proof-signed` it returns `{ type, paymentId }`.
+- `readEvent` with a wrong signature rejects with `refused`; with `proof-signed` it resolves to `{ type, paymentId }`.
 Cannot lie: each rule is tried on both sides, allowed and refused.
 
 ### 1. Is one unit never held by two orders? `stock`
 - Buyer one pays amp ×1 → ok. Buyer two pays amp ×1 → reason `held`, heldUntil start + 15 min. amp `free` 0; exactly one order line holds amp.
-- Then `update offers set free = -1 where id = 'proof-amp'` throws.
+- Then `update offers set free = -1 where id = 'proof-amp'` throws; amp `free` 0.
 Cannot lie: buyer two's Pay differs only in key, contact and address, so only the hold can refuse it.
 
 ### 2. Does a refused Pay leave stock and orders untouched? `stock`
@@ -79,7 +82,7 @@ Cannot lie: the shown total is off by one grosz only, and prices come from the c
 ### 5. Does a retried Pay make no second order or payment? `pay`
 - Buyer one sends the same Pay for amp ×1 twice (same idemKey), the second time with the first's order as `sessionOrderId`, as after a reload → both ok, same order id, same client secret; one `createPayment` call; no `cancelPayment` call.
 - Then the same idemKey with basket fuse ×1 → reason `key_reused`.
-- Then `select attach_pi(<that order>, 'pi_other')` → false; the order's `stripe_pi` stays `pi_1`.
+- Then `store.attachPi(<that order>, 'pi_other')` → false; the order's `stripe_pi` stays `pi_1`.
 - Then `succeed(P)` and `syncOrder(ports, P)`; the first Pay once more → reason `paid_already`; still one `createPayment` call.
 - Buyer one pays amp ×1 (O1). Clock +16 min; `releaseOrder` → expired. Then the same Pay once more (same idemKey) → ok with a new order; amp `free` 0.
 Cannot lie: the bank counts `createPayment` and `cancelPayment` calls, so a second payment or a canceled first one shows; the last bullet shows that only expiry frees a key.
@@ -118,52 +121,56 @@ Cannot lie: each column is read holding its value before the change.
 
 ### 10. Does an order become paid only from the bank's read, exactly once? `sync`
 - Buyer one pays amp ×1. A signed `payment_intent.succeeded` event for P arrives before the bank succeeded P → 200; still awaiting_payment; no `money` row. Then `succeed(P)` and the same event → 200; paid; `money` holds one row: charge, +102500, `ch_1`. Then `syncOrder` three times and the event twice more → still that one row; still paid.
-- Buyer one pays amp ×1. `select mark_paid(<order>, 'ch_wrong', 102499, <now>)` throws; the order stays awaiting_payment. Then the same with 102500 → `paid`.
+- Buyer one pays amp ×1. `store.markPaid(<order>, 'ch_wrong', 102499, now)` throws; the order stays awaiting_payment; no `money` row. Then the same with 102500 → `paid`.
 - `seed` the payment that isn't ours; its `payment_intent.succeeded` event → 200; no order exists.
 Cannot lie: the first event is signed and says "succeeded" before the bank did, so a shop that trusts the event instead of reading the bank shows paid too early; the foreign payment shows orders come only from our own metadata.
 
 ### 11. Does an order's state only move forward? `sync`
-- Buyer one pays amp ×1; `releaseOrder` (P unpaid) → expired. Then `select mark_paid(<order>, 'ch_1', 102500, <now>)` throws; state expired; amp `free` 1.
-- Buyer one pays amp ×1; `succeed(P)`; `syncOrder` → paid. Then `select mark_expired(<order>, <now>)` → false; state paid; amp `free` 0.
-Cannot lie: both calls are direct and well-formed, so only the state rule can refuse them.
+- Buyer one pays amp ×1; `releaseOrder` (P unpaid) → expired. Then `store.markPaid(<order>, 'ch_1', 102500, now)` throws; state expired; amp `free` 1; no `money` row.
+- Buyer one pays amp ×1; `succeed(P)`; `syncOrder` → paid. Then `store.markExpired(<order>, now)` → false; state paid; amp `free` 0.
+- Then `update orders set state = 'awaiting_payment' where id = <that order>` throws; state paid.
+Cannot lie: every call is direct and well-formed, so only the state rule can refuse it; the raw statement shows the rule lives in the database, not only in the store.
 
-### 12. Is each money movement recorded exactly once? `sync`
+### 12. Is each money movement recorded exactly once, and never changed? `sync`
 - Buyer one pays amp ×1; `succeed(P)`; `syncOrder` → paid. The bank adds moves for P: refund `re_1` −30000; refund_failed `re_1` +30000; dispute `txn_1` −102500; dispute `txn_2` +102500. Then `syncOrder` → `money`, read sorted by stripe_id then kind, is exactly: charge +102500 `ch_1`; refund −30000 `re_1`; refund_failed +30000 `re_1`; dispute −102500 `txn_1`; dispute +102500 `txn_2`; sum 102500. Then `syncOrder` again and one event per move (`charge.refunded`, `charge.refund.updated`, `charge.dispute.funds_withdrawn`, `charge.dispute.funds_reinstated`) → still those 5 rows.
-Cannot lie: the rows are compared to a hand-written list, so a missing, doubled or wrongly signed row shows.
+- Then `delete from money` throws and `update money set amount_grosz = 0` throws; still those 5 rows.
+Cannot lie: the rows are compared to a hand-written list, so a missing, doubled or wrongly signed row shows; the raw statements show the ledger refuses edits whoever sends them.
 
 ### 13. Does every gate refuse before the database or the bank is touched? `gates`
 - `pay` with bot token `fail` → reason `bot`; no new statement; no bank call. Then with `pass` → at least one new statement.
 - Buyer one pays amp ×1. `handleStripeEvent` with a `payment_intent.succeeded` body for P and signature `forged` → 400; no new statement. Then with `proof-signed` → 200 and at least one new statement.
 - `runHousekeeping` with `Bearer wrong` → 401 and with `null` → 401; no new statement; no bank call. Then with `Bearer proof-cron` → at least one new statement.
-Cannot lie: each refused call is paired with an accepted one that reaches the database, so the counter is shown to count.
+- `runHousekeeping` with cron secret `""` (unset) and authorization `Bearer ` → 401; no new statement; no bank call.
+Cannot lie: each refused call is paired with an accepted one that reaches the database, so the counter is shown to count; the unset secret shows an empty secret matches nothing.
 
 ### 14. Are holds capped? `caps`
-- `add_units('proof-fuse', 5)` (fuse 10). Buyer one pays fuse ×6 → reason `too_many_units`. Then fuse ×5 → ok.
+- `store.addUnits('proof-fuse', 5)` (fuse 10). Buyer one pays fuse ×6 → reason `too_many_units`. Then fuse ×5 → ok.
 - Buyer one pays fuse ×1 three times → ok each. Then a fourth time → reason `too_many_holds`. Then buyer two pays fuse ×1 → ok. Then clock +16 min; buyer one pays fuse ×1 → ok.
-- Buyer one pays fuse ×1. P gets 4 failed charges, then `handleStripeEvent` with `payment_intent.payment_failed` → the order stays awaiting_payment. Then a 5th failed charge and the event again → P canceled; the order expired; fuse `free` 5.
 Cannot lie: each refusal sits beside a Pay that succeeds with one thing changed.
 
 ### 15. Does housekeeping put things right and report what needs a human? `housekeeping`
 Every test runs `runHousekeeping(ports, "Bearer proof-cron")` after its setup and names its findings exactly, in order. The lost payment L is one no Pay made, seeded into the bank: id `pi_lost`, succeeded, currency `pln`, metadata `order_id` `00000000-0000-4000-8000-000000000009`, `ship` `proof-courier:2500`, `ship_to` buyer two's address as JSON; shipping and receiptEmail buyer two's; charge id `ch_lost`; created = start in seconds.
 - Clean: buyer one pays amp ×1, `succeed(P)`, `syncOrder` (paid); buyer two pays fuse ×1 (a live hold); the bank also holds the payment that isn't ours → status 200, findings `[]`; still 2 orders.
+- Lost event: buyer one pays amp ×1 and `succeed(P)`, with no event and no sync → the order is paid with one money row: charge +102500 `ch_1`; status 200, findings `[]`.
 - Lost order: seed L with `lines` `proof-cable:1:25000`, amount and charge 27500 → order `…0009` is paid with one line (proof-cable, 1, 25000, "Proof Cable") and one money row: charge +27500 `ch_lost`; cable `free` 1; findings `rebuilt 00000000-0000-4000-8000-000000000009`; status 500.
 - Short: buyer one pays amp ×1, `succeed(P)`, `syncOrder` (paid). Seed L with `lines` `proof-amp:1:100000`, amount and charge 102500 → order `…0009` paid; findings `rebuilt 00000000-0000-4000-8000-000000000009`, then `short proof-amp 1`; status 500.
 - Ended hold: buyer one pays amp ×1 (P unpaid); clock +16 min → the order expired; amp `free` 1; status 200, findings `[]`.
-- Lost refund: buyer one pays amp ×1, `succeed(P)`, `syncOrder` (paid); the bank adds refund `re_9` −10000 for P and sends no event → `money` gains refund −10000 `re_9`; status 200, findings `[]`.
+- Lost refund: buyer one pays amp ×1, `succeed(P)`, `syncOrder` (paid); the bank adds refund `re_9` −10000 for P, `at` = start in seconds, and sends no event → `money` gains refund −10000 `re_9`; status 200, findings `[]`.
 - Broken stock: `update offers set free = free + 1 where id = 'proof-fuse'` → findings `stock proof-fuse`; status 500.
-- Broken ledger: buyer one pays amp ×1, `succeed(P)`, `syncOrder` (paid); then `delete from money` → findings `charge <that order>`; status 500.
+- Double charge: buyer one pays amp ×1, `succeed(P)`, `syncOrder` (paid); then `insert into money (order_id, kind, amount_grosz, stripe_id, at) values (<that order>, 'charge', 102500, 'ch_double', now)` → findings `charge <that order>`; status 500.
 Cannot lie: the clean run must answer 200 with no findings, so a housekeeping that always reports is caught; every other run names its findings exactly, so a missing or extra one shows.
 
 ### 16. Does a real rush sell each unit once? `race`
-Runs against a real Postgres that has run `schema.sql`; each call has its own connection and all start together.
-- 20 `reserve` calls for amp ×1 at once, each with its own idem_key and ip_hash → exactly 1 ok and 19 refused `held`; amp `free` 0; one order line holds amp.
-- 10 `reserve` calls at once with the same idem_key, ip_hash and body → all 10 ok with one order id; one order exists.
-Cannot lie: the calls overlap on separate connections, so a hold that reads and then writes sells amp twice; the 19 refusals show the calls really reached the database.
+Runs on `startSharedDatabase`: each call has its own connection, and all start together (`Promise.all`), with the fixture stock and `store.reserve` built on its own connection.
+- 20 `reserve` calls for amp ×1 at once, each with its own idemKey and ipHash → exactly 1 ok and 19 refused `held`; amp `free` 0; one order line holds amp.
+- 10 `reserve` calls at once with the same idemKey, ipHash and body → all 10 ok with one order id; one order exists.
+Cannot lie: every call reads before any call writes, on separate connections, so a hold that reads and then writes sells amp twice; the 19 refusals show the calls really reached the database.
 
 ## Not proven here, and why
 
 - Card data never reaches us: Stripe's iframe holds it; no input type or table of ours has a card field.
 - After paying, the browser empties only its own session: no database and no Stripe write; seen in the live check.
-- The app's role may only EXECUTE functions: a grant in `schema.sql`, read by eye.
+- The stock count written into Sanity: display only, never read by Pay; seen in the live check.
 - The address step's email field: a form, seen in the live check.
-- Free-plan limits, the firewall rule and the webhook's event list: provider settings, not code.
+- Production runs the same engine over HTTP: the proofs use the same client library in memory, and no rule relies on foreign keys, whose setting may differ.
+- Free-plan limits and the webhook's event list: provider settings, not code.
