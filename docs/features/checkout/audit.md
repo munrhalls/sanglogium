@@ -7,14 +7,14 @@ Scope: the checkout as built in PRs 340–343, judged by a product owner's quest
 
 | # | Question | Built | Fixed |
 |---|---|---|---|
-| 1 | Outcome: does it turn a basket into a paid, complete order shown to the buyer, with everything outside that named as out? | 3 | 9 |
+| 1 | Outcome: does it turn a basket into a paid, complete order shown to the buyer, with everything outside that named as out? | 3 | 8 |
 | 2 | Charge: is a buyer never charged without an order, never twice, never a wrong amount, only ever the total they were shown? | 6 | 9 |
 | 3 | Stock: is a unit never sold twice, and never held once its payment can no longer happen? | 9 | 9 |
 | 4 | Payment truth: is an order paid only on the provider's own record, never on the browser's word or an unverified message? | 10 | 10 |
 | 5 | Failure: when the provider, the database, the network or a server stops at any step, is the outcome safe, and does it heal without a human? | 7 | 9 |
 | 6 | Abuse: can anyone fake a payment, pay less, act on another buyer's order, hold all stock, test cards, or run internal jobs? | 7 | 8 |
 | 7 | Data: does card data never reach us, and is personal data kept only while an order needs it? | 6 | 8 |
-| 8 | Buyer: can a guest pay quickly, with the total known up front, a plain sentence for every refusal, strong authentication handled, and a receipt at the end? | 3 | 8 |
+| 8 | Buyer: can a guest pay quickly, with the total known up front, a plain sentence for every refusal, strong authentication handled, and a receipt at the end? | 3 | 7 |
 | 9 | Fulfilment: does every paid order hold all that is needed to ship it, and does the owner learn of it? | 3 | 7 |
 | 10 | Operations: will the owner know when something is wrong, and can the system be set up, restored and reconciled from written steps? | 4 | 8 |
 | 11 | Cost and limits: does it run at $0 extra, and is the first limit to break known and acceptable? | 8 | 9 |
@@ -51,4 +51,5 @@ What holds without change: only Stripe's own record marks an order paid (4); the
 | 21 | Not provisioned (schema, stock, Turnstile, secrets, Stripe's webhook endpoint is disabled today) and not deployed | 14 | not live | the owner: one approval for the production writes, then the deploy (README, "Set up once") |
 
 ## How the fixes were proven
-Each behavior fix lands with its proof bullet first (proofs.md), written by an executor that sees only proofs.md; `npm run proof:checkout` runs them all twice, and the schema and store safeguards are mutation-checked again.
+Each behavior fix landed with its proof bullet first (proofs.md), written by an executor that saw only proofs.md. Before the fixes, `npm run proof:checkout` gave 69 passes and 11 failures, exactly the new behaviors; after them, 85 + 3 passes, twice in a row. All 15 schema and store safeguards, broken one at a time in a scratch copy, still turn proofs red. The admin proof, failing since the move to Workers, passes again, twice with the same output.
+Questions 1 and 8 stay below 9 because the pages ran for nobody yet: the agent may not run a dev server or a browser, so the owner's one live check is still to come.
