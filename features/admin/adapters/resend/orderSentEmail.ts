@@ -2,6 +2,7 @@ import "server-only";
 import type { PaidOrder } from "@/features/checkout";
 import { courierName, trackingUrl } from "@/features/shipping";
 import { sendEmail } from "@/platform/email/send";
+import { formatPrice } from "@/platform/utils/price";
 
 // Buyers type their own name and address, so these go in as text, never as HTML.
 const asText = (value: string) => value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -25,6 +26,7 @@ export async function orderSentEmail(order: PaidOrder, tracking: string): Promis
       <p>It can take up to 24 hours until the courier shows it.</p>
       <p>Your order:</p>
       <ul>${order.lines.map((line) => `<li>${line.qty} × ${asText(line.title)}</li>`).join("")}</ul>
+      ${order.refundedGrosz > 0 ? `<p>Already refunded: ${formatPrice(order.refundedGrosz)}. A refunded item is not in the parcel.</p>` : ""}
       <p>Going to: ${asText(`${street} ${streetNumber}, ${postalCode} ${city}`)}</p>
     `,
   });
