@@ -5,7 +5,7 @@ import type {
   CheckoutCatalog,
   ShippingRates,
 } from "@/features/checkout/core/ports";
-import { isOffered } from "@/features/checkout/core/rules/shippingRate";
+import { findOffered } from "@/features/checkout/core/rules/shippingRate";
 import { getShippingRates } from "@/features/checkout/queries/getShippingRates";
 import type { ShippingOption } from "@/features/shipping";
 
@@ -36,6 +36,6 @@ export async function getShippingPageData(ports: {
   const rates = await getShippingRates(ports, { basket: session.basket, address: session.address });
   if (rates.kind === "error") return rates;
 
-  const stillOffered = isOffered(rates.shippingOptions, session.shippingCode, session.shippingCost);
-  return { ...rates, savedRateId: stillOffered ? session.shippingCode : undefined };
+  const saved = findOffered(rates.shippingOptions, session.shippingCode, session.shippingCost);
+  return { ...rates, savedRateId: saved?.rateId };
 }
