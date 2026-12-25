@@ -6,7 +6,7 @@ export { default as ForgotPasswordForm } from './ui/ForgotPasswordForm';
 export { default as ResetPasswordForm } from './ui/ResetPasswordForm';
 export { TwoFactorSection } from './ui/TwoFactorSection';
 export { signOut, signOutAllDevices } from './state/useSignOut';
-export { changePassword, changeEmail, deleteAccount, useIsSignedIn } from './state/accountSecurity';
+export { changePassword, changeEmail, deleteAccount, removeGoogleSignIn, useIsSignedIn } from './state/accountSecurity';
 export { requireFreshSession } from './state/requireFreshSession';
 export { default as AuthHintSync } from './ui/AuthHintSync';
 export { default as AuthHintScript } from './ui/AuthHintScript';

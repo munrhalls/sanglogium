@@ -26,6 +26,12 @@ export async function deleteAccount(input: { password: string }): AuthResult {
   return { error: error ? { message: error.message ?? null } : null };
 }
 
+// Better Auth refuses it when Google is the account's only way in, or when the sign-in is not recent.
+export async function removeGoogleSignIn(): AuthResult {
+  const { error } = await authClient.unlinkAccount({ providerId: "google" });
+  return { error: error ? { message: error.message ?? null } : null };
+}
+
 export function useIsSignedIn(): boolean {
   const { data } = authClient.useSession();
   return !!data?.session;
