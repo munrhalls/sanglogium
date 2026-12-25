@@ -1,19 +1,16 @@
 "use server";
 
-import { requireSession, updateUserName } from "@/features/auth/server";
-import { getProfileIdByAuthId, setProfileName } from "@/features/profile/server";
+import { revalidatePath } from "next/cache";
+import { NAME_MAX_LENGTH, requireSession, updateUserName } from "@/features/auth/server";
 
 export async function updateNameAction(formData: FormData) {
-  const session = await requireSession();
+  await requireSession();
   const name = (formData.get("name") as string)?.trim();
   if (!name) return { error: "Name cannot be empty." };
+  if (name.length > NAME_MAX_LENGTH) return { error: `Name can have at most ${NAME_MAX_LENGTH} characters.` };
 
   await updateUserName(name);
-
-  const profile = await getProfileIdByAuthId(session.userId);
-  if (profile?._id) {
-    await setProfileName(profile._id, name);
-  }
+  revalidatePath("/account");
 
   return { success: true, name };
 }
