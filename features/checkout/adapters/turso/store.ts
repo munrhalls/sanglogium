@@ -1,5 +1,6 @@
 import type { Db, Statement, Store } from "@/features/checkout/core/ports";
 import type {
+  OrderState,
   OrderView,
   PaidOrder,
   RebuildInput,
@@ -109,6 +110,60 @@ async function viewOf(db: Db, sql: string, arg: string): Promise<OrderView | nul
       unitGrosz: Number(l.unit_grosz),
     })),
   };
+}
+
+// Still to send: paid, no parcel yet, and not all of its money went back.
+const TO_SEND = `o.state = 'paid'
+  and not exists (select 1 from shipments s where s.order_id = o.id)
+  and (select sum(m.amount_grosz) from money m where m.order_id = o.id) > 0`;
+
+// Units on the shelf that are spoken for: held by an open checkout, or sold and still to send.
+const RESERVED = `coalesce((select sum(l.qty) from order_lines l join orders o on o.id = l.order_id
+  where l.offer_id = offers.id and (o.state = 'awaiting_payment' or (${TO_SEND}))), 0)`;
+
+const wentBack = (kinds: string) =>
+  `(select coalesce(-sum(m.amount_grosz), 0) from money m where m.order_id = o.id and m.kind in (${kinds}))`;
+
+const marks = (values: unknown[]) => values.map(() => "?").join(", ");
+
+// Paid orders with all the owner page shows, newest first. where: SQL over orders o and their parcel p.
+async function readPaid(db: Db, where: string, args: (string | number)[]): Promise<PaidOrder[]> {
+  const { rows } = await db.execute({
+    sql: `select o.id, o.stripe_pi, o.paid_at, o.total_grosz, o.email, o.name, o.phone, o.ship_to, o.ship_method,
+        ${wentBack("'refund', 'refund_failed'")} as refunded, ${wentBack("'dispute'")} as disputed,
+        p.tracking, p.at as sent_at, p.emailed, l.offer_id, l.qty, l.title, l.unit_grosz
+      from orders o join order_lines l on l.order_id = o.id left join shipments p on p.order_id = o.id
+      where o.state = 'paid' and (${where})
+      order by o.paid_at desc, o.id, l.offer_id`,
+    args,
+  });
+  const orders = new Map<string, PaidOrder>();
+  for (const row of rows) {
+    const id = String(row.id);
+    const order: PaidOrder = orders.get(id) ?? {
+      id,
+      paymentId: row.stripe_pi === null ? null : String(row.stripe_pi),
+      paidAt: Number(row.paid_at),
+      totalGrosz: Number(row.total_grosz),
+      refundedGrosz: Number(row.refunded),
+      disputedGrosz: Number(row.disputed),
+      email: String(row.email),
+      name: String(row.name),
+      phone: String(row.phone),
+      shipTo: JSON.parse(String(row.ship_to)),
+      shipMethod: String(row.ship_method),
+      lines: [],
+      sent: row.tracking === null ? null : { tracking: String(row.tracking), at: Number(row.sent_at), emailed: Number(row.emailed) === 1 },
+    };
+    order.lines.push({
+      offerId: String(row.offer_id),
+      qty: Number(row.qty),
+      title: String(row.title),
+      unitGrosz: Number(row.unit_grosz),
+    });
+    orders.set(id, order);
+  }
+  return [...orders.values()];
 }
 
 export function createStore(db: Db): Store {
@@ -316,34 +371,81 @@ export function createStore(db: Db): Store {
       return rows.map((row) => String(row.id));
     },
 
-    async paidOrders(since) {
+    // The last part: an unsent order whose money went back is no longer to send, but its owner must still see it.
+    paidOrders: (since) =>
+      readPaid(
+        db,
+        `o.paid_at >= ? or p.at >= ? or (${TO_SEND})
+          or (p.order_id is null and exists (select 1 from money m where m.order_id = o.id and m.at >= ?))`,
+        [since, since, since],
+      ),
+
+    ordersById: async (ids) => (ids.length ? readPaid(db, `o.id in (${marks(ids)})`, ids) : []),
+
+    async buyers() {
       const { rows } = await db.execute({
-        sql: "select o.id, o.paid_at, o.total_grosz, o.email, o.name, o.phone, o.ship_to, o.ship_method, l.offer_id, l.qty, l.title, l.unit_grosz from orders o join order_lines l on l.order_id = o.id where o.state = 'paid' and o.paid_at >= ? order by o.paid_at desc, o.id, l.offer_id",
-        args: [since],
+        sql: "select id, name, email from orders where state = 'paid' order by paid_at desc",
+        args: [],
       });
-      const orders = new Map<string, PaidOrder>();
-      for (const row of rows) {
-        const id = String(row.id);
-        const order: PaidOrder = orders.get(id) ?? {
-          id,
-          paidAt: Number(row.paid_at),
-          totalGrosz: Number(row.total_grosz),
-          email: String(row.email),
-          name: String(row.name),
-          phone: String(row.phone),
-          shipTo: JSON.parse(String(row.ship_to)),
-          shipMethod: String(row.ship_method),
-          lines: [],
-        };
-        order.lines.push({
-          offerId: String(row.offer_id),
-          qty: Number(row.qty),
-          title: String(row.title),
-          unitGrosz: Number(row.unit_grosz),
-        });
-        orders.set(id, order);
-      }
-      return [...orders.values()];
+      return rows.map((row) => ({ orderId: String(row.id), name: String(row.name), email: String(row.email) }));
+    },
+
+    async statesByPi(pis) {
+      if (pis.length === 0) return {};
+      const { rows } = await db.execute({
+        sql: `select stripe_pi, state from orders where stripe_pi in (${marks(pis)})`,
+        args: pis,
+      });
+      return Object.fromEntries(rows.map((row) => [String(row.stripe_pi), row.state as OrderState]));
+    },
+
+    async markSent(orderId, tracking, at) {
+      const res = await db.execute({
+        sql: `insert into shipments (order_id, tracking, at) select o.id, ?, ? from orders o where o.id = ? and ${TO_SEND}`,
+        args: [tracking, at, orderId],
+      });
+      return res.rowsAffected === 1;
+    },
+
+    async markEmailed(orderId, tracking) {
+      await db.execute({
+        sql: "update shipments set emailed = 1 where order_id = ? and tracking = ?",
+        args: [orderId, tracking],
+      });
+    },
+
+    async undoSent(orderId) {
+      const res = await db.execute({ sql: "delete from shipments where order_id = ?", args: [orderId] });
+      return res.rowsAffected === 1;
+    },
+
+    async shelf() {
+      const { rows } = await db.execute({
+        sql: `select id, free, ${RESERVED} as reserved from offers order by id`,
+        args: [],
+      });
+      return rows.map((row) => ({ offerId: String(row.id), free: Number(row.free), reserved: Number(row.reserved) }));
+    },
+
+    // A sale moves units from free to reserved and leaves the shelf as it is, so it never spoils a count.
+    async setShelf(offerId, seen, count) {
+      const added = count - seen;
+      const results = await db.batch(
+        [
+          {
+            sql: "insert into offers (id, free, received) values (?, 0, 0) on conflict (id) do nothing",
+            args: [offerId],
+          },
+          {
+            sql: `update offers set free = free + ?, received = received + ? where id = ? and free + ${RESERVED} = ? and free + ? >= 0`,
+            args: [added, added, offerId, seen, added],
+          },
+          { sql: `select free + ${RESERVED} as shelf from offers where id = ?`, args: [offerId] },
+        ],
+        "write",
+      );
+      if (results[1].rowsAffected === 1) return "set";
+      return Number(results[2].rows[0].shelf) === seen ? "reserved" : "changed";
     },
 
     async checks() {

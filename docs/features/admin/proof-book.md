@@ -1,12 +1,12 @@
 [Back: Admin](README.md)
 # Admin proof book
-Scope: who can open the admin area, what the admin list shows, and that the admin area cannot hurt the shop. Looks, wording and emails are outside it.
+Scope: who can open the admin area, what it shows of payments, orders and stock, what it changes, and that it cannot hurt the shop. Looks are outside it. What the database itself refuses is proved in [checkout proof 19](../checkout/proofs.md).
 
 ## The one command
 `node --experimental-strip-types --import ./tools/alias-loader.mjs --import ./tests/admin/load.mjs tests/admin/admin.test.ts`
 - It ends in `PASS` when every line answered the way its question says it must. `NO: N of M questions` means N lines did not, and each NO line says what happened instead. `proof broken` means the proof itself cannot be trusted, and nothing it printed counts. Exit codes 0, 1 and 2.
 - It runs on every pull request and every push to main, twice, and fails if the two runs differ (GitHub check "Admin proof").
-- It calls the shop's real code. Sign-in, Stripe and Sanity are stand-ins on this machine that write down every call. Made-up people live at `.invalid` addresses, which cannot exist. Nothing leaves the machine.
+- It calls the shop's real code. Sign-in, the checkout's store, Stripe, Sanity and the email service are stand-ins on this machine that write down every call. Made-up people live at `.invalid` addresses, which cannot exist. Nothing leaves the machine.
 - Add `entry`, `config`, `list` or `ci` at the end to run one group.
 
 ## Why a PASS can be trusted
@@ -21,13 +21,13 @@ Scope: who can open the admin area, what the admin list shows, and that the admi
 ## Scope decisions
 Built, because a person must act or see it and no tool the owner already has shows it:
 - **The owner check on admin pages.** The admin pages were public, and no tool guards the shop's own pages.
-- **The admin page: paid payments with no order in Sanity.** It reads Sanity orders, which checkout no longer writes, so it also lists every new paid order.
+- **Paid payments with no order.** Money taken with no parcel to send; no other tool compares the two.
+- **Orders to send, sending, undo and search.** The shop promises buyers an email with a tracking number, and only the shop knows its orders.
+- **Counting the stock.** The checkout sells from its own database, which no other tool can edit safely.
 
 Not built:
-- **Owner emails:** they went with the old payment flow. This build sends no email.
 - **The performance baseline page:** removed. Nobody has to act on it, Vercel Speed Insights already shows real speed, and its data file was never produced.
-- **Order list or order detail:** Studio shows the old orders.
-- **Refunds, payment detail, revenue:** the Stripe dashboard does them safely, and money cannot be taken back once moved.
+- **Refunds and payment detail:** the Stripe dashboard does them safely, and money cannot be taken back once moved.
 - **Errors and uptime:** Sentry and Vercel show them.
 - **Customer account list:** no owner action needs it.
 
@@ -56,16 +56,20 @@ Only the owner, and never by a hint, a sign-in page or a stale copy.
   Cannot lie: Our stand-in sign-in keeps a stale cookie copy the way Better Auth does; the proof says NO unless the shop asks for the fresh record and is refused.
 - **Does every admin page check the owner on the server first, with no admin route, server action, browser-only page or address-bar input?** `entry-every-page`
   Cannot lie: The proof reads every file under app/(admin); it is first shown a page without the check and must call it NO.
-- **Does every admin data reader refuse a stranger before it asks Stripe or Sanity anything?** `entry-every-reader`
-  Cannot lie: The proof calls every reader the admin area exports as a stranger and counts calls to the stand-in Stripe and Sanity; one call is a NO.
+- **Does every admin data reader refuse a stranger before it asks the store, Stripe or Sanity anything?** `entry-every-reader`
+  Cannot lie: The proof calls every reader and change the admin area exports as a stranger and counts every call past the sign-in; one call is a NO.
+- **Does every admin action refuse a stranger before it reads or changes anything?** `entry-every-action`
+  Cannot lie: The proof calls every action file as nobody and as a customer and counts every call past the sign-in; then the owner makes the same call, which must get through, so a broken action cannot pass as a refusal.
+- **Does the closed door say what is missing to an owner account only?** `entry-door-words`
+  Cannot lie: Four strangers, among them a customer who lacks every safety and the owner's email unconfirmed, must get the plain refusal; the owner's account lacking one step at a time must get that step.
 - **Can someone make up a sign-in cookie and pass as the owner?** `entry-forged`
   Cannot happen, because the owner check reads the session fresh from the sign-in database (entry-revoked) and a made-up cookie matches no session there.
 - **Can a customer change their email to the owner's and get in?** `entry-email-change`
   Cannot happen, because Better Auth sends the change link to the new inbox, which is the owner's (update-user.mjs lines 426-470), and an unconfirmed email is refused anyway (entry-unverified).
 - **Can the owner skip the two-factor code on a trusted device?** `entry-trusted-device`
   Out of scope, because that device passed two-factor within the last 30 days and holds Better Auth's signed trust cookie, so it counts as the second factor.
-- **Can a non-owner use the shop's /studio page to see orders?** `entry-studio`
-  Out of scope, because Studio signs in with Sanity's own accounts and reads data only with that person's Sanity rights; it is not the admin area.
+- **Can a non-owner use the shop's Sanity studio to see orders?** `entry-studio`
+  Out of scope, because the studio lives at sanglogium.sanity.studio, signs in with Sanity's own accounts and reads data only with that person's Sanity rights; it is not the admin area.
 
 ## 2. Caches, logs and links
 Private data stays where it is.
@@ -79,8 +83,8 @@ Private data stays where it is.
 - **Can an admin error message show private data to the browser?** `leak-error`
   Out of scope, because Next.js shows the browser only an error code in production, and the admin area writes no error text of its own.
 
-## 3. Money with no order
-The admin page shows which paid payments have no order in Sanity.
+## 3. Payments, orders and stock
+The owner sees every payment that has no order and every order that needs a parcel, and a change does exactly what it says.
 
 - **Does the admin list show exactly the paid payments that have no order, including ones past Stripe's first page?** `pay-list`
   Cannot lie: We planted one missing order among 150 payments, past the first 100, beside failed, cancelled and still-processing ones; the proof says NO unless the list shows that one and nothing else.
@@ -91,11 +95,29 @@ The admin page shows which paid payments have no order in Sanity.
 - **Does the admin area ever ask Stripe or Sanity to change anything?** `write-admin`
   Cannot lie: Our stand-in Stripe and Sanity record every call; the proof lists any call that is not a read.
 - **Can a refunded or disputed payment leave its order looking open?** `pay-refund-dispute`
-  Out of scope, because the owner makes refunds in Stripe themselves and Stripe emails the account about every dispute.
+  Cannot happen, because the store counts what went back and refuses to mark such an order as sent (checkout proof 19).
+- **When Stripe's message about a payment got lost, does opening the page confirm its order, and still show the payment if that fails?** `pay-lost-message`
+  Cannot lie: Four payments stand side by side: one waiting, one waiting that cannot be confirmed, one with a paid order and one whose order expired; the proof says NO unless exactly the two waiting ones were tried, one after another, the unconfirmed one shows as an order that waits, and the expired one as money with no order.
+- **When Stripe does not answer, do the orders still show, with the payments said to be unchecked?** `pay-silent`
+  Cannot lie: The stand-in Stripe rejects every call; the proof says NO unless the orders come back and the payments come back as not checked.
+- **Can marking an order sent twice email its buyer twice?** `send-once`
+  Cannot lie: The stand-in email service writes down every email; the proof counts them after two tries looks for the number and its tracking page, and reads that the order kept the first number and its buyer as emailed.
+- **For every courier service the shop sells, does the email name the courier and link its page for the parcel?** `send-courier`
+  Cannot lie: One order per service is sent, with the codes as AlleKurier gives them; an email without the courier's name or without a link that ends in the number is a NO.
+- **Can an order be marked sent without a real parcel number?** `send-number`
+  Cannot lie: Five wrong texts are tried; one accepted, or one mark in the store, is a NO.
+- **Can a buyer's name or address put code into the shop's email?** `send-words`
+  Cannot lie: The buyer's name and street are HTML tags; the proof says NO if one is live, and also if they are missing.
+- **Is the owner told when the order is marked but the email to its buyer failed?** `send-no-email`
+  Cannot lie: The stand-in email service once refuses, the way Resend does, and once does not answer; both times the answer must speak of the email, and the order must stay marked with its buyer kept as not emailed.
+- **Does the owner find an order by its number, and by part of a name or email whatever the capitals and accents?** `find-order`
+  Cannot lie: Two orders stand side by side; each search must find its one and not the other, and blank or unknown words must find none.
+- **Can the owner save a count that is no whole number of units?** `stock-count`
+  Cannot lie: Six wrong counts are tried and then a real one; only the real one may reach the store, as typed.
 
 ## 4. It stays that way
 A change that breaks any line above is caught.
 
 - **Does every change to the shop run all of these proofs automatically?** `auto-run`
   Cannot lie: The proof reads the GitHub workflow and says NO unless it runs this exact command on every pull request and every push to main.
-This book matches the run's situation list item for item: 26 situations, 19 answered by a proof line (the proof prints exactly these 19) and 7 answered in words. A NO, a new situation or a changed question must change both.
+This book matches the run's situation list item for item: 37 situations, 30 answered by a proof line (the proof prints exactly these 30) and 7 answered in words. A NO, a new situation or a changed question must change both.

@@ -7,11 +7,11 @@ const montserrat = Montserrat({
   variable: "--font-montserrat",
 });
 
-// The body scrolls: globals.css stops the page itself from scrolling.
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${montserrat.variable} antialiased`}>
-      <body className="h-dvh overflow-y-auto bg-brand-800 font-sans text-brand-100">{children}</body>
+      {/* globals.css keeps html and body from scrolling; here the body scrolls. */}
+      <body className="block h-dvh overflow-y-auto bg-brand-800 font-sans text-brand-100">{children}</body>
     </html>
   );
 }

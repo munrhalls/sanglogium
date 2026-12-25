@@ -1,25 +1,15 @@
-import Link from "next/link";
-import { requireOwner, getPaymentsWithoutOrder, getPaidOrders } from "@/features/admin/server";
-import { PaymentsWithoutOrderTable, PaidOrdersTable, AddUnitsForm } from "@/features/admin";
+import { AdminShell, OrdersBoard, PaymentsWithoutOrder } from "@/features/admin";
+import { getOrders, getPaymentsWithoutOrder, requireOwner } from "@/features/admin/server";
 
 export default async function Manager() {
   await requireOwner();
-  const [payments, orders] = await Promise.all([getPaymentsWithoutOrder(), getPaidOrders()]);
+  // Payments first: this may confirm a late one, and its order then joins the list below.
+  const payments = await getPaymentsWithoutOrder();
+  const orders = await getOrders();
   return (
-    <div className="p-6">
-      <h1 className="text-2xl font-bold">Admin</h1>
-      <p className="mt-2">
-        <Link className="underline" href="/manager/analytics">
-          Analytics
-        </Link>
-      </p>
-      <h2 className="mt-6 text-lg font-semibold">Paid orders (last 30 days)</h2>
-      <PaidOrdersTable orders={orders} />
-      <h2 className="mt-6 text-lg font-semibold">Paid payments with no order (last 30 days)</h2>
-      <p className="mt-1 text-sm text-gray-600">Each one is money taken with no parcel to send. Open it in Stripe to refund it.</p>
-      <PaymentsWithoutOrderTable payments={payments} />
-      <h2 className="mt-6 text-lg font-semibold">Add units</h2>
-      <AddUnitsForm />
-    </div>
+    <AdminShell title="Orders">
+      <PaymentsWithoutOrder payments={payments} />
+      <OrdersBoard orders={orders} />
+    </AdminShell>
   );
 }

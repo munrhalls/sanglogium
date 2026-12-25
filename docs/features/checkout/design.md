@@ -120,9 +120,16 @@ money (                                              -- one row per money moveme
   at           integer not null,
   unique (stripe_id, kind)
 )
+
+shipments (                                          -- shipments.sql: the parcel sent for an order; no row: not sent
+  order_id text primary key references orders,
+  tracking text not null check (tracking <> ''),
+  at       integer not null,
+  emailed  integer not null default 0 check (emailed in (0, 1))   -- the email service took the buyer's email with this number
+)
 ```
 
-Indexes: `unique (idem_key) where state <> 'expired'` (one live order per key; an expired order frees its key) · `(ip_hash) where ip_hash is not null` (the hold cap reads only open holds) · `order_lines (offer_id)`.
+Indexes: `unique (idem_key) where state <> 'expired'` (one live order per key; an expired order frees its key) · `(ip_hash) where ip_hash is not null` (the hold cap reads only open holds) · `order_lines (offer_id)` · money (order_id).
 
 Per offer: received = free + held (lines of awaiting_payment orders) + sold (lines of paid orders).
 
@@ -136,6 +143,7 @@ The schema keeps every rule, by triggers, so a rule holds for any statement, inc
 | An order's amounts and its PaymentIntent never change once set | update of orders |
 | At most 3 open holds (awaiting_payment, hold not ended) per IP hash [C] | insert into orders |
 | Every money row needs its order; a charge row needs that order paid and equal to its total | insert into money |
+| Only a paid order gets a parcel, and never once all its money went back | insert into shipments |
 | Ledger rows and order lines are never changed or deleted; orders are never deleted | update, delete |
 
 No rule relies on foreign keys being switched on.
@@ -153,8 +161,12 @@ No rule relies on foreign keys being switched on.
 | `recordMoney(orderId, kind, amount, stripeId, at) → boolean` | one ledger row; false if it was already there | unique `(stripe_id, kind)` |
 | `rebuildPaid(r) → { short }` | a paid order from Stripe's copy (below) | the order id and `stripe_pi` are unique: a repeat throws and changes nothing |
 | `addUnits(offerId, n) → free` | creates the offer if new; `free += n`, `received += n`; n may be negative | the CHECK refuses removing held or sold units |
+| `setShelf(offerId, seen, count) → 'set' \| 'changed' \| 'reserved'` | the owner counted `count` units: `free` and `received` move by `count − seen`; `changed` when the shelf (free + held + sold and unsent) no longer holds `seen`, `reserved` when `count` is below the held and unsent units | a repeat finds the shelf no longer at `seen` |
+| `markSent(orderId, tracking, at) → boolean` | the order's parcel; false when it was sent already or all its money went back | one parcel per order |
+| `markEmailed(orderId, tracking)` | notes on the parcel that its buyer was emailed this number | only the parcel with this number; a repeat changes nothing |
+| `undoSent(orderId) → boolean` | removes the parcel; false if there was none | nothing left to remove |
 
-Reads: `stock()` (per offer: unsold = free + held), `orderView(orderId)` and `orderByPi(pi)` (id, state, idemKey, stripePi, totalGrosz, holdUntil and lines, or null), `endedHolds(now)` (awaiting_payment orders whose hold ended, oldest first), `paidOrders(since)` (paid orders with paid_at ≥ since, newest first, each with what shipping needs, for the owner page), `checks()` (one line per broken rule: `charge <order id>` when a paid order lacks exactly one charge row equal to its total; `stock <offer id>` when received ≠ free + held + sold).
+Reads: `stock()` (per offer: unsold = free + held), `orderView(orderId)` and `orderByPi(pi)` (id, state, idemKey, stripePi, totalGrosz, holdUntil and lines, or null), `endedHolds(now)` (awaiting_payment orders whose hold ended, oldest first), `paidOrders(since)` (paid orders paid or sent since then, still to send, or unsent with money that moved since then, newest first, each with what shipping needs, what was refunded and disputed, and its parcel, for the owner page), `ordersById(ids)` (the same shape), `buyers()` (id, name and email of every paid order), `statesByPi(pis)`, `shelf()` (per offer: free, and reserved = held + sold and unsent), `checks()` (one line per broken rule: `charge <order id>` when a paid order lacks exactly one charge row equal to its total; `stock <offer id>` when received ≠ free + held + sold).
 
 `reserve` takes `{ idemKey, requestHash, ipHash, lines: [{ offerId, qty, title, unitGrosz }], email, name, phone, shipTo, shipMethod, shipGrosz, expectedTotal, replaces, now }` and returns `{ ok: true, orderId, total, holdUntil }` or `{ ok: false, reason, total?, heldUntil?, ended? }`. Reasons: `key_reused`, `paid_already`, `too_many_units`, `total_changed`, `too_many_holds`, `unknown_offer`, `sold`, `held`.
 1. A live order (not expired) with this `idemKey`: same `requestHash` → awaiting_payment: return it as ok; paid: `paid_already`. Different hash → `key_reused`.
@@ -264,7 +276,7 @@ No backup copies: every paid order is whole on its Stripe PaymentIntent and ever
 
 ## 11. Not in this build
 
-BLIK (stays possible because the browser confirms; Stripe's server-side confirm excludes BLIK [V]) · owner page · emails · account order history on the new orders · invoices and VAT · shipped and tracking states · returns beyond a refund plus `addUnits` · discounts · other currencies · Stripe fees in the ledger · live mode · carrying old-flow payments across the switch (test mode; sync ignores them).
+BLIK (stays possible because the browser confirms; Stripe's server-side confirm excludes BLIK [V]) · emails but the parcel's · account order history on the new orders · invoices and VAT · returns beyond a refund plus `addUnits` · discounts · other currencies · Stripe fees in the ledger · live mode · carrying old-flow payments across the switch (test mode; sync ignores them). The owner page, parcels and tracking came later: [admin](../admin/README.md).
 
 ## 12. Choices [C]
 
@@ -308,7 +320,11 @@ export type Payment = {
 export type MoneyMove = { paymentId: string; kind: "refund" | "refund_failed" | "dispute"; amount: number; stripeId: string; at: number }   // at: epoch seconds
 export type Line = { offerId: string; qty: number; title: string; unitGrosz: number }
 export type OrderView = { id: string; state: OrderState; idemKey: string | null; stripePi: string | null; totalGrosz: number; holdUntil: number; lines: Line[] }
-export type PaidOrder = { id: string; paidAt: number; totalGrosz: number; email: string; name: string; phone: string; shipTo: ShipTo; shipMethod: string; lines: Line[] }
+export type PaidOrder = {
+  id: string; paymentId: string | null; paidAt: number; totalGrosz: number; refundedGrosz: number; disputedGrosz: number
+  email: string; name: string; phone: string; shipTo: ShipTo; shipMethod: string; lines: Line[]
+  sent: { tracking: string; at: number; emailed: boolean } | null
+}
 export type ReserveRefusal = "key_reused" | "paid_already" | "too_many_units" | "total_changed" | "too_many_holds" | "unknown_offer" | "sold" | "held"
 export type ReserveInput = {
   idemKey: string; requestHash: string; ipHash: string
@@ -360,6 +376,14 @@ export type Store = {
   orderByPi(pi: string): Promise<OrderView | null>
   endedHolds(now: number): Promise<string[]>
   paidOrders(since: number): Promise<PaidOrder[]>
+  ordersById(ids: string[]): Promise<PaidOrder[]>
+  buyers(): Promise<{ orderId: string; name: string; email: string }[]>
+  statesByPi(pis: string[]): Promise<Record<string, OrderState>>
+  markSent(orderId: string, tracking: string, at: number): Promise<boolean>
+  markEmailed(orderId: string, tracking: string): Promise<void>
+  undoSent(orderId: string): Promise<boolean>
+  shelf(): Promise<{ offerId: string; free: number; reserved: number }[]>
+  setShelf(offerId: string, seen: number, count: number): Promise<"set" | "changed" | "reserved">
   checks(): Promise<string[]>
 }
 export type Bank = {

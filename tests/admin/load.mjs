@@ -1,4 +1,4 @@
-// Starts the admin proof without the sign-in database, Stripe or Sanity.
+// Starts the admin proof without the sign-in database, the checkout's store, Stripe, Sanity or the email service.
 // Each outside system the admin area can reach is swapped
 // for a stand-in in standins.mjs. Everything else falls through to
 // tools/alias-loader.mjs, which must be imported before this file.
@@ -11,6 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 process.env.STRIPE_SECRET_KEY = 'admin-proof-stand-in'
 process.env.STRIPE_WEBHOOK_SECRET = 'whsec_admin_proof'
+process.env.RESEND_API_KEY = 'admin-proof-stand-in'
 process.env.NEXT_PUBLIC_BASE_URL = 'https://shop.invalid'
 process.env.LOG_LEVEL = 'silent'
 process.env.NODE_ENV = 'production'
@@ -27,7 +28,10 @@ const replaced = {
   'next/navigation': `export { notFound, redirect, permanentRedirect } from '${standins}'`,
   '@/features/auth/server': `export { getSignInFacts, getSession, requireSession, verifySession, isGoogleAuthEnabled, authRouteHandlers, updateUserName } from '${standins}'`,
   '@/platform/sanity/backendClient': `export { backendClient } from '${standins}'`,
-  '@/features/checkout/server': `export { orderForPayment, paidOrders, addUnits } from '${standins}'`,
+  '@/features/checkout/server': `export { buyers, confirmPayment, markEmailed, markSent, ordersById, orderStates, paidOrders, setShelf, shelf, undoSent } from '${standins}'`,
+  '@/features/products/server': `export { readStockCounts } from '${standins}'`,
+  resend: `export { Resend } from '${standins}'`,
+  'next/cache': `export { revalidatePath } from '${standins}'`,
   '@/features/analytics/server': `export { analyticsReport } from '${standins}'`,
   stripe: `export { Stripe as default, Stripe } from '${standins}'`,
   '@next/bundle-analyzer': 'export default () => (config) => config',

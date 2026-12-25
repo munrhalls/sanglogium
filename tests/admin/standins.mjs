@@ -1,6 +1,6 @@
 // Every outside system the admin area touches, kept on this machine.
 //
-// Sign-in, Stripe and Sanity are stand-ins. Each one writes every call it
+// Sign-in, the checkout's store, Stripe, Sanity and the email service are stand-ins. Each one writes every call it
 // gets into `calls`, answers only the reads it knows, and refuses everything else.
 // No call leaves this machine. Made-up people live at .invalid addresses, which
 // cannot exist anywhere.
@@ -163,6 +163,12 @@ export function setStripePayments(list) {
   stripePayments = structuredClone(list)
 }
 
+let stripeDown = false
+
+export function setStripeDown(down) {
+  stripeDown = down
+}
+
 function inCreatedRange(created, range) {
   if (!range) return true
   if (typeof range === 'number') return created === range
@@ -239,7 +245,7 @@ export class Stripe {
             const name = `${resource}.${method}`
             return (...args) => {
               calls.push({ system: 'stripe', method: name })
-              if (name === 'paymentIntents.list') return listPayments(args[0] ?? {})
+              if (name === 'paymentIntents.list') return stripeDown ? Promise.reject(new Error('stand-in Stripe does not answer')) : listPayments(args[0] ?? {})
               throw new Error(`stand-in Stripe refuses ${name}`)
             }
           },
@@ -249,23 +255,94 @@ export class Stripe {
   }
 }
 
-// ---- The checkout's store -----------------------------------------------------
-// The store holds no order here: every order in this proof is an old Sanity one.
+// ---- The checkout's store, the product list and the email service -------------
+// The store is empty until a question fills it. Every call is written down with what it was given.
 
-export async function orderForPayment(_paymentId) {
-  calls.push({ system: 'store', method: 'orderForPayment' })
-  return null
+const emptyStore = () => ({ states: {}, orders: [], confirm: async () => {}, emailTaken: true })
+let store = emptyStore()
+
+// states: payment id -> order state. orders: the paid orders. confirm: what confirming a payment does.
+// emailTaken: what the email service answers, or 'broken' when it does not answer.
+export function setStore(change) {
+  store = { ...store, ...change }
 }
 
-export async function paidOrders(_sinceMs) {
-  calls.push({ system: 'store', method: 'paidOrders' })
+function storeCall(method, ...args) {
+  calls.push({ system: 'store', method, args })
+}
+
+export async function orderStates(ids) {
+  storeCall('orderStates')
+  return Object.fromEntries(ids.filter((id) => store.states[id]).map((id) => [id, store.states[id]]))
+}
+
+export async function confirmPayment(id) {
+  storeCall('confirmPayment', id)
+  await store.confirm(id)
+}
+
+export async function paidOrders() {
+  storeCall('paidOrders')
+  return structuredClone(store.orders)
+}
+
+export async function ordersById(ids) {
+  storeCall('ordersById')
+  return structuredClone(store.orders.filter((order) => ids.includes(order.id)))
+}
+
+export async function buyers() {
+  storeCall('buyers')
+  return store.orders.map((order) => ({ orderId: order.id, name: order.name, email: order.email }))
+}
+
+// True only the first time, like the real one (checkout proof 19).
+export async function markSent(orderId, tracking) {
+  storeCall('markSent', orderId, tracking)
+  const order = store.orders.find((one) => one.id === orderId && !one.sent)
+  if (order) order.sent = { tracking, at: 1, emailed: false }
+  return Boolean(order)
+}
+
+export async function markEmailed(orderId, tracking) {
+  storeCall('markEmailed', orderId, tracking)
+  const order = store.orders.find((one) => one.id === orderId && one.sent?.tracking === tracking)
+  if (order) order.sent.emailed = true
+}
+
+export async function undoSent(orderId) {
+  storeCall('undoSent', orderId)
+  return false
+}
+
+export async function shelf() {
+  storeCall('shelf')
   return []
 }
 
-export async function addUnits(_offerId, _n) {
-  calls.push({ system: 'store', method: 'addUnits' })
-  throw new Error('stand-in store refuses addUnits')
+export async function setShelf(offerId, seen, count) {
+  storeCall('setShelf', offerId, seen, count)
+  return 'set'
 }
+
+export async function readStockCounts() {
+  calls.push({ system: 'sanity', method: 'readStockCounts' })
+  return []
+}
+
+// Like the real one it reports a refusal in its answer and does not throw.
+export class Resend {
+  emails = {
+    send: async (mail) => {
+      calls.push({ system: 'email', method: 'send', mail })
+      if (store.emailTaken === 'broken') throw new Error('stand-in email service does not answer')
+      if (store.emailTaken) return { data: { id: 'stand-in' }, error: null }
+      return { data: null, error: { name: 'validation_error', message: 'stand-in email service refuses' } }
+    },
+  }
+}
+
+export function revalidatePath() {}
 
 export async function analyticsReport() {
   calls.push({ system: 'store', method: 'analyticsReport' })
@@ -313,6 +390,8 @@ export function resetWorld() {
   calls.length = 0
   signedIn = null
   stripePayments = []
+  stripeDown = false
+  store = emptyStore()
   sanityOrders = []
   delete process.env.OWNER_EMAILS
 }

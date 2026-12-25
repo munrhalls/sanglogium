@@ -3,12 +3,12 @@
 
 Scope: proves the design ([design.md](design.md)) on stock, money and gates, written before the build. Looks, wording, emails and the old flow are outside it.
 
-Run: `npm run proof:checkout`. It runs proofs 0–18 with `node:test` on this machine, with no network and no setup, in about a second; exit 0 means every proof said yes. The same script also runs the kept address and shipping step proofs. CI runs the same on every pull request.
+Run: `npm run proof:checkout`. It runs proofs 0–19 with `node:test` on this machine, with no network and no setup, in about a second; exit 0 means every proof said yes. The same script also runs the kept address and shipping step proofs. CI runs the same on every pull request.
 Proofs 1–18 are written in the build's last step, after the commands exist, because the import gate refuses an import of a module that does not exist yet. Their writers see only this file, the harness and the stand-ins, never the shop's code, so a proof cannot be shaped to the build.
 
 ## Why a yes can be trusted
 
-- **Real database.** libSQL, the engine behind Turso, runs inside the proof with the real `features/checkout/adapters/turso/schema.sql`, through `@libsql/client`, the same client library production uses (in memory instead of over HTTP), with foreign keys switched off, so a yes shows the schema's own rules keep stock and money right. Nothing stands in for the database.
+- **Real database.** libSQL, the engine behind Turso, runs inside the proof with the real `schema.sql` and `shipments.sql` of `features/checkout/adapters/turso`, through `@libsql/client`, the same client library production uses (in memory instead of over HTTP), with foreign keys switched off, so a yes shows the schema's own rules keep stock and money right. Nothing stands in for the database.
 - **Stand-ins only for outside systems**: the bank (Stripe), the bot check (Turnstile), the catalog (Sanity prices) and the clock. Proof 0 shows the bank stand-in keeps Stripe's rules before any shop proof is believed.
 - **Expected values are written by hand** from the design. The shop is never asked what the right answer is.
 - **Every refusal has a control**: the same call with one thing changed succeeds, so the refusal can only come from its own reason.
@@ -24,9 +24,9 @@ Proofs 1–18 are written in the build's last step, after the commands exist, be
 ## Files
 
 - `tests/checkout/database.mjs`:
-  - `startDatabase()` returns `{ db, sql, statements }` on a fresh in-memory database that has run `schema.sql`. `db` is design.md §13's `Db`, given to `createStore`. `sql(text, args)` runs one statement and returns its rows as plain objects; it throws what the database throws. `statements()` counts every `execute` and `batch` call made through `db` or `sql` so far.
-  - `startSharedDatabase(n)` returns `{ dbs, sql }`: `n` separate connections (`dbs`) to one fresh database file in the system's temp folder, which has run `schema.sql`.
-  - A missing schema throws `schema not built yet: features/checkout/adapters/turso/schema.sql`.
+  - `startDatabase()` returns `{ db, sql, statements }` on a fresh in-memory database that has run `schema.sql` and `shipments.sql`. `db` is design.md §13's `Db`, given to `createStore`. `sql(text, args)` runs one statement and returns its rows as plain objects; it throws what the database throws. `statements()` counts every `execute` and `batch` call made through `db` or `sql` so far.
+  - `startSharedDatabase(n)` returns `{ dbs, sql }`: `n` separate connections (`dbs`) to one fresh database file in the system's temp folder, which has run `schema.sql` and `shipments.sql`.
+  - A missing file throws `schema not built yet: features/checkout/adapters/turso/<file>`.
 - `tests/checkout/stand-ins.mjs`: `clock(start)` (`now()` in epoch ms, `advance(ms)`), `botCheck()`, `catalog(table)`, `bank(clock)`. Each records its port calls in `calls`.
   - The bank is design.md §13's `Bank` with Stripe's rules (proof 0). Payments are `pi_1`, `pi_2`, … in creation order, with client secret `pi_1_secret` and, once succeeded, charge `ch_1`.
   - Stripe's side, not recorded in `calls`: `succeed(id)`, `process(id)`, `dark()` and `light()` (no answers, then answers again), `addMove(move)` (a refund or dispute), `seed(payment)`, `event(type, paymentId)` (a signed body), `peek(id)`, and `onCreate` (runs inside `createPayment`, before the payment exists).
@@ -195,6 +195,14 @@ Runs `checkoutPay`, `getReceipt`, `withStockCounts` and `hashIp` on the world, w
 - `store.paidOrders(START)`: after buyer one pays fuse ×1 and it is synced paid → one order: its id, total 6499, buyer one's email, name, phone and address, ship method "proof-courier", lines fuse ×1 at 3999 "Proof Fuse"; an awaiting order is not listed.
 - `hashIp`: "2001:db8:1:2:aaaa::1" and "2001:db8:1:2:bbbb:cccc:dddd:9" hash alike; "2001:db8:1:3::1" differs; "203.0.113.7" and "203.0.113.8" differ.
 Cannot lie: every refusal is one change away from the complete call that succeeds; the stand-ins only record and answer.
+
+### 19. Does the owner page know what is still to send and what lies on the shelf? `stock`
+- Buyer one pays fuse ×1, paid. 45 days later `paidOrders(now − 30 days)` still lists it with its payment id and `sent` null. `markSent` with "PROOF0001" → true, and the list shows that number and time, its buyer not emailed yet. 31 days later the list is empty; `ordersById` still finds it, `buyers()` gives its name and email, and `statesByPi` answers `paid` for its payment and nothing for an unknown one.
+- Four paid orders: one refunded in full, one refunded 1000 of 6499, one disputed in full, one untouched → the list shows refunded 6499, refunded 1000, disputed 27500 and nothing. `markSent` → false for the first and the disputed one, true for the second. An insert into `shipments` for the refunded order throws `money_returned`, for an unknown order `order_not_paid`. 31 days later only the untouched one is listed. Then the bank takes all its money back → it stays listed, disputed 27500, and 31 days after that the list is empty.
+- `markSent` twice → true, then false, and the first number stays. `markEmailed` with the refused number changes nothing; with the first number the parcel reads emailed. `undoSent` twice → true, then false. Then a new number is taken, not emailed yet. An unpaid order → false.
+- Fuse 5: one sold and unsent, two held → free 2, reserved 3. `setShelf` from 4 (it holds 5) → `changed`; from 5 to 2 → `reserved`; nothing moved. From 5 to 7 → free 4; from 7 to 3 → free 0. After the parcel is sent, reserved 2. `setShelf("proof-new", 0, 4)` creates the offer with free 4. `checks()` → no broken rule.
+- `withStockCounts`: a refused `setShelf` hands the storefront nothing; a set one hands it `[{ id: "proof-amp", stock: 3 }]`.
+Cannot lie: every refusal has a twin that succeeds with one thing changed, and `checks()` recounts the books from the order lines.
 
 ## Not proven here, and why
 
