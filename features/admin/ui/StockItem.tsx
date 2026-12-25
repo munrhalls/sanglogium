@@ -7,15 +7,20 @@ import { ask, NO_ANSWER } from "@/features/admin/state/ask";
 
 export function StockItem({ row, onAnswer }: { row: StockRow; onAnswer: (answer: Answer) => void }) {
   const [count, setCount] = useState("");
+  // What the shelf held when this row came up, until the shop answers about it. Saving another product refreshes
+  // this row too, and a count made before that must still be refused once.
+  const [opened, setOpened] = useState<number | null>(row.shelf);
   const [busy, startSaving] = useTransition();
   const forSale = row.shelf - row.reserved;
 
   const save = () => {
     if (busy) return;
     startSaving(async () => {
-      const answer = (await ask(() => setShelfAction(row.id, row.shelf, count))) ?? NO_ANSWER;
-      if (answer.ok) setCount("");
-      onAnswer({ ok: answer.ok, text: `${row.name}: ${answer.text}` });
+      const answer = await ask(() => setShelfAction(row.id, opened ?? row.shelf, count));
+      if (answer) setOpened(null);
+      if (answer?.ok) setCount("");
+      const { ok, text } = answer ?? NO_ANSWER;
+      onAnswer({ ok, text: `${row.name}: ${text}` });
     });
   };
 
