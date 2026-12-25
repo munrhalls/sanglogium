@@ -1,6 +1,6 @@
-// Client door: parcel rules, shipping labels and the browser's country detection.
+// Client door: parcel rules and shipping labels.
 
-export { calculatePackages, DEFAULT_PARCEL } from './core/rules/parcelCalculator';
+export { DEFAULT_PARCEL } from './core/definitions/parcelLimits';
+export { calculatePackages } from './core/rules/parcelCalculator';
 export { dedupeShippingLabel } from './core/rules/shippingLabel';
-export { detectCountry } from './state/detectCountry';
 export type { ShippingOption, ShippingRatesInput } from './core/types/shippingTypes';
