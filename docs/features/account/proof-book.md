@@ -97,6 +97,9 @@ Email is slow, doubled, lost or read by the wrong person. Does every emailed lin
 - **When Anna opens a verification link that is too old, does the page say so instead of saying her email is verified?** Safe answer: Yes.
   Cannot lie: The page is the one the shop sends her browser to; after a link opened in time, the same page says the email is verified.
   Proof: `tests/account/verify-link-told.test.ts`
+- **Whenever Anna opens a link that changes her email, does the page say truly whether her email changed?** Safe answer: Yes.
+  Cannot lie: What the page says is held against the email her account has in the sign-in database at that moment; each kind of click must bring about its own case.
+  Proof: `tests/account/email-link-truth.test.ts`
 - **Can someone who signs up with Anna's email put their own words into an email the shop sends her?** Safe answer: No.
   Cannot lie: The shop really keeps the typed name, and every kind of email it can be made to send is read.
   Proof: `tests/account/name-in-mail.test.ts`
@@ -138,7 +141,7 @@ Does a session end when it should, and do risky actions need a sign-in from the 
   Cannot lie: tom's copy opens Anna's account before she signs out, so a refusal afterwards comes from the sign-out.
   Proof: `tests/account/signout-ends.test.ts`
 - **After Anna resets her password or signs out everywhere, does Tom's copy of her session stop opening her account at once?** Safe answer: Yes.
-  Cannot lie: tom's copy opens Anna's orders a moment before; the proof asks again right after, with no clock change.
+  Cannot lie: tom's copy opens Anna's orders a moment before; the proof asks again right after, with no clock change; the second reset happens while the email service refuses every email.
   Proof: `tests/account/revoked-sessions.test.ts`
 - **After Anna changes her password on the account page, does Tom's copy of her session stop opening her account at once?** Safe answer: Yes.
   Cannot lie: tom's copy opens her account a moment before; the change is made through the real account page in a stand-in browser.
@@ -170,7 +173,7 @@ Does a session end when it should, and do risky actions need a sign-in from the 
 - **Does the Sign Out All Devices button end Anna's session on every device?** Safe answer: Yes.
   Cannot lie: She is signed in on two devices, the button is pressed on the real account page, and Ben stays signed in.
   Proof: `tests/account/sign-out-everywhere.test.ts`
-- **If Anna signed in too long ago to change her password, is she told why she must sign in again, and brought back afterwards?** Safe answer: Yes.
+- **If Anna signed in too long ago to change her password, or was signed out elsewhere, is she told why she must sign in again, and brought back afterwards?** Safe answer: Yes.
   Cannot lie: The proof follows the real pages one after the other and reads the words Anna reads.
   Proof: `tests/account/risky-reason.test.ts`
 - **Is Anna told by email when her password or email is changed, or two-factor is turned off?** Safe answer: Yes.
@@ -214,7 +217,7 @@ Does a signed-in person see and change only what is theirs?
   Cannot lie: Sam is signed in with her email, through a Google account that never confirmed it; once the link sent to her inbox is opened, the same session does see the order.
   Proof: `tests/account/orders-unconfirmed.test.ts`
 - **After Anna changes her email, does she still see the order she paid with the old one, and nobody else?** Safe answer: Yes.
-  Cannot lie: The change goes through the link sent to her new inbox; then someone else opens an account with her old email and looks at their orders.
+  Cannot lie: Her list is read after every click on the links sent to her new inboxes: one to an address that got its own account meanwhile, one by Ben, one while the checkout's database is down; in the end someone else opens an account with her old email.
   Proof: `tests/account/orders-follow-email.test.ts`
 - **If Anna removes an address in one tab and saves it in another, does it come back?** Safe answer: No.
   Cannot lie: Saving an address that is still there works in the same run.

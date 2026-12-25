@@ -10,8 +10,14 @@ export function openStore(createStore) {
   store = createStore(db)
 }
 
+// The proof can make the checkout's database refuse, as an outage would.
+export const outage = { moves: false }
+
 export const ordersOf = (email) => store.ordersOf(email)
-export const moveOrders = (from, to) => store.moveOrders(from, to)
+export async function moveOrders(from, to) {
+  if (outage.moves) throw new Error('stand-in checkout database is down')
+  return store.moveOrders(from, to)
+}
 
 let count = 0
 
