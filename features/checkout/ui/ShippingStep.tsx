@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { unstable_rethrow, useRouter } from "next/navigation";
 import { saveShippingAction } from "@/features/checkout/actions/saveShippingAction";
@@ -40,6 +40,13 @@ export default function ShippingStep({
   const [selectedRateId, setSelectedRateId] = useState<string | null>(savedRateId ?? null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(initialError ?? null);
+
+  const errorRef = useRef<HTMLDivElement>(null);
+
+  // On a phone the button stays on the screen while the sentence stands above a long list, so the page moves to it.
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ block: "center" });
+  }, [error]);
 
   const selectedOption = shippingOptions.find((o) => o.rateId === selectedRateId) ?? null;
 
@@ -88,7 +95,7 @@ export default function ShippingStep({
 
         {/* Inline error banner with retry action */}
         {error && (
-          <div role="alert" className="mb-6 rounded border border-error-500/30 bg-error-500/10 p-4">
+          <div ref={errorRef} role="alert" className="mb-6 rounded border border-error-500/30 bg-error-500/10 p-4">
             <p className="type-body text-error-500 mb-3">{error}</p>
             <button
               onClick={handleRetry}
