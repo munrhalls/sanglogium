@@ -35,5 +35,10 @@ export function withStockCounts(ports: { stockCounts: StockCounts }, store: Stor
       await write(async () => [offerId]);
       return free;
     },
+    async setShelf(offerId, seen, count) {
+      const answer = await store.setShelf(offerId, seen, count);
+      if (answer === "set") await write(async () => [offerId]);
+      return answer;
+    },
   };
 }
