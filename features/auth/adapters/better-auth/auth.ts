@@ -296,7 +296,11 @@ export function createAuth(deps: AuthDeps) {
         throw new APIError("FORBIDDEN", { message: "Please sign in again to do this.", code: "SESSION_NOT_FRESH" });
       }
       if (ctx.path !== "/delete-user" && !deleteLink) return;
-      if (await deps.orders.hasOpenOrders(session.user.id)) {
+      const openOrders = await deps.orders.hasOpenOrders(session.user.id).catch((error) => {
+        if (deleteLink) throw ctx.redirect("/account?notice=try-again");
+        throw error;
+      });
+      if (openOrders) {
         if (deleteLink) throw ctx.redirect("/account?notice=open-order");
         throw new APIError("CONFLICT", {
           message: "You have an order on its way. You can delete your account once it has arrived.",
