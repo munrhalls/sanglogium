@@ -18,7 +18,7 @@ export default function EmailSection({
 
   return (
     <section>
-      <h2 className="type-section-hed mb-4">Email Address</h2>
+      <h2 className="type-section-sub mb-4">Email Address</h2>
 
       {showEmailChangedBanner && <FormMessage kind="success">Your email address has been updated.</FormMessage>}
       {error && <FormMessage kind="error">{error}</FormMessage>}

@@ -10,7 +10,7 @@ export default function ProfileSection({ name }: { name: string }) {
 
   return (
     <section>
-      <h2 className="type-section-hed mb-4">Profile</h2>
+      <h2 className="type-section-sub mb-4">Profile</h2>
 
       {error && <FormMessage kind="error">{error}</FormMessage>}
       {done && <FormMessage kind="success">Name updated successfully.</FormMessage>}

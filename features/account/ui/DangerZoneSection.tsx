@@ -13,7 +13,7 @@ export default function DangerZoneSection({ hasPassword }: { hasPassword: boolea
 
   return (
     <section className="border border-error-500 rounded p-4 max-w-[440px]">
-      <h2 className="type-section-hed mb-4 text-error-500">Danger Zone</h2>
+      <h2 className="type-section-sub mb-4 text-error-500">Danger Zone</h2>
 
       <div className="space-y-4">
         <a
