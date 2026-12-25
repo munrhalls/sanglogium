@@ -5,7 +5,7 @@ import { CatalogueNavbarView } from "@/features/catalogue/server";
 import DrawersManager from "@/features/shell/ui/DrawersManager";
 import ActionBar from "@/features/shell/ui/ActionBar";
 import Footer from "@/features/shell/ui/Footer";
-import { WebVitals } from "@/platform/analytics/WebVitals";
+import { VisitCounter } from "@/features/analytics";
 import { AuthHintSync } from "@/features/auth";
 import { Suspense } from "react";
 import type { ComponentProps, ReactNode } from "react";
@@ -45,7 +45,7 @@ export default function StoreShellView({ children, catalogueDataRaw }: StoreShel
           <DrawersManager catalogueDataRaw={catalogueDataRaw} />
           <ActionBar />
           <AuthHintSync />
-          <WebVitals />
+          <VisitCounter />
         </Suspense>
       </div>
     </NuqsAdapter>

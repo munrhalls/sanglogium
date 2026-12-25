@@ -3,10 +3,13 @@ import type { NextConfig } from "next";
 import withBundleAnalyzer from "@next/bundle-analyzer";
 import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 import { withSentryConfig } from "@sentry/nextjs/config";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
+
+// Mends React's lost wake-up in the browser bundle; the reason is in the loader.
+const reactLoader = join(projectRoot, "scripts/react-lost-wakeup-loader.cjs");
 
 const nextConfig: NextConfig = {
   typescript: { ignoreBuildErrors: false },
@@ -27,6 +30,15 @@ const nextConfig: NextConfig = {
   }),
   turbopack: {
     root: projectRoot,
+    rules: { "react-dom-client.development.js": { loaders: [reactLoader] } },
+  },
+  webpack: (config) => {
+    config.module.rules.push({
+      test: /react-dom[\\/]cjs[\\/]react-dom-client\.(production|development)\.js$/,
+      include: /next[\\/]dist[\\/]compiled/,
+      use: [reactLoader],
+    });
+    return config;
   },
   experimental: {
     // optimizeCss (critters) post-processes the FULLY rendered HTML document to

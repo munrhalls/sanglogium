@@ -21,6 +21,7 @@ Read **before** exploring, not after — this answers "where does X live" and "w
 - `shell`: store chrome (header, footer, navigation, drawers, content layout).
 - `newsletter`: signup form and Resend subscription.
 - `admin`: owner-only area under /manager; `requireOwner` in `features/admin/server.ts` decides who the owner is.
+- `analytics`: counts visits without cookies (`POST /api/visits`) and builds the owner's numbers for `/manager/analytics`; the contract is `docs/features/analytics/README.md`.
 
 ## Route/folder map
 

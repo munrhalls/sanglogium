@@ -1,11 +1,20 @@
 // The rates just returned.
 //
-// One question. A saved shipping price stays chosen only when that rate and
+// Question 1. A saved shipping price stays chosen only when that rate and
 // that price are among the rates the shipping page just returned. A different
 // price, a missing rate, another rate at the same grosze, or a price of 0
 // is not that offer, and the page then shows no saved choice. The page only
 // reads: it never changes or saves the session. No address and an empty basket
 // leave before any rates. The page shows every option the carrier returned.
+//
+// Question 2. A parcel lighter than the carrier's minimum (0.1 kg) goes out at
+// 0.1 kg, and a parcel above it goes out as it is. The carrier is stood in for:
+// nothing is sent anywhere.
+//
+// Question 3. The basket's shipping estimate is public, so numbers no real
+// basket could send never reach the carrier and the answer is no rate; a
+// normal basket still gets the cheapest rate. The carrier is stood in for:
+// nothing is sent anywhere.
 //
 // A PASS line ended as its sentence says. A NO line did not, and the text after
 // NO is what actually happened. A NO is a true answer. Do not edit the sentence
@@ -20,6 +29,8 @@
 // node --experimental-strip-types --import ./tools/alias-loader.mjs --import ./tests/checkout/load.mjs tests/checkout/rates.test.ts
 
 import { getShippingPageData } from '@/features/checkout/queries/getShippingPageData'
+import { fetchShippingOptions } from '@/features/shipping/adapters/allekurier/rates'
+import { getCheapestShippingRate } from '@/features/shipping/queries/getCheapestShippingRate'
 
 const PARCEL = { _id: 'a', parcel: { length: 10, width: 10, height: 10, weight: 500 } }
 
@@ -163,6 +174,67 @@ async function leave(extra, url) {
   return null
 }
 
+async function sentWeight(kg) {
+  const email = process.env.ALLEKURIER_EMAIL
+  const password = process.env.ALLEKURIER_PASSWORD
+  const fetchBefore = globalThis.fetch
+  const logBefore = console.log
+  let body
+  process.env.ALLEKURIER_EMAIL = 'proof@example.test'
+  process.env.ALLEKURIER_PASSWORD = 'proof'
+  globalThis.fetch = async (_url, init) => {
+    body = init.body
+    return new Response(JSON.stringify({ Response: [] }), { status: 200 })
+  }
+  console.log = () => {}
+  try {
+    await fetchShippingOptions({
+      fromCountry: 'PL',
+      fromZip: '00-001',
+      toCountry: 'PL',
+      toZip: '02-001',
+      packages: [{ weight: kg, width: 10, height: 10, length: 10 }],
+    })
+    return Number(body.get('Packages[0][weight]'))
+  } finally {
+    globalThis.fetch = fetchBefore
+    console.log = logBefore
+    if (email === undefined) delete process.env.ALLEKURIER_EMAIL
+    else process.env.ALLEKURIER_EMAIL = email
+    if (password === undefined) delete process.env.ALLEKURIER_PASSWORD
+    else process.env.ALLEKURIER_PASSWORD = password
+  }
+}
+
+const PLAIN_PARCEL = { length: 10, width: 10, height: 10, weight: 500 }
+
+function carrier() {
+  const calls = []
+  return {
+    calls,
+    port: {
+      fetchShippingOptions: async (input) => {
+        calls.push(input)
+        return [option('cheap', 9), option('dear', 15.5)]
+      },
+    },
+  }
+}
+
+async function askRate(parcelData) {
+  const stand = carrier()
+  const answer = await getCheapestShippingRate({ shipping: stand.port }, { parcelData, countryCode: 'PL' })
+  return { answer, calls: stand.calls.length }
+}
+
+function refused(parcelData) {
+  return async () => {
+    const { answer, calls } = await askRate(parcelData)
+    if (answer === null && calls === 0) return null
+    return `got ${JSON.stringify(answer)} and asked the carrier ${calls} times`
+  }
+}
+
 const groups = [
   {
     question: 'A saved shipping price stays chosen only when it is one of the rates just returned.',
@@ -182,6 +254,36 @@ const groups = [
       }, BOTH)],
       ['No address keeps the saved price', () => leave({ address: undefined }, '/checkout/address')],
       ['An empty basket keeps the saved price', () => leave({ basket: [] }, '/basket')],
+    ],
+  },
+  {
+    question: 'A parcel lighter than the carrier\'s minimum goes to the carrier at the minimum weight, and a heavier parcel goes as it is.',
+    cases: [
+      ['A parcel of 0.02 kg is sent to the carrier as 0.1 kg.', async () => {
+        const sent = await sentWeight(0.02)
+        return sent === 0.1 ? null : `the carrier got ${sent} kg`
+      }],
+      ['A parcel of 2.5 kg is sent to the carrier as 2.5 kg.', async () => {
+        const sent = await sentWeight(2.5)
+        return sent === 2.5 ? null : `the carrier got ${sent} kg`
+      }],
+    ],
+  },
+  {
+    question: 'The basket\'s shipping estimate refuses a parcel list no real basket could send before it calls the carrier, and gives a normal basket the cheapest rate.',
+    cases: [
+      ['One parcel of 1000 tonnes never reaches the carrier.', refused([{ ...PLAIN_PARCEL, weight: 1e9 }])],
+      ['One parcel with a side of 100 kilometres never reaches the carrier.', refused([{ ...PLAIN_PARCEL, length: 1e7 }])],
+      ['A weight sent as text never reaches the carrier.', refused([{ ...PLAIN_PARCEL, weight: '500' }])],
+      ['A negative weight never reaches the carrier.', refused([{ ...PLAIN_PARCEL, weight: -5 }])],
+      ['Fifty-one parcels never reach the carrier.', refused(Array.from({ length: 51 }, () => PLAIN_PARCEL))],
+      ['An empty parcel list never reaches the carrier.', refused([])],
+      ['A normal basket reaches the carrier once and gets the cheapest rate.', async () => {
+        const { answer, calls } = await askRate([PLAIN_PARCEL])
+        if (calls !== 1) return `the carrier was asked ${calls} times`
+        if (answer?.rateId !== 'cheap') return `got ${JSON.stringify(answer)}`
+        return null
+      }],
     ],
   },
 ]
