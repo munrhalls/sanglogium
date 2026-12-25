@@ -1,6 +1,6 @@
 import "server-only";
 
-import { fetchAutocompleteCandidates, countSearchMatches, fetchMatchedProducts, fetchNarrowedIds } from './adapters/sanity/searchProducts';
+import { fetchAutocompleteCandidates, fetchMatchedProducts, fetchNames, fetchNarrowedIds } from './adapters/sanity/searchProducts';
 import { getCategoryLookup } from '@/features/catalogue/server';
 import { getFilterPanelOver } from '@/features/product-filtering/server';
 import { scopeOf } from '@/features/product-filtering';
@@ -10,12 +10,14 @@ import type { SearchPage } from './queries/getSearchPage';
 import { createVisitorLimit } from '@/platform/utils/visitorLimit';
 import { visitorKey } from './adapters/next/visitorKey';
 import type { SearchSource } from './core/ports';
-import type { AutocompleteProduct } from './core/types/searchTypes';
+import { wordsOf } from './core/rules/searchText';
+import { emptyResult } from './core/rules/searchResults';
+import type { Suggestions } from './core/types/searchTypes';
 
 const searchSource: SearchSource = {
   getCategoryLookup,
+  fetchNames,
   fetchAutocompleteCandidates,
-  countSearchMatches,
   fetchMatchedProducts,
   fetchNarrowedIds,
   getFilterPanel: (products, query) => getFilterPanelOver(products, { scope: scopeOf(null), query }),
@@ -25,15 +27,14 @@ const searchSource: SearchSource = {
 const SEARCHES_PER_MINUTE = 120;
 const visitorLimit = createVisitorLimit(SEARCHES_PER_MINUTE);
 
-export async function getSuggestions(query: string): Promise<AutocompleteProduct[]> {
-  if (!visitorLimit.allow(await visitorKey())) return [];
-  return getSearchSuggestions(searchSource, query);
+export async function getSuggestions(q: string): Promise<Suggestions> {
+  if (!visitorLimit.allow(await visitorKey())) return { products: [], problem: 'limited' };
+  return getSearchSuggestions(searchSource, wordsOf(q));
 }
 
 export async function getSearchPage(params: SearchParams): Promise<SearchPage> {
   if (!visitorLimit.allow(await visitorKey())) {
-    const q = Array.isArray(params.q) ? params.q[0] : params.q;
-    return { kind: 'results', query: typeof q === 'string' ? q : '', resultsPromise: Promise.resolve({ products: [], totalCount: 0, unfilteredCount: 0, failed: true }) };
+    return { kind: 'results', query: wordsOf(params.q), resultsPromise: Promise.resolve(emptyResult('limited')) };
   }
   return getSearchPageQuery(searchSource, params);
 }

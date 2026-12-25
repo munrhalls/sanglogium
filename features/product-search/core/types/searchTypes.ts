@@ -30,8 +30,21 @@ export interface SearchProduct {
   price?: number;
 }
 
+/** Why a search has nothing to show: the catalogue could not be read, this visitor searched too often, or the words hold too little to search for. */
+export type SearchProblem = 'failed' | 'limited' | 'too-short';
+
+/** The popup's products for some words. */
+export interface Suggestions {
+  products: AutocompleteProduct[];
+  problem?: SearchProblem;
+}
+
 export interface SearchResult {
   products: SearchProduct[];
+  /** The page these products are: the last one when the address asks for a page past the end. */
+  page: number;
+  /** Set when `products` is empty for a reason other than "nothing matches". */
+  problem?: SearchProblem;
   totalCount: number;
   /** Products matching the words alone, before any filter is applied. */
   unfilteredCount: number;
@@ -43,8 +56,6 @@ export interface SearchResult {
   categoryCounts?: { id: RootCategory; label: string; count: number }[];
   /** Products matching the active filters across all categories. */
   allCategoriesCount?: number;
-  /** The search failed or was refused, so an empty result says nothing about the catalogue. */
-  failed?: true;
 }
 
 export type FeatureProduct = {
@@ -55,18 +66,18 @@ export type FeatureProduct = {
   filterAttributes?: Record<string, unknown>;
 };
 
-/** The patterns one search gives the catalogue matcher (built by searchTerms in core/rules/searchText.ts). */
+/** What one search asks the catalogue (built by searchTerms in core/rules/searchText.ts). */
 export interface SearchTerms {
-  /** The words, "anything after" added: "hd 800*". */
+  /** The words as typed, "anything after" added: "hd 800*". */
   query: string;
   /** The same with letters and numbers split: "hd 800*" for "hd800". */
   spacedQuery: string;
-  /** The words with every space and symbol removed, matched anywhere: "*lcdx*". */
-  joinedAnywhere: string;
-  /** The same, matched from the start: "lcdx*". */
-  joinedStart: string;
-  /** The first one, two and three words as a possible brand, the rest as a name ("Dekoni Audio" + "Ear Pads*"). Always three entries; both null when there are not enough words. */
-  brandSplits: { brand: string | null; rest: string | null }[];
-  /** false: the words as typed (fast). true: also ignore spaces, symbols and the line between brand and name (slow). */
-  loose: boolean;
+  /** The ids of the products the words name in any spelling: "lcdx" names "LCD-X". */
+  named: string[];
+}
+
+/** A product as the spelling rule sees it: every text a typed word may start in its name, brand and SKU. */
+export interface NamedProduct {
+  _id: string;
+  starts: string[];
 }
