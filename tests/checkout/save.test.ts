@@ -32,6 +32,8 @@
 import { saveAddressAction } from '@/features/checkout/actions/saveAddressAction'
 import { saveShippingAction } from '@/features/checkout/actions/saveShippingAction'
 import { beginSession, rateRequests, saveCount, savedSnapshot, scriptRates } from './save-stand.mjs'
+import { isDeepStrictEqual } from 'node:util'
+import { getCheckoutContact } from '@/features/account/queries/getCheckoutContact'
 
 const TYPED = {
   firstName: 'Ada',
@@ -349,9 +351,53 @@ async function unquotable() {
   return ''
 }
 
+const contactQuestion = 'A signed-in buyer starts the address step from the account, and nothing about the account can stop a purchase.'
+const ACCOUNT = { userId: 'user-1', user: { name: 'Ada Maria Lovelace', email: 'account@lovelace.invalid' } }
+
+async function contact({ session = ACCOUNT, addresses = null, outage = false }) {
+  const asked = []
+  const signIn = { getSession: async () => session }
+  const addressBook = {
+    getUserAddresses: async (userId) => {
+      asked.push(userId)
+      if (outage) throw new Error('made-up outage')
+      return { _id: 'profile-1', addresses }
+    },
+  }
+  return { value: await getCheckoutContact({ signIn, addressBook }), asked: asked.join() }
+}
+
+function expectContact(got, want) {
+  return isDeepStrictEqual(got, want) ? '' : `filled in ${JSON.stringify(got)}`
+}
+
+const contactCases = [
+  ['The first saved address a courier can use is filled in, with the account\'s email', async () => {
+    const abroad = { _key: 'one', ...TYPED, regionCode: 'GB' }
+    const usable = { _key: 'two', ...TYPED, city: 'Łódź', postalCode: '90001' }
+    const later = { _key: 'three', ...TYPED }
+    const { value, asked } = await contact({ addresses: [abroad, usable, later] })
+    if (asked !== 'user-1') return `read the addresses of ${asked || 'nobody'}`
+    return expectContact(value, { email: 'account@lovelace.invalid', address: { ...TYPED, city: 'Łódź', postalCode: '90-001' } })
+  }],
+  ['An account without a usable address fills in its name and email', async () => {
+    const { value } = await contact({ addresses: null })
+    return expectContact(value, { email: 'account@lovelace.invalid', address: { firstName: 'Ada Maria', lastName: 'Lovelace' } })
+  }],
+  ['A guest gets nothing filled in, and no address book is read', async () => {
+    const { value, asked } = await contact({ session: null })
+    return asked ? `read the addresses of ${asked}` : expectContact(value, null)
+  }],
+  ['An address book that cannot be read fills in nothing and stops nothing', async () => {
+    const { value } = await contact({ outage: true })
+    return expectContact(value, null)
+  }],
+]
+
 const groups = [
   { question: addressQuestion, cases: addressCases },
   { question: priceQuestion, cases: priceCases },
+  { question: contactQuestion, cases: contactCases },
 ]
 
 function brokenFinding(error) {
@@ -376,7 +422,7 @@ async function quietly(run) {
 }
 
 async function main() {
-  if (addressCases.length === 0 || priceCases.length === 0) {
+  if (addressCases.length === 0 || priceCases.length === 0 || contactCases.length === 0) {
     console.log('proof broken: the save list is empty')
     return 2
   }
