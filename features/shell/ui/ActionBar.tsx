@@ -48,7 +48,12 @@ function ActionButtons() {
 
       <button
         id="mobile-search-trigger"
-        onClick={() => (isSearchOpen ? closeSearch() : openSearch())}
+        // Safari does not focus a tapped button, and the search sheet gives focus back to the one that had it.
+        onClick={(e) => {
+          e.currentTarget.focus();
+          if (isSearchOpen) closeSearch();
+          else openSearch();
+        }}
         className={cn(item, "sm:hidden")}
         type="button"
         style={iso}

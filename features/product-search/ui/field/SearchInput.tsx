@@ -3,6 +3,7 @@
 import { forwardRef } from "react";
 import type { InputHTMLAttributes } from "react";
 import { cn } from "@/platform/utils/tailwind";
+import { MAX_QUERY_LENGTH } from "@/features/product-search/core/rules/searchText";
 
 interface SearchInputProps
   extends Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "role"> {
@@ -43,7 +44,7 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
         spellCheck={false}
         enterKeyHint="search"
         inputMode="search"
-        maxLength={500}
+        maxLength={MAX_QUERY_LENGTH}
         className={cn(
           // h-full: the whole 44px row is the tap target, not just the text line.
           "h-full w-full min-w-0 appearance-none border-none bg-transparent outline-none",
