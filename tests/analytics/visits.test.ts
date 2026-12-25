@@ -151,6 +151,12 @@ test("5. each way in gets the name the owner knows", async () => {
   }
 });
 
+test("5. a day that starts inside the checkout is not credited to the payment page", async () => {
+  const shop = await openShop("2026-12-20T10:00:00+01:00");
+  await shop.send(ADA, page("/checkout/success", "https://hooks.stripe.com/3d_secure_2"));
+  assert.deepEqual(await shop.sql("select what from visits where did = 'visit'"), [{ what: "not known" }]);
+});
+
 test("6. bots, nonsense and the shop on someone's own computer are left out", async () => {
   const shop = await openShop("2026-12-20T10:00:00+01:00");
   const robots = [
@@ -205,7 +211,15 @@ test("6. more than 60 reports a minute from one address are left out, and nobody
   assert.equal(await looks(), 62);
 });
 
-test("7. nothing personal is stored, and an order cannot be followed to what its buyer looked at", async () => {
+test("6. changing addresses inside one IPv6 network does not get past the limit", async () => {
+  const shop = await openShop("2026-12-20T10:00:00+01:00");
+  for (let i = 1; i <= 100; i += 1) {
+    await shop.send({ ip: `2001:db8:1:2::${i.toString(16)}`, userAgent: IPHONE }, page(`/product/thing-${i}`));
+  }
+  assert.equal(await shop.count("visits where did = 'product'"), 60);
+});
+
+test("7. nothing personal is stored, and no order holds a visitor code", async () => {
   const shop = await openShop("2026-12-19T10:00:00+01:00");
   await shop.send(ADA, page("/product/paper-kite", "https://www.google.pl/search?q=wren+halloway"));
   for (const words of ["wren@meadow.invalid", "+48 600 417 017", "(600) 417-017 5", " Paper   Kites "]) {

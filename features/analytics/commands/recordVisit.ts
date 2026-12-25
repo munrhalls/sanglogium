@@ -3,14 +3,15 @@ import { isCounted } from "@/features/analytics/core/rules/isCounted";
 import { factsOf, readVisit } from "@/features/analytics/core/rules/readVisit";
 import { shopDay, addDays } from "@/features/analytics/core/rules/shopDay";
 import { KEEP_DAYS } from "@/features/analytics/core/definitions/analyticsDefinitions";
-import { hashIp } from "@/platform/utils/ipHash";
+import { hashIp, network } from "@/platform/utils/ipHash";
 
 export async function recordVisit(ports: VisitPorts, request: VisitRequest): Promise<void> {
   // Without the secret the visitor code could be worked out from an address.
   if (ports.secret === "") return;
   if (!isCounted(request, ports.databaseUrl)) return;
 
-  const address = request.ip ?? "unknown";
+  // One IPv6 network counts as one address, for the limit as for the visitor code.
+  const address = network(request.ip ?? "unknown");
   if (!ports.limit.allow(address)) return;
 
   const report = readVisit(request.body);

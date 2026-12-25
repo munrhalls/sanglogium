@@ -1,5 +1,6 @@
 import type { Fact, VisitReport } from "@/features/analytics/core/types/analyticsTypes";
 import { visitSource } from "@/features/analytics/core/rules/visitSource";
+import { NOT_KNOWN } from "@/features/analytics/core/definitions/analyticsDefinitions";
 
 // Returns null for anything it does not fully understand. Keeps only the fields of each report type.
 export function readVisit(body: string): VisitReport | null {
@@ -59,7 +60,9 @@ export function readVisit(body: string): VisitReport | null {
 export function factsOf(report: Exclude<VisitReport, { did: "paid" }>, host: string): Fact[] {
   switch (report.did) {
     case "page": {
-      const facts: Fact[] = [{ did: "visit", what: visitSource(report.referrer, report.source, host) }];
+      // Nobody finds the shop through its checkout: a day that starts there comes back from a bank or a payment page.
+      const source = report.path.startsWith("/checkout/") ? NOT_KNOWN : visitSource(report.referrer, report.source, host);
+      const facts: Fact[] = [{ did: "visit", what: source }];
       const productId = /^\/product\/([^/]+)\/?$/.exec(report.path)?.[1];
       if (productId !== undefined) {
         try {
