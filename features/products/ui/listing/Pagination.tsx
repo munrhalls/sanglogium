@@ -1,9 +1,9 @@
 "use client";
 
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { getPageList } from '@/platform/utils/pagination';
+import { getPageList, type PageItem } from '@/platform/utils/pagination';
 
 interface PaginationProps {
   currentPage: number;
@@ -28,12 +28,25 @@ export function Pagination(props: PaginationProps) {
   return <PaginationLinks {...props} query={searchParams.toString()} />;
 }
 
+// The list whose page link was just used. That link may be gone on the new page (the last page has no Next), so the focus goes to the new page's number instead.
+let turned: string | null = null;
+
 interface PaginationLinksProps extends PaginationProps {
   query: string;
 }
 
 export function PaginationLinks({ currentPage, totalPages, totalCount, perPage = 24, query }: PaginationLinksProps) {
   const pathname = usePathname();
+  const current = useRef<HTMLSpanElement>(null);
+  const turn = () => {
+    turned = pathname;
+  };
+
+  useLayoutEffect(() => {
+    if (turned !== pathname) return;
+    turned = null;
+    current.current?.focus({ preventScroll: true });
+  }, [currentPage, pathname]);
 
   const startItemFallback = totalCount === 0 ? 0 : (currentPage - 1) * perPage + 1;
   const endItemFallback = Math.min(currentPage * perPage, totalCount);
@@ -77,6 +90,8 @@ export function PaginationLinks({ currentPage, totalPages, totalCount, perPage =
   const inactive = 'border border-border-secondary text-secondary hover:bg-secondary-100';
   const active = 'bg-secondary-900 text-white';
   const disabled = 'border border-border-secondary text-secondary-400 cursor-not-allowed';
+  // On a phone only the first, the current and the last page fit beside Prev and Next.
+  const wideOnly = (page: PageItem) => (page === 1 || page === totalPages ? '' : ' hidden sm:inline-flex');
 
   return (
     <nav
@@ -90,7 +105,7 @@ export function PaginationLinks({ currentPage, totalPages, totalCount, perPage =
 
       <div className="flex items-center justify-center gap-2">
         {hasPrev ? (
-          <Link href={hrefFor(currentPage - 1)} rel="prev" aria-label="Previous page" className={`${baseItem} ${inactive}`}>
+          <Link href={hrefFor(currentPage - 1)} rel="prev" aria-label="Previous page" className={`${baseItem} ${inactive}`} onNavigate={turn}>
             Prev
           </Link>
         ) : (
@@ -104,13 +119,15 @@ export function PaginationLinks({ currentPage, totalPages, totalCount, perPage =
             <span
               key={`ellipsis-${index}`}
               aria-hidden="true"
-              className="inline-flex h-10 min-w-10 items-center justify-center type-metadata text-secondary-400"
+              className="hidden h-10 min-w-10 items-center justify-center type-metadata text-secondary-400 sm:inline-flex"
             >
               &hellip;
             </span>
           ) : page === currentPage ? (
             <span
               key={page}
+              ref={current}
+              tabIndex={-1}
               aria-current="page"
               className={`${baseItem} ${active}`}
             >
@@ -121,7 +138,8 @@ export function PaginationLinks({ currentPage, totalPages, totalCount, perPage =
               key={page}
               href={hrefFor(page)}
               aria-label={`Go to page ${page}`}
-              className={`${baseItem} ${inactive}`}
+              className={`${baseItem} ${inactive}${wideOnly(page)}`}
+              onNavigate={turn}
             >
               {page}
             </Link>
@@ -129,7 +147,7 @@ export function PaginationLinks({ currentPage, totalPages, totalCount, perPage =
         )}
 
         {hasNext ? (
-          <Link href={hrefFor(currentPage + 1)} rel="next" aria-label="Next page" className={`${baseItem} ${inactive}`}>
+          <Link href={hrefFor(currentPage + 1)} rel="next" aria-label="Next page" className={`${baseItem} ${inactive}`} onNavigate={turn}>
             Next
           </Link>
         ) : (
