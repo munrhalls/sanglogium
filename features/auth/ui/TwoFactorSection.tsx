@@ -102,7 +102,7 @@ export function TwoFactorSection({ twoFactorEnabled }: TwoFactorSectionProps) {
   if (isEnabled || step === "enabled") {
     return (
       <section className="max-w-[440px]">
-        <h2 className="type-section-hed mb-4">Two-Factor Authentication</h2>
+        <h2 className="type-section-sub mb-4">Two-Factor Authentication</h2>
 
         <FormMessage kind="success">Two-factor authentication is enabled.</FormMessage>
 
@@ -158,7 +158,7 @@ export function TwoFactorSection({ twoFactorEnabled }: TwoFactorSectionProps) {
   if (step === "idle") {
     return (
       <section className="max-w-[440px]">
-        <h2 className="type-section-hed mb-4">Two-Factor Authentication</h2>
+        <h2 className="type-section-sub mb-4">Two-Factor Authentication</h2>
 
         {error && <FormMessage kind="error">{error}</FormMessage>}
 
@@ -180,7 +180,7 @@ export function TwoFactorSection({ twoFactorEnabled }: TwoFactorSectionProps) {
   if (step === "setup") {
     return (
       <section className="max-w-[440px]">
-        <h2 className="type-section-hed mb-4">Set Up Two-Factor Authentication</h2>
+        <h2 className="type-section-sub mb-4">Set Up Two-Factor Authentication</h2>
 
         {error && <FormMessage kind="error">{error}</FormMessage>}
 
@@ -225,7 +225,7 @@ export function TwoFactorSection({ twoFactorEnabled }: TwoFactorSectionProps) {
   // step === "verify"
   return (
     <section className="max-w-[440px]">
-      <h2 className="type-section-hed mb-4">Verify Authenticator App</h2>
+      <h2 className="type-section-sub mb-4">Verify Authenticator App</h2>
 
       {error && <FormMessage kind="error">{error}</FormMessage>}
 

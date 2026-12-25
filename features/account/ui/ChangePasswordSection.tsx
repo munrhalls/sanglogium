@@ -17,7 +17,7 @@ export default function ChangePasswordSection({ email, hasPassword }: { email: s
 
   return (
     <section>
-      <h2 className="type-section-hed mb-4">Change Password</h2>
+      <h2 className="type-section-sub mb-4">Change Password</h2>
 
       {!hasPassword ? (
         <p className="type-body text-text-secondary">You sign in with Google, so there is no password to change. <Link href={`/forgot-password?email=${encodeURIComponent(email)}`} className="text-text-accent underline hover:text-text-primary">Set a password</Link> to be able to sign in without Google too.</p>

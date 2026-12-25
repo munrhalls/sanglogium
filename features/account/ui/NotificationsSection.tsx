@@ -13,7 +13,7 @@ export default function NotificationsSection({
 
   return (
     <section>
-      <h2 className="type-section-hed mb-4">Notifications</h2>
+      <h2 className="type-section-sub mb-4">Notifications</h2>
 
       {marketingEmailsOptIn === null ? (
         <FormMessage kind="info">Your email preferences could not be loaded. Reload the page to try again.</FormMessage>

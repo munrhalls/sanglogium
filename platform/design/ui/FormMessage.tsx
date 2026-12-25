@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 
 const LOOK = {
-  error: "border-error-500 bg-error-500/10 text-error-500",
+  // No tint behind the red: with one, the words fall below a contrast of 4.5.
+  error: "border-error-500 text-error-500",
   success: "border-success-500 bg-success-500/10 text-success-500",
   info: "border-border-primary bg-surface-elevated text-text-secondary",
 };

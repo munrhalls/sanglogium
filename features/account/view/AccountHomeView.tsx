@@ -28,7 +28,7 @@ export default function AccountHomeView({
 }: AccountHomeViewProps) {
   return (
     <div className="p-6">
-      <h1 className="mb-4 text-2xl font-bold">My Account</h1>
+      <h1 className="type-section-hed mb-4">My Account</h1>
       <p className="mb-4">Welcome, {name || email}!</p>
 
       {notice && ACCOUNT_NOTICES[notice] && <FormMessage kind="error">{ACCOUNT_NOTICES[notice]}</FormMessage>}
@@ -40,13 +40,13 @@ export default function AccountHomeView({
       )}
 
       <nav className="space-y-2">
-        <Link href="/account/orders" className="block text-blue-600 underline">
+        <Link href="/account/orders" className="block text-text-accent underline hover:text-text-primary">
           My Orders
         </Link>
-        <Link href="/account/addresses" className="block text-blue-600 underline">
+        <Link href="/account/addresses" className="block text-text-accent underline hover:text-text-primary">
           My Addresses
         </Link>
-        <Link href="/account/wishlist" className="block text-blue-600 underline">
+        <Link href="/account/wishlist" className="block text-text-accent underline hover:text-text-primary">
           My Wishlist
         </Link>
       </nav>

@@ -17,7 +17,7 @@ export default function SessionsSection() {
 
   return (
     <section>
-      <h2 className="type-section-hed mb-4">Session Management</h2>
+      <h2 className="type-section-sub mb-4">Session Management</h2>
       {error && <FormMessage kind="error">{error}</FormMessage>}
       <div className="space-y-3 max-w-[440px]">
         <button
