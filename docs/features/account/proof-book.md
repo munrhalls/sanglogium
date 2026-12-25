@@ -291,6 +291,9 @@ Can a Google account be used to get into someone else's account?
 - **Can Tom, holding a copy of Anna's session, add his own Google account to hers so he can sign in to it later?** Safe answer: No.
   Cannot lie: tom's Google sign-in really happens through the stand-in Google; Anna adding her own Google account in the same run works.
   Proof: `tests/account/google-add-other.test.ts`
+- **If Google sends Anna back without signing her in, does the shop's sign-in page tell her?** Safe answer: Yes.
+  Cannot lie: Each time she starts with the button on the real sign-in page; a Google sign-in that is finished gets in, in the same run.
+  Proof: `tests/account/google-not-finished.test.ts`
 - **Can Anna, who only ever signs in with Google, delete her account from the account page?** Safe answer: Yes.
   Cannot lie: She has no password in the stand-in database, and her row must be gone after the page and the emailed link.
   Proof: `tests/account/google-delete.test.ts`

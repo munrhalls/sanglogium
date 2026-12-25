@@ -103,6 +103,8 @@ export function createAuth(deps: AuthDeps) {
     : undefined,
   baseURL: SHOP_ADDRESS,
   trustedOrigins: [SHOP_ADDRESS],
+  // Where Google's answer ends when it comes too late to be used; the sign-in page says so (core/rules/signInNotice.ts).
+  onAPIError: { errorURL: `${SHOP_ADDRESS}/sign-in` },
   // Emails go out after the answer, so how long an answer takes never shows whether an account exists.
   advanced: {
     backgroundTasks: { handler: (promise) => after(promise) },

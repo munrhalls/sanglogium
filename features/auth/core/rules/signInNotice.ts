@@ -8,7 +8,7 @@ export function signInNotice(query: { get(name: string): string | null }): SignI
       ? { kind: "error", text: "This verification link has expired or is not valid. Sign in with your email and password, and we will offer you a new link." }
       : { kind: "success", text: "Email verified successfully. Please sign in to continue." };
   }
-  switch (query.get("notice")) {
+  switch (query.get("notice") ?? (query.get("error") && "google")) {
     case "recent":
       return { kind: "info", text: "Please sign in again to make this change. It protects your account when a device is left open." };
     case "open-again":
