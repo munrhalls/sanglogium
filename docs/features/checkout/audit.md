@@ -66,6 +66,13 @@ Found on a production build in a real browser, with the live carrier and the liv
 | 29 | The address form had no field names for a screen reader, and wrote the address to the browser console | access; privacy | labelled fields, faults beside them, no log |
 | 30 | "Saved addresses for faster checkout" did nothing | buyer annoyed | a signed-in buyer's saved address is filled in |
 | 31 | A press on the address form before the page's code had loaded put the whole address into the page's URL | privacy | React keeps the press and runs it once the code is there |
+| 32 | Text typed before the page's code had loaded was wiped, and a press made then lost everything on a refusal | buyer annoyed | the inputs hold the text, not React's state |
+| 33 | On a phone a refused shipping choice was explained above the screen, and some messages were never read out by a screen reader | buyer cannot finish; access | the page moves to the sentence; messages arrive in live regions |
+| 34 | Grey and red text in the address book and the refusals was below the readable contrast of 4.5 | access | the shop's own text colours, no red tint |
+
+How these were proven: the 46 new proof lines said NO on the old code, each for its own reason, and pass now. All 44 safeguards, broken one at a time in a scratch copy, were caught: 42 by a proof, 2 by the type checker. On a production build, 25 browser runs (160 checks, one full purchase) passed at phone and desktop size, with the live carrier, Stripe in test mode, and a local database.
+
+Not covered: a real phone, a real screen reader, Stripe's webhook in the browser runs, and a parcel actually ordered from the carrier.
 
 ## How the fixes were proven
 Each behavior fix landed with its proof bullet first (proofs.md), written by an executor that saw only proofs.md. Before the fixes, `npm run proof:checkout` gave 69 passes and 11 failures, exactly the new behaviors; after them, 85 + 3 passes, twice in a row. All 15 schema and store safeguards, broken one at a time in a scratch copy, still turn proofs red. The admin proof, failing since the move to Workers, passes again, twice with the same output.
