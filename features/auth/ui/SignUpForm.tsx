@@ -67,7 +67,7 @@ export default function SignUpForm({ googleEnabled }: SignUpFormProps) {
 
       {(signUp.error || googleError) && <FormMessage kind="error">{signUp.error || googleError}</FormMessage>}
 
-      <form onSubmit={signUp.onSubmit} className="space-y-4">
+      <form {...signUp.formProps} className="space-y-4">
         <div>
           <label htmlFor="name" className="type-caption text-text-caption mb-1 block">
             Name

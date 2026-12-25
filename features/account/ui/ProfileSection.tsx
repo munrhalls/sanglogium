@@ -6,7 +6,7 @@ import { FormMessage } from "@/platform/design/ui/FormMessage";
 import { useSubmit } from "@/platform/utils/useSubmit";
 
 export default function ProfileSection({ name }: { name: string }) {
-  const { error, done, pending, onSubmit } = useSubmit(async (form) => (await updateNameAction(form)).error ?? null);
+  const { error, done, pending, formProps } = useSubmit(async (form) => (await updateNameAction(form)).error ?? null);
 
   return (
     <section>
@@ -15,7 +15,7 @@ export default function ProfileSection({ name }: { name: string }) {
       {error && <FormMessage kind="error">{error}</FormMessage>}
       {done && <FormMessage kind="success">Name updated successfully.</FormMessage>}
 
-      <form onSubmit={onSubmit} className="space-y-4 max-w-[440px]">
+      <form {...formProps} className="space-y-4 max-w-[440px]">
         <div>
           <label htmlFor="name" className="type-caption text-text-caption mb-1 block">
             Display Name

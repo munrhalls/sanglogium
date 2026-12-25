@@ -11,7 +11,7 @@ export default function EmailSection({
   email: string;
   showEmailChangedBanner?: boolean;
 }) {
-  const { error, done, pending, onSubmit } = useSubmit(
+  const { error, done, pending, formProps } = useSubmit(
     async (form) => (await changeEmail(String(form.get("newEmail")).trim())).error,
     { clearWhenDone: true }
   );
@@ -26,7 +26,7 @@ export default function EmailSection({
 
       <p className="type-body text-text-caption mb-4">Current: {email}</p>
 
-      <form onSubmit={onSubmit} className="space-y-4 max-w-[440px]">
+      <form {...formProps} className="space-y-4 max-w-[440px]">
         <div>
           <label htmlFor="newEmail" className="type-caption text-text-caption mb-1 block">
             New Email

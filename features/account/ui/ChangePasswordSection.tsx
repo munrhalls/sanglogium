@@ -6,7 +6,7 @@ import { FormMessage } from "@/platform/design/ui/FormMessage";
 import { useSubmit } from "@/platform/utils/useSubmit";
 
 export default function ChangePasswordSection({ email, hasPassword }: { email: string; hasPassword: boolean }) {
-  const { error, done, pending, onSubmit } = useSubmit(
+  const { error, done, pending, formProps } = useSubmit(
     async (form) => {
       const newPassword = String(form.get("newPassword"));
       if (newPassword !== String(form.get("confirmPassword"))) return "New passwords do not match.";
@@ -26,7 +26,7 @@ export default function ChangePasswordSection({ email, hasPassword }: { email: s
           {error && <FormMessage kind="error">{error}</FormMessage>}
           {done && <FormMessage kind="success">Password changed successfully. All other devices have been signed out.</FormMessage>}
 
-          <form onSubmit={onSubmit} className="space-y-4 max-w-[440px]">
+          <form {...formProps} className="space-y-4 max-w-[440px]">
             <div>
               <label htmlFor="currentPassword" className="type-caption text-text-caption mb-1 block">
                 Current Password

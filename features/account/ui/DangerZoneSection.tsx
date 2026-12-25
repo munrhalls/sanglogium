@@ -7,7 +7,7 @@ import { useSubmit } from "@/platform/utils/useSubmit";
 
 export default function DangerZoneSection({ hasPassword }: { hasPassword: boolean }) {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const { error, done, pending, onSubmit } = useSubmit(async (form) =>
+  const { error, done, pending, formProps } = useSubmit(async (form) =>
     (await deleteAccount(hasPassword ? String(form.get("password")) : undefined)).error
   );
 
@@ -38,7 +38,7 @@ export default function DangerZoneSection({ hasPassword }: { hasPassword: boolea
               Delete my account
             </button>
           ) : (
-            <form onSubmit={onSubmit} className="space-y-4">
+            <form {...formProps} className="space-y-4">
               <p className="text-sm text-error-500">
                 This action cannot be undone. Your orders stay in the shop&apos;s records. {hasPassword ? "Enter your password to confirm." : "We will email you a link to confirm."}
               </p>

@@ -56,7 +56,7 @@ export default function ResetPasswordForm() {
             </FormMessage>
           )}
 
-          <form onSubmit={reset.onSubmit} className="space-y-4">
+          <form {...reset.formProps} className="space-y-4">
             <div>
               <label htmlFor="password" className="type-caption text-text-caption mb-1 block">
                 New Password

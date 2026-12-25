@@ -9,7 +9,7 @@ export default function NotificationsSection({
 }: {
   marketingEmailsOptIn: boolean | null;
 }) {
-  const { error, done, pending, onSubmit } = useSubmit(async (form) => (await updatePreferencesAction(form)).error ?? null);
+  const { error, done, pending, formProps } = useSubmit(async (form) => (await updatePreferencesAction(form)).error ?? null);
 
   return (
     <section>
@@ -22,7 +22,7 @@ export default function NotificationsSection({
           {error && <FormMessage kind="error">{error}</FormMessage>}
           {done && <FormMessage kind="success">Notification preferences saved.</FormMessage>}
 
-          <form onSubmit={onSubmit} className="space-y-4 max-w-[440px]">
+          <form {...formProps} className="space-y-4 max-w-[440px]">
             <label className="flex items-start gap-3 cursor-pointer">
               <input
                 type="checkbox"
