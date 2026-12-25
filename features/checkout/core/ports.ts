@@ -50,6 +50,8 @@ export type Store = {
   orderByPi(pi: string): Promise<OrderView | null>
   endedHolds(now: number): Promise<string[]>
   paidOrders(since: number): Promise<PaidOrder[]>
+  ordersOf(email: string): Promise<PaidOrder[]>         // every order paid with this email, newest first
+  moveOrders(from: string, to: string): Promise<void>   // a customer's confirmed email changed
   checks(): Promise<string[]>
 }
 export type Bank = {

@@ -1,13 +1,10 @@
 import Link from "next/link";
 import type { OrderDetail } from "@/features/account/core/types/accountTypes";
+import { orderDate } from "@/features/account/core/rules/orderDate";
 import { formatPrice } from "@/platform/utils/price";
 
 function formatCurrency(amount: number | undefined, _currency?: string | undefined) {
   return formatPrice(amount || 0);
-}
-
-function formatDate(date: string | undefined) {
-  return date ? new Date(date).toLocaleDateString("pl-PL") : "—";
 }
 
 function displayStatus(status: string | undefined) {
@@ -45,23 +42,23 @@ export default function OrderDetailView({ order }: { order: OrderDetail }) {
     <div className="p-6 max-w-4xl">
       <Link
         href="/account/orders"
-        className="mb-4 inline-block text-blue-600 underline"
+        className="mb-4 inline-block text-text-accent underline hover:text-text-primary"
       >
         ← Back to My Orders
       </Link>
 
-      <h1 className="mb-1 text-2xl font-bold">Order {order.orderNumber}</h1>
-      <div className="mb-6 text-sm text-gray-600">
-        <span className="font-medium text-gray-800">{displayStatus(order.status)}</span>
+      <h1 className="type-section-hed mb-1">Order {order.orderNumber}</h1>
+      <div className="mb-6 text-sm text-text-secondary">
+        <span className="font-medium text-text-body">{displayStatus(order.status)}</span>
         {" · "}
-        <span>{formatDate(order.dates?.orderedAt)}</span>
+        <span>{order.dates?.orderedAt ? orderDate(order.dates.orderedAt) : "—"}</span>
       </div>
 
       <section className="mb-8">
-        <h2 className="type-section-hed mb-4">Items</h2>
-        <div className="divide-y divide-gray-200 border border-gray-200 rounded">
+        <h2 className="type-section-sub mb-4">Items</h2>
+        <div className="divide-y divide-border-secondary border border-border-secondary rounded">
           {items.length === 0 ? (
-            <p className="p-4 text-gray-500">No items.</p>
+            <p className="p-4 text-text-secondary">No items.</p>
           ) : (
             items.map((item) => (
               <div
@@ -72,15 +69,15 @@ export default function OrderDetailView({ order }: { order: OrderDetail }) {
                   <img
                     src={item.imageUrl}
                     alt={item.name || "Product"}
-                    className="w-16 h-16 object-cover rounded bg-gray-100"
+                    className="w-16 h-16 object-cover rounded bg-surface-elevated"
                   />
                 ) : (
-                  <div className="w-16 h-16 rounded bg-gray-200 flex-shrink-0" />
+                  <div className="w-16 h-16 rounded bg-surface-elevated flex-shrink-0" />
                 )}
                 <div className="flex-1 min-w-0">
                   <p className="font-medium">{item.name || item.productId}</p>
                   {item.variant && (
-                    <p className="text-sm text-gray-600">
+                    <p className="text-sm text-text-secondary">
                       {[
                         item.variant.sku && `SKU: ${item.variant.sku}`,
                         item.variant.size && `Size: ${item.variant.size}`,
@@ -90,7 +87,7 @@ export default function OrderDetailView({ order }: { order: OrderDetail }) {
                         .join(" · ")}
                     </p>
                   )}
-                  <p className="text-sm text-gray-600">
+                  <p className="text-sm text-text-secondary">
                     {item.quantity} × {formatCurrency(item.price, currency)}
                   </p>
                 </div>
@@ -105,23 +102,23 @@ export default function OrderDetailView({ order }: { order: OrderDetail }) {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8">
         <section>
-          <h2 className="type-section-hed mb-4">Shipping Address</h2>
-          <div className="card-base p-4 whitespace-pre-line text-sm text-gray-700">
+          <h2 className="type-section-sub mb-4">Shipping Address</h2>
+          <div className="card-base p-4 whitespace-pre-line text-sm text-text-secondary">
             {formatAddress(order.shippingAddress)}
           </div>
         </section>
 
         <section>
-          <h2 className="type-section-hed mb-4">Billing Address</h2>
-          <div className="card-base p-4 whitespace-pre-line text-sm text-gray-700">
+          <h2 className="type-section-sub mb-4">Billing Address</h2>
+          <div className="card-base p-4 whitespace-pre-line text-sm text-text-secondary">
             {formatAddress(order.billingAddress, order.shippingAddress)}
           </div>
         </section>
       </div>
 
       <section className="mb-8">
-        <h2 className="type-section-hed mb-4">Shipping Method</h2>
-        <div className="card-base p-4 text-sm text-gray-700">
+        <h2 className="type-section-sub mb-4">Shipping Method</h2>
+        <div className="card-base p-4 text-sm text-text-secondary">
           {shippingMethod ? (
             <>
               <p className="font-medium">{shippingMethod.name}</p>
@@ -142,7 +139,7 @@ export default function OrderDetailView({ order }: { order: OrderDetail }) {
                         href={shippingMethod.trackingUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-blue-600 underline"
+                        className="text-text-accent underline hover:text-text-primary"
                       >
                         Track package
                       </a>
@@ -157,54 +154,52 @@ export default function OrderDetailView({ order }: { order: OrderDetail }) {
         </div>
       </section>
 
-      <section className="mb-8">
-        <h2 className="type-section-hed mb-4">Payment</h2>
-        <div className="card-base p-4 text-sm text-gray-700">
-          {order.payment ? (
-            <>
-              {order.payment.brand && order.payment.last4 ? (
-                <p className="font-medium capitalize">
-                  {order.payment.brand} ending in {order.payment.last4}
-                </p>
-              ) : (
-                <p className="font-medium capitalize">
-                  {order.payment.method || "Payment method recorded"}
-                </p>
-              )}
-              {order.payment.stripePaymentIntentId && (
-                <p className="text-gray-500 text-xs mt-1">
-                  ID: {order.payment.stripePaymentIntentId}
-                </p>
-              )}
-            </>
-          ) : (
-            <p>Not recorded</p>
-          )}
-        </div>
-      </section>
+      {order.payment && (
+        <section className="mb-8">
+          <h2 className="type-section-sub mb-4">Payment</h2>
+          <div className="card-base p-4 text-sm text-text-secondary">
+            {order.payment.brand && order.payment.last4 ? (
+              <p className="font-medium capitalize">
+                {order.payment.brand} ending in {order.payment.last4}
+              </p>
+            ) : (
+              <p className="font-medium capitalize">
+                {order.payment.method || "Payment method recorded"}
+              </p>
+            )}
+            {order.payment.stripePaymentIntentId && (
+              <p className="text-text-secondary text-xs mt-1">
+                ID: {order.payment.stripePaymentIntentId}
+              </p>
+            )}
+          </div>
+        </section>
+      )}
 
       <section className="mb-8">
-        <h2 className="type-section-hed mb-4">Order Summary</h2>
+        <h2 className="type-section-sub mb-4">Order Summary</h2>
         <div className="card-base p-4 space-y-2 text-sm">
           <div className="flex justify-between">
-            <span className="text-gray-600">Subtotal</span>
+            <span className="text-text-secondary">Subtotal</span>
             <span>{formatCurrency(pricing?.subtotal, currency)}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-gray-600">Shipping</span>
+            <span className="text-text-secondary">Shipping</span>
             <span>{formatCurrency(pricing?.shipping, currency)}</span>
           </div>
-          <div className="flex justify-between">
-            <span className="text-gray-600">Tax</span>
-            <span>{formatCurrency(pricing?.tax, currency)}</span>
-          </div>
+          {pricing?.tax !== undefined && (
+            <div className="flex justify-between">
+              <span className="text-text-secondary">Tax</span>
+              <span>{formatCurrency(pricing?.tax, currency)}</span>
+            </div>
+          )}
           {pricing?.discount !== undefined && pricing.discount > 0 && (
             <div className="flex justify-between text-success-500">
               <span>Discount</span>
               <span>-{formatCurrency(pricing.discount, currency)}</span>
             </div>
           )}
-          <div className="flex justify-between border-t border-gray-200 pt-2 font-medium">
+          <div className="flex justify-between border-t border-border-secondary pt-2 font-medium">
             <span>Total</span>
             <span>{formatCurrency(pricing?.total, currency)}</span>
           </div>

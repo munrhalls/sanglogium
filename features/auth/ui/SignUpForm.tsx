@@ -1,9 +1,14 @@
 "use client";
 
-import { useActionState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { authClient } from "@/features/auth/state/authClient";
+import { AFTER_VERIFYING } from "@/features/auth/core/definitions/afterVerifying";
+import { NAME_MAX_LENGTH } from "@/features/auth/core/definitions/nameLimit";
+import { FormMessage } from "@/platform/design/ui/FormMessage";
+import { useSubmit } from "@/platform/utils/useSubmit";
+import ResendVerification from "./ResendVerification";
 
 interface SignUpFormProps {
   googleEnabled?: boolean;
@@ -12,44 +17,39 @@ interface SignUpFormProps {
 export default function SignUpForm({ googleEnabled }: SignUpFormProps) {
   const searchParams = useSearchParams();
   const emailFromUrl = searchParams.get("email");
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [googleError, setGoogleError] = useState<string | null>(null);
 
-  const [state, formAction, isPending] = useActionState(
-    async (_prevState: unknown, formData: FormData) => {
-      const email = formData.get("email") as string;
-      const password = formData.get("password") as string;
-      const name = formData.get("name") as string;
-
-      const result = await authClient.signUp.email({
-        email,
-        password,
-        name,
-      });
-
-      if (result.error) {
-        return { error: result.error.message };
-      }
-
-      return { success: true, email };
-    },
-    null
-  );
+  const signUp = useSubmit(async (form) => {
+    const email = String(form.get("email"));
+    const { error } = await authClient.signUp.email({
+      email,
+      password: String(form.get("password")),
+      name: String(form.get("name")).trim(),
+      callbackURL: AFTER_VERIFYING,
+    });
+    if (error) return error.message ?? "Sign up failed.";
+    setSentTo(email);
+    return null;
+  });
 
   async function handleGoogleSignUp() {
-    await authClient.signIn.social({
-      provider: "google",
-      callbackURL: "/account",
-    });
+    const { error } = await authClient.signIn.social({ provider: "google", callbackURL: "/account", errorCallbackURL: "/sign-in?notice=google" });
+    setGoogleError(error ? error.message ?? "Google sign-in could not start. Please try again." : null);
   }
 
-  if (state?.success) {
+  if (sentTo) {
     return (
       <div className="card-base w-full max-w-[440px] text-center">
         <h1 className="type-section-hed mb-4">Check your email</h1>
         <p className="type-body mb-2">
-          We sent a verification link to <strong>{state.email}</strong>.
+          We sent a verification link to <strong>{sentTo}</strong>.
         </p>
         <p className="type-body mb-4 text-text-secondary">
           Click the link to activate your account. The link expires in 1 hour.
+        </p>
+        <p className="type-body mb-4">
+          No email after a few minutes? <ResendVerification email={sentTo} label="Send it again" />
         </p>
         <p className="type-caption text-text-caption">
           Already verified?{" "}
@@ -65,13 +65,9 @@ export default function SignUpForm({ googleEnabled }: SignUpFormProps) {
     <div className="card-base w-full max-w-[440px]">
       <h1 className="type-section-hed mb-6">Create Account</h1>
 
-      {state?.error && (
-        <div className="mb-4 rounded border border-error-500 bg-error-500/10 p-3 text-error-500 type-caption">
-          {state.error}
-        </div>
-      )}
+      {(signUp.error || googleError) && <FormMessage kind="error">{signUp.error || googleError}</FormMessage>}
 
-      <form action={formAction} className="space-y-4">
+      <form {...signUp.formProps} className="space-y-4">
         <div>
           <label htmlFor="name" className="type-caption text-text-caption mb-1 block">
             Name
@@ -80,6 +76,8 @@ export default function SignUpForm({ googleEnabled }: SignUpFormProps) {
             id="name"
             name="name"
             type="text"
+            autoComplete="name"
+            maxLength={NAME_MAX_LENGTH}
             required
             className="input-field"
           />
@@ -93,6 +91,7 @@ export default function SignUpForm({ googleEnabled }: SignUpFormProps) {
             id="email"
             name="email"
             type="email"
+            autoComplete="email"
             required
             defaultValue={emailFromUrl ?? ''}
             className="input-field"
@@ -107,6 +106,8 @@ export default function SignUpForm({ googleEnabled }: SignUpFormProps) {
             id="password"
             name="password"
             type="password"
+            autoComplete="new-password"
+            maxLength={128}
             required
             minLength={8}
             className="input-field"
@@ -115,10 +116,10 @@ export default function SignUpForm({ googleEnabled }: SignUpFormProps) {
 
         <button
           type="submit"
-          disabled={isPending}
+          disabled={signUp.pending}
           className="btn-primary w-full py-3"
         >
-          {isPending ? "Creating account..." : "Sign Up"}
+          {signUp.pending ? "Creating account..." : "Sign Up"}
         </button>
       </form>
 

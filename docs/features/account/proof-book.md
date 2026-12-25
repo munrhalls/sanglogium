@@ -6,7 +6,7 @@ Scope: who can sign in as whom, who sees and changes what, and what happens when
 `npm run proof:account`
 - It prints one line per question below, then one last line. `PASS` means every line gave the safe answer. `N NO` means N lines did not; each NO line says what happened instead. `BLOCKED` lines wait on the owner and say why. `proof broken` means a proof itself cannot be trusted, and nothing it printed counts. Exit codes 0, 1 and 2.
 - It runs on every pull request and every push to main (GitHub check "Account proof"), twice, and the two outputs must be identical.
-- It calls the shop's own sign-in and account code. Only the sign-in database, Sanity, the email service, Google and the browser are stand-ins on this machine. Nothing leaves the machine, and the clock moves only when a proof moves it.
+- It calls the shop's own sign-in and account code. Only the sign-in database, Sanity, the email service, Google and the browser are stand-ins on this machine. Orders come from the checkout's real order store, on a database of its own. Nothing leaves the machine, and the clock moves only when a proof moves it.
 
 ## Why a PASS can be trusted
 - Before the shop is asked anything, the stand-in Sanity must show it keeps Sanity's rules: filters pick the right document, patches land where they aim, and a write of several changes lands whole or not at all. If not, the run stops as broken.
@@ -42,6 +42,18 @@ Can a person make an account, prove the email is theirs and sign in, while nobod
 - **Can another website make Anna's signed-in browser change her email or delete her account?** Safe answer: No.
   Cannot lie: the proof sends Anna's real cookie with a foreign Origin; the same request from the shop's own origin is accepted, so a refusal comes from the origin.
   Proof: `tests/account/cross-site.test.ts`
+- **Can Anna sign in when the shop was built with another address than the one it runs on?** Safe answer: Yes.
+  Cannot lie: The shop in these proofs is built with an address that does not answer; she uses the real sign-in page, and the shop must know her afterwards.
+  Proof: `tests/account/own-address.test.ts`
+- **If the connection drops or the shop fails while Anna signs in, does she read what happened and keep the email she typed?** Safe answer: Yes.
+  Cannot lie: The words and the typed email are read from the real sign-in page, and pressing the same button once all is well signs her in.
+  Proof: `tests/account/connection-drop.test.ts`
+- **If Anna presses the button of a form before the page's code has loaded, does what she typed, her password too, end up in the web address?** Safe answer: No.
+  Cannot lie: The forms are taken from the pages as the server first sends them, and the same reading finds the password in the address of a plain form.
+  Proof: `tests/account/early-press.test.ts`
+- **If Anna has lost her phone, can she sign in on the sign-in page with a backup code?** Safe answer: Yes.
+  Cannot lie: Two-factor is really on: her password alone and a made-up code are refused on the same page first.
+  Proof: `tests/account/backup-code-screen.test.ts`
 
 ## 2. Links and codes sent by email
 Email is slow, doubled, lost or read by the wrong person. Does every emailed link still behave?
@@ -82,6 +94,18 @@ Email is slow, doubled, lost or read by the wrong person. Does every emailed lin
 - **Can a link to the shop send Anna to another website after she signs in, verifies or deletes?** Safe answer: No.
   Cannot lie: the proof runs the real sign-in form in a stand-in browser and records where it goes; a normal shop return address is followed in the same run.
   Proof: `tests/account/no-foreign-redirect.test.ts`
+- **When Anna opens a verification link that is too old, does the page say so instead of saying her email is verified?** Safe answer: Yes.
+  Cannot lie: The page is the one the shop sends her browser to; after a link opened in time, the same page says the email is verified.
+  Proof: `tests/account/verify-link-told.test.ts`
+- **Whenever Anna opens a link that changes her email, does the page say truly whether her email changed?** Safe answer: Yes.
+  Cannot lie: What the page says is held against the email her account has in the sign-in database at that moment; each kind of click must bring about its own case.
+  Proof: `tests/account/email-link-truth.test.ts`
+- **Can someone who signs up with Anna's email put their own words into an email the shop sends her?** Safe answer: No.
+  Cannot lie: The shop really keeps the typed name, and every kind of email it can be made to send is read.
+  Proof: `tests/account/name-in-mail.test.ts`
+- **If the email service refuses an email, does the shop notice, without naming the address or the link in what it logs?** Safe answer: Yes.
+  Cannot lie: The shop's real sending code talks to a stand-in email service that refuses once and then accepts the same email.
+  Proof: `tests/account/mail-refused.test.ts`
 
 ## 3. Whether an account exists
 Can a stranger learn that an email has an account here?
@@ -92,6 +116,9 @@ Can a stranger learn that an email has an account here?
 - **Do those same screens take about the same time whether or not the email has an account?** Safe answer: Yes.
   Cannot lie: the stand-in email service, Sanity and sign-in database answer as slowly as real ones (300 ms, 150 ms and 20 ms a statement), and the proof compares the middle of five timings with a wide margin.
   Proof: `tests/account/same-time.test.ts`
+- **If someone signs up with Anna's email, does Anna get an email saying she already has an account?** Safe answer: Yes.
+  Cannot lie: A sign-up with an unused email sends no such email.
+  Proof: `tests/account/taken-email-told.test.ts`
 
 ## 4. Guessing
 Can someone keep guessing a password or a code?
@@ -114,7 +141,7 @@ Does a session end when it should, and do risky actions need a sign-in from the 
   Cannot lie: tom's copy opens Anna's account before she signs out, so a refusal afterwards comes from the sign-out.
   Proof: `tests/account/signout-ends.test.ts`
 - **After Anna resets her password or signs out everywhere, does Tom's copy of her session stop opening her account at once?** Safe answer: Yes.
-  Cannot lie: tom's copy opens Anna's orders a moment before; the proof asks again right after, with no clock change.
+  Cannot lie: tom's copy opens Anna's orders a moment before; the proof asks again right after, with no clock change; the second reset happens while the email service refuses every email.
   Proof: `tests/account/revoked-sessions.test.ts`
 - **After Anna changes her password on the account page, does Tom's copy of her session stop opening her account at once?** Safe answer: Yes.
   Cannot lie: tom's copy opens her account a moment before; the change is made through the real account page in a stand-in browser.
@@ -140,15 +167,27 @@ Does a session end when it should, and do risky actions need a sign-in from the 
 - **Right after signing in, can Anna change her password, change her email, turn two-factor on and delete her account from the account page?** Safe answer: Yes.
   Cannot lie: the proof runs the real account page sections in a stand-in browser and clicks their buttons; it checks each change landed in the stand-in database.
   Proof: `tests/account/risky-page-works.test.ts`
+- **If Anna opens 30 pages in one minute, does the shop still know on each that she is signed in?** Safe answer: Yes.
+  Cannot lie: The shop's limits are on: the same shop stops someone who guesses passwords.
+  Proof: `tests/account/many-pages.test.ts`
+- **Does the Sign Out All Devices button end Anna's session on every device?** Safe answer: Yes.
+  Cannot lie: She is signed in on two devices, the button is pressed on the real account page, and Ben stays signed in.
+  Proof: `tests/account/sign-out-everywhere.test.ts`
+- **If Anna signed in too long ago to change her password, or was signed out elsewhere, is she told why she must sign in again, and brought back afterwards?** Safe answer: Yes.
+  Cannot lie: The proof follows the real pages one after the other and reads the words Anna reads.
+  Proof: `tests/account/risky-reason.test.ts`
+- **Is Anna told by email when her password or email is changed, or two-factor is turned off?** Safe answer: Yes.
+  Cannot lie: Each change is made on its own and must bring exactly one more email to the address the account has now; a refused change brings none.
+  Proof: `tests/account/owner-told.test.ts`
 
 ## 6. Only your own data
 Does a signed-in person see and change only what is theirs?
 
 - **If Anna is signed in, can she open Ben's order by typing its number?** Safe answer: No.
-  Cannot lie: ben's order really exists in the test, and the proof says NO to Anna and YES to Ben.
+  Cannot lie: Ben's orders really exist, one paid at checkout and one older, and Ben himself can open both.
   Proof: `tests/account/order-by-number.test.ts`
 - **Does Anna's order list show all of her orders and none of Ben's?** Safe answer: Yes.
-  Cannot lie: both have real orders in the stand-in Sanity; the proof compares order numbers both ways.
+  Cannot lie: Both have orders paid at checkout, one of them before the account was made, and older ones in the stand-in Sanity; the proof compares order numbers both ways.
   Proof: `tests/account/order-list.test.ts`
 - **Can Anna change or remove Ben's saved address?** Safe answer: No.
   Cannot lie: the proof uses Ben's real address key; Ben removing it himself works in the same run.
@@ -168,6 +207,27 @@ Does a signed-in person see and change only what is theirs?
 - **Does Anna's export also hold what the sign-in database keeps about her (her account, sign-in methods and devices), without any secret?** Safe answer: Yes.
   Cannot lie: the proof reads Anna's rows from the stand-in sign-in database and looks for each in the export, and looks for every secret too.
   Proof: `tests/account/export-complete.test.ts`
+- **Can someone without an account or a key read Anna's profile in Sanity?** Safe answer: No.
+  Cannot lie: Her profile holds her email and address, and the same stranger can read a product.
+  Proof: `tests/account/profile-stranger.test.ts`
+- **Can a cache between the shop and Anna keep a page or an answer that depends on who is signed in?** Safe answer: No.
+  Cannot lie: Next's own path matcher reads the real rules in next.config.ts, the later rule winning as in Next, and it still finds the home page cacheable.
+  Proof: `tests/account/cache-personal.test.ts`
+- **Can someone who has not confirmed Anna's email see the orders paid with it?** Safe answer: No.
+  Cannot lie: Sam is signed in with her email, through a Google account that never confirmed it; once the link sent to her inbox is opened, the same session does see the order.
+  Proof: `tests/account/orders-unconfirmed.test.ts`
+- **After Anna changes her email, does she still see the order she paid with the old one, and nobody else?** Safe answer: Yes.
+  Cannot lie: Her list is read after every click on the links sent to her new inboxes: one to an address that got its own account meanwhile, one by Ben, one while the checkout's database is down; in the end someone else opens an account with her old email.
+  Proof: `tests/account/orders-follow-email.test.ts`
+- **If Anna removes an address in one tab and saves it in another, does it come back?** Safe answer: No.
+  Cannot lie: Saving an address that is still there works in the same run.
+  Proof: `tests/account/address-gone.test.ts`
+- **Does Anna's export hold what the shop's staff wrote down about her orders?** Safe answer: No.
+  Cannot lie: The same order carries a note of her own, which the export must hold.
+  Proof: `tests/account/export-no-staff-notes.test.ts`
+- **If Anna, Ben and a stranger each do random things in the shop, hundreds in a row, does any of them ever see or change what is not theirs?** Safe answer: No.
+  Cannot lie: Everything made carries its own mark, and after every act each person must see exactly their own marks, none missing and none of anyone else's; the acts come from fixed seeds, so a NO names the step that shows it again.
+  Proof: `tests/account/random-acts.test.ts`
 
 ## 7. Two stores that must agree
 The sign-in database and Sanity are written one after the other. Do they still agree when one write fails?
@@ -181,6 +241,9 @@ The sign-in database and Sanity are written one after the other. Do they still a
 - **If Sanity is down when Anna's new email is confirmed, does Sanity catch up with her new email once it is back?** Safe answer: Yes.
   Cannot lie: the stand-in Sanity refuses the real write, and the proof compares both stores after Anna's next visit.
   Proof: `tests/account/email-change-sanity-down.test.ts`
+- **If Sanity is down, can Anna still open her account page and change her password?** Safe answer: Yes.
+  Cannot lie: Every read and write to Sanity fails, her password is really changed on that page, and once Sanity is back the page shows what was missing.
+  Proof: `tests/account/account-sanity-down.test.ts`
 
 ## 8. Deleting an account
 Deletion cannot be undone. Is it confirmed, complete, and kind to orders still on their way?
@@ -212,6 +275,9 @@ Deletion cannot be undone. Is it confirmed, complete, and kind to orders still o
 - **If the sign-in database fails while Anna's account is being deleted, can she finish the deletion by trying again?** Safe answer: Yes.
   Cannot lie: the stand-in database refuses the real delete once, and the proof checks both stores after the retry.
   Proof: `tests/account/delete-db-down.test.ts`
+- **When a delete link cannot be used, does Anna land on a page that says why?** Safe answer: Yes.
+  Cannot lie: Each reason is brought about for real and her account must still be there; at the end a good link deletes it, and the page says that too.
+  Proof: `tests/account/dead-delete-link.test.ts`
 
 ## 9. Google sign-in
 Can a Google account be used to get into someone else's account?
@@ -225,6 +291,12 @@ Can a Google account be used to get into someone else's account?
 - **Can Tom, holding a copy of Anna's session, add his own Google account to hers so he can sign in to it later?** Safe answer: No.
   Cannot lie: tom's Google sign-in really happens through the stand-in Google; Anna adding her own Google account in the same run works.
   Proof: `tests/account/google-add-other.test.ts`
+- **If Google sends Anna back without signing her in, does the shop's sign-in page tell her?** Safe answer: Yes.
+  Cannot lie: Each time she starts with the button on the real sign-in page; a Google sign-in that is finished gets in, in the same run.
+  Proof: `tests/account/google-not-finished.test.ts`
+- **Can Anna, who only ever signs in with Google, delete her account from the account page?** Safe answer: Yes.
+  Cannot lie: She has no password in the stand-in database, and her row must be gone after the page and the emailed link.
+  Proof: `tests/account/google-delete.test.ts`
 
 ## 10. It stays that way
 Is a change that breaks any of this caught automatically?

@@ -3,47 +3,16 @@
 import { authClient } from "@/features/auth/state/authClient";
 import { clearAuthHint } from "@/features/auth/state/authHint";
 
-/**
- * Shared sign-out utility.
- * Always redirects to /sign-in after sign-out, even on error.
- * Uses window.location.href for a full page reload, ensuring
- * all client-side auth state is cleared consistently.
- */
-export async function signOut(): Promise<void> {
-  try {
-    await authClient.signOut();
-    clearAuthHint();
-  } catch {
-    // Non-fatal — proceed to redirect regardless.
-    // A network error or stale session should still land the user
-    // on the sign-in page rather than leaving them stranded.
-  }
+// Leaves for the sign-in page only once the server has ended the session. If it could not, the person is told:
+// a page that looks signed out while the session lives on would be a trap on a shared computer.
+async function endWith(call: Promise<{ error: { message?: string } | null }>): Promise<{ error: string | null }> {
+  const { error } = await call;
+  if (error) return { error: error.message ?? "You are still signed in. Please try again." };
+  clearAuthHint();
   window.location.href = "/sign-in";
+  return { error: null };
 }
 
-/**
- * Sign out from all devices.
- * Validates session freshness first, then revokes all sessions.
- * Always redirects to /sign-in.
- */
-export async function signOutAllDevices(): Promise<void> {
-  try {
-    const session = await authClient.getSession();
-    if (!session.data?.session) {
-      clearAuthHint();
-      window.location.href = "/sign-in";
-      return;
-    }
-    const isFresh = (session.data.session as { fresh?: boolean }).fresh;
-    if (!isFresh) {
-      window.location.href = "/sign-in";
-      return;
-    }
+export const signOut = () => endWith(authClient.signOut());
 
-    await authClient.revokeSessions();
-    clearAuthHint();
-  } catch {
-    // Non-fatal — proceed to redirect regardless.
-  }
-  window.location.href = "/sign-in";
-}
+export const signOutAllDevices = () => endWith(authClient.revokeSessions());

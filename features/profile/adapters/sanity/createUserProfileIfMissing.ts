@@ -13,9 +13,10 @@ export async function createUserProfileIfMissing(user: {
     return "existing";
   }
 
-  // A fixed id per account: two page loads that both find no profile still make one document.
+  // The dot keeps the document private: our Sanity dataset is public, and anyone can read a document whose id has no dot.
+  // One fixed id per account: two page loads that both find no profile still make one document.
   await backendClient.createIfNotExists({
-    _id: `userProfile-${user.id}`,
+    _id: `userProfile.${user.id}`,
     _type: "userProfile",
     authId: user.id,
     email: user.email,

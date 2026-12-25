@@ -3,6 +3,7 @@
 import { useState, useEffect, useTransition } from "react";
 import * as QRCode from "qrcode";
 import { authClient } from "@/features/auth/state/authClient";
+import { FormMessage } from "@/platform/design/ui/FormMessage";
 
 interface TwoFactorSectionProps {
   twoFactorEnabled: boolean;
@@ -101,17 +102,11 @@ export function TwoFactorSection({ twoFactorEnabled }: TwoFactorSectionProps) {
   if (isEnabled || step === "enabled") {
     return (
       <section className="max-w-[440px]">
-        <h2 className="type-section-hed mb-4">Two-Factor Authentication</h2>
+        <h2 className="type-section-sub mb-4">Two-Factor Authentication</h2>
 
-        <div className="mb-4 rounded border border-success-500 bg-success-500/10 p-3 text-success-500 type-caption">
-          Two-factor authentication is enabled.
-        </div>
+        <FormMessage kind="success">Two-factor authentication is enabled.</FormMessage>
 
-        {error && (
-          <div className="mb-4 rounded border border-error-500 bg-error-500/10 p-3 text-error-500 type-caption">
-            {error}
-          </div>
-        )}
+        {error && <FormMessage kind="error">{error}</FormMessage>}
 
         {!showDisable ? (
           <button
@@ -130,6 +125,7 @@ export function TwoFactorSection({ twoFactorEnabled }: TwoFactorSectionProps) {
               <input
                 id="disablePassword"
                 type="password"
+                autoComplete="current-password"
                 value={disablePassword}
                 onChange={(e) => setDisablePassword(e.target.value)}
                 required
@@ -162,13 +158,9 @@ export function TwoFactorSection({ twoFactorEnabled }: TwoFactorSectionProps) {
   if (step === "idle") {
     return (
       <section className="max-w-[440px]">
-        <h2 className="type-section-hed mb-4">Two-Factor Authentication</h2>
+        <h2 className="type-section-sub mb-4">Two-Factor Authentication</h2>
 
-        {error && (
-          <div className="mb-4 rounded border border-error-500 bg-error-500/10 p-3 text-error-500 type-caption">
-            {error}
-          </div>
-        )}
+        {error && <FormMessage kind="error">{error}</FormMessage>}
 
         <p className="type-body text-secondary mb-4">
           Add an extra layer of security to your account by requiring a code from your authenticator app when you sign in.
@@ -188,13 +180,9 @@ export function TwoFactorSection({ twoFactorEnabled }: TwoFactorSectionProps) {
   if (step === "setup") {
     return (
       <section className="max-w-[440px]">
-        <h2 className="type-section-hed mb-4">Set Up Two-Factor Authentication</h2>
+        <h2 className="type-section-sub mb-4">Set Up Two-Factor Authentication</h2>
 
-        {error && (
-          <div className="mb-4 rounded border border-error-500 bg-error-500/10 p-3 text-error-500 type-caption">
-            {error}
-          </div>
-        )}
+        {error && <FormMessage kind="error">{error}</FormMessage>}
 
         <form onSubmit={handleSetup} className="space-y-4">
           <div>
@@ -204,6 +192,7 @@ export function TwoFactorSection({ twoFactorEnabled }: TwoFactorSectionProps) {
             <input
               id="setupPassword"
               type="password"
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
@@ -236,13 +225,9 @@ export function TwoFactorSection({ twoFactorEnabled }: TwoFactorSectionProps) {
   // step === "verify"
   return (
     <section className="max-w-[440px]">
-      <h2 className="type-section-hed mb-4">Verify Authenticator App</h2>
+      <h2 className="type-section-sub mb-4">Verify Authenticator App</h2>
 
-      {error && (
-        <div className="mb-4 rounded border border-error-500 bg-error-500/10 p-3 text-error-500 type-caption">
-          {error}
-        </div>
-      )}
+      {error && <FormMessage kind="error">{error}</FormMessage>}
 
       {qrDataUrl && (
         <div className="mb-4 flex justify-center">
@@ -253,6 +238,16 @@ export function TwoFactorSection({ twoFactorEnabled }: TwoFactorSectionProps) {
       <p className="type-body text-secondary mb-4">
         Scan the QR code with your authenticator app, then enter the code it generates.
       </p>
+
+      {totpUri && (
+        <p className="type-caption text-text-secondary mb-4">
+          Setting this up on your phone?{" "}
+          <a href={totpUri} className="text-text-accent underline hover:text-text-primary">
+            Open your authenticator app
+          </a>
+          , or type this key into it: <span className="break-all font-mono">{new URL(totpUri).searchParams.get("secret")}</span>
+        </p>
+      )}
 
       {backupCodes.length > 0 && (
         <div className="mb-4 rounded border border-warning-500 bg-warning-500/10 p-3 text-warning-500 type-caption">
