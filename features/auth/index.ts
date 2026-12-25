@@ -12,3 +12,4 @@ export { default as AuthHintSync } from './ui/AuthHintSync';
 export { default as AuthHintScript } from './ui/AuthHintScript';
 export { clearAuthHint } from './state/authHint';
 export type { SignInFacts } from './core/types/authTypes';
+export { NAME_MAX_LENGTH } from './core/definitions/nameLimit';
