@@ -14,13 +14,13 @@ An account on the list with a confirmed email that lacks one of the other steps 
 
 ## Configuration
 - `OWNER_EMAILS`: comma-separated emails of the shop owner(s). They may open `/manager`.
-- `RESEND_API_KEY`, `RESEND_FROM_EMAIL`: the email to a buyer whose parcel was sent goes out through them.
+- `RESEND_API_KEY`, `RESEND_FROM_EMAIL`: the email to a buyer whose parcel was sent goes out through them. Without a key the live shop sends nothing, and the panel says so.
 - The database needs `shipments.sql` ([checkout README](../checkout/README.md), "Set up once").
 
 ## Pages
-- `/manager`, orders. To send: every paid order without a parcel, the longest waiting first, however old. An unsent order whose money all went back stands apart, marked "do not send". Sent: the last 30 days. The owner gives a parcel's number; the order is marked first, then its buyer gets one email with the number and the courier's page. Undo takes the mark back. The search reads every paid order; it is a server action, so buyers' details never enter an address.
-- The same page first compares Stripe's paid payments of the last 30 days with the orders. A payment whose order still waits, because Stripe's message got lost, is confirmed on the spot. One with no order at all is shown, to be refunded. If Stripe does not answer within 5 seconds the orders show without this check, and the page says so.
-- `/manager/stock`, units. On the shelf = free + reserved; reserved = held by an open checkout, or sold and not sent yet. The owner saves what they counted. The save is refused when the shelf changed since the page was opened, or when the count is below the reserved units. A refund does not put units back on sale; a count does.
+- `/manager`, orders. To send: every paid order without a parcel, the longest waiting first, however old. An unsent order whose money all went back stands apart, marked "do not send", for 30 days from then. Sent: the last 30 days. The owner gives a parcel's number; the order is marked first, then its buyer gets one email with the number and the courier's page. The parcel keeps whether the email service took that email; until it did, the order's card says the buyer may not have the number. Undo takes the mark back. The search reads every paid order; it is a server action, so buyers' details never enter an address.
+- The same page first compares Stripe's paid payments of the last 30 days with the orders. A payment whose order still waits, because Stripe's message got lost, is confirmed on the spot; if that fails, it is shown as not confirmed yet, not to be refunded. One with no order at all is shown, to be refunded. If Stripe does not answer within 5 seconds the orders show without this check, and the page says so.
+- `/manager/stock`, units. On the shelf = free + reserved; reserved = held by an open checkout, or sold and not sent yet. The owner saves what they counted. The save is refused when the shelf changed since the page was opened, or when the count is below the reserved units (saving the reserved number stops the sale). A refund does not put units back on sale; a count does. An order in a dispute reserves nothing, yet may be to send again, so its card asks the owner to leave its units out of the count until the bank decides.
 - Refunds and payment details stay in Stripe, linked from every order. Products, prices and texts stay in Sanity's studio, linked in the menu.
 - `next.config.ts` serves every `/manager` path as `private, no-store`.
 
