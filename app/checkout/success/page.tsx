@@ -15,7 +15,7 @@ export default async function SuccessPage({
 
   switch (result.kind) {
     case 'succeeded':
-      return <PaymentConfirmedView paymentIntentId={paymentIntentId} receipt={result.receipt} />
+      return <PaymentConfirmedView receipt={result.receipt} />
     case 'verificationFailed':
       return <PaymentVerificationFailed paymentIntentId={paymentIntentId} />
     case 'declined':

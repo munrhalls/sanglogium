@@ -6,7 +6,6 @@ import { Montserrat } from "next/font/google";
 
 // Global Components
 import { StoreShellView } from "@/features/shell/server";
-import GoogleAnalytics from "@/platform/analytics/GoogleAnalytics";
 import { getCatalogueForNavigation } from "@/features/catalogue/server";
 import { AuthHintScript } from "@/features/auth";
 
@@ -96,7 +95,6 @@ export default function RootLayout({
         )}
       >
         <StoreShellView catalogueDataRaw={catalogueDataRaw}>{children}</StoreShellView>
-        <GoogleAnalytics />
       </body>
     </html>
   );

@@ -5,7 +5,7 @@ import { createStore } from '@/features/checkout/adapters/turso/store'
 import { checkoutPay } from '@/features/checkout/commands/checkoutPay'
 import { getReceipt } from '@/features/checkout/queries/getReceipt'
 import { withStockCounts } from '@/features/checkout/commands/withStockCounts'
-import { hashIp } from '@/features/checkout/core/rules/ipHash'
+import { hashIp } from '@/platform/utils/ipHash'
 import { syncOrder } from '@/features/checkout/commands/syncOrder'
 import { world, START } from './fixture.mjs'
 

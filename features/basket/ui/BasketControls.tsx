@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { useShallow } from 'zustand/shallow';
 import { ShoppingCart } from "@phosphor-icons/react";
 import useBasketStore from "@/features/basket/state/basketStore";
+import { sendVisit } from "@/features/analytics";
 
 interface BasketControlsProps {
   productId: string;
@@ -75,6 +76,7 @@ export function BasketControls({
   const handleAdd = () => {
     swapping.current = true;
     addProduct(productId);
+    sendVisit({ did: "basket", productId });
   };
 
   const handleIncrement = () => {
