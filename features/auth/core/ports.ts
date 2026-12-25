@@ -14,6 +14,7 @@ export type OrderLifecycle = {
     userId: string,
     verifiedEmail: string
   ) => Promise<{ linked: number }>;
+  moveOrders: (from: string, to: string) => Promise<void>;
 };
 
 export type AuthEmails = {

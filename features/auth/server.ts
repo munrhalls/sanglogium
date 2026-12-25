@@ -26,6 +26,8 @@ const orders: OrderLifecycle = {
   anonymizeUserOrders,
   hasOpenOrders,
   mergeGuestOrders,
+  // Loaded only when an email changes, so a plain sign-in does not carry the checkout's code.
+  moveOrders: async (from, to) => (await import('@/features/checkout/server')).moveOrders(from, to),
 };
 
 const emails: AuthEmails = {
