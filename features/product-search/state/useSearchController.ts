@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import type { AutocompleteProduct } from "@/features/product-search/core/types/searchTypes";
 import { addRecentSearch } from "./recentSearches";
 import { productHref, searchHref } from "@/features/product-search/url/searchLinks";
-import { isTooShort } from "@/features/product-search/core/rules/searchText";
+import { MIN_QUERY_LENGTH, isTooShort } from "@/features/product-search/core/rules/searchText";
 import { buildSuggestionEntries } from "@/features/product-search/core/rules/suggestionEntries";
 import type { SuggestionEntry } from "@/features/product-search/core/rules/suggestionEntries";
 
@@ -117,6 +117,7 @@ export function useSearchController({
         setResults([]);
         setIsFetching(false);
         setHasError(true);
+        setActiveIndex(-1);
       }
     }, DEBOUNCE_MS);
 
@@ -161,7 +162,8 @@ export function useSearchController({
   const submit = useCallback(
     (term?: string): boolean => {
       const value = (term ?? query).trim();
-      if (isTooShort(value)) return false;
+      // Not isTooShort: words in another script, or "c#", open the page that says what search reads.
+      if (value.length < MIN_QUERY_LENGTH) return false;
       addRecentSearch(value);
       setEditing(false);
       go(searchHref(value));

@@ -56,7 +56,7 @@ run(async () => {
   const product = { _id: 'zyxwv-flood', name: 'Zyxwv Flood', sku: 'ZYX-1', brand: null, price_data: { currency: 'usd', unit_amount: 100 }, slug: { current: 'zyxwv-flood' }, image: null, catalogueLocationKeys: [], availableStock: 1, stock: 1, reservedStock: 0 }
   globalThis.__searchRead = async (query) => {
     reads += 1
-    if (/^\s*count\(/.test(query)) return 1
+    if (/"brand": brand->name \}\s*$/.test(query)) return [product]
     if (/\]\._id\s*$/.test(query)) return [product._id]
     return /match \$query\b/.test(query) ? [product] : null
   }
