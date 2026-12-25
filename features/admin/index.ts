@@ -1,3 +1,5 @@
-export { PaymentsWithoutOrderTable } from "./ui/PaymentsWithoutOrderTable";
-export { PaidOrdersTable } from "./ui/PaidOrdersTable";
-export { AddUnitsForm } from "./ui/AddUnitsForm";
+export { AdminShell } from "./ui/AdminShell";
+export { ClosedDoor } from "./ui/ClosedDoor";
+export { OrdersBoard } from "./ui/OrdersBoard";
+export { PaymentsWithoutOrder } from "./ui/PaymentsWithoutOrder";
+export { StockBoard } from "./ui/StockBoard";

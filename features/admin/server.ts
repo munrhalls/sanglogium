@@ -4,7 +4,6 @@ import { notFound } from "next/navigation";
 import { getSignInFacts } from "@/features/auth/server";
 import type { PaidOrder } from "@/features/checkout";
 import {
-  addUnits as addCheckoutUnits,
   buyers,
   confirmPayment,
   markSent,
@@ -79,12 +78,4 @@ export const getStock = async (): Promise<StockRow[] | null> => {
 export const setShelf = async (offerId: string, seen: number, count: number) => {
   await requireOwner();
   return setCheckoutShelf(offerId, seen, count);
-};
-
-export const getPaidOrders = getOrders;
-
-// Returns the offer's free units after the change.
-export const addUnits = async (offerId: string, n: number): Promise<number> => {
-  await requireOwner();
-  return addCheckoutUnits(offerId, n);
 };
