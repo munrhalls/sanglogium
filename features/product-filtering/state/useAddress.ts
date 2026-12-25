@@ -36,9 +36,13 @@ export function useAddress(model: ControlModel): { state: UrlState; write: (chan
     (change: AddressChange) => {
       const next = change(contract, lastWritten ?? current);
       lastWritten = next;
+      const href = `${pathname}${next}`;
       startTransition(() => {
         showAddress(next);
-        router.push(`${pathname}${next}`, { scroll: false });
+        // Next.js 15.5 forgets `scroll: false` when it answers a push from its copy of the bare path, and the page jumps to its top.
+        // Asking for the exact address first gives the push its own answer; it is the same one request.
+        router.prefetch(href);
+        router.push(href, { scroll: false });
       });
     },
     [contract, current, pathname, router, showAddress],
