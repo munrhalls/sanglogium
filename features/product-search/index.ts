@@ -8,4 +8,4 @@ export { SearchFieldDesktop } from './ui/field/SearchFieldDesktop';
 export { SearchSheet } from './ui/field/SearchSheet';
 export { useSearchController } from './state/useSearchController';
 export { useSearchOverlay } from './state/useSearchOverlay';
-export { fetchSearchSuggestionsAction } from './actions/fetchSearchSuggestionsAction';
+export { fetchSearchSuggestions } from './state/fetchSearchSuggestions';
