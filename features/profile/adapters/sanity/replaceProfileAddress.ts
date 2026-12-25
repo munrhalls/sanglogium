@@ -9,9 +9,11 @@ export async function replaceProfileAddress(
   addressKey: string,
   address: { _key: string } & Address,
 ): Promise<boolean> {
-  const profile = await backendClient
-    .patch(profileId)
-    .set({ [`addresses[_key=="${addressKey}"]`]: address })
-    .commit<{ addresses?: { _key: string }[] }>();
-  return profile.addresses?.some((saved) => saved._key === addressKey) ?? false;
+  const [profile] = await backendClient
+    .transaction()
+    // Setting an entry of a list that does not exist yet would make Sanity create something that is not a list.
+    .patch(profileId, (patch) => patch.setIfMissing({ addresses: [] }))
+    .patch(profileId, (patch) => patch.set({ [`addresses[_key=="${addressKey}"]`]: address }))
+    .commit<{ addresses: { _key: string }[] }>({ returnDocuments: true });
+  return profile.addresses.some((saved) => saved._key === addressKey);
 }

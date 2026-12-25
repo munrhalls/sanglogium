@@ -30,7 +30,8 @@ export function toOrderDetail(order: PaidOrder): OrderDetail {
       subtotal: line.unitGrosz * line.qty,
     })),
     shippingAddress: { name: order.name, line1: `${street} ${streetNumber}`, postalCode, city, country: regionCode, phone: order.phone },
-    shippingMethod: { name: order.shipMethod },
+    // The code of the delivery service starts with the courier: "dpd_dpdclassic".
+    shippingMethod: { name: order.shipMethod.split("_")[0].toUpperCase() },
     pricing: { subtotal, shipping: order.totalGrosz - subtotal, total: order.totalGrosz, currency: "PLN" },
   };
 }

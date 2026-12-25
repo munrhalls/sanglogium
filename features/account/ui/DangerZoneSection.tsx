@@ -26,10 +26,9 @@ export default function DangerZoneSection({ hasPassword }: { hasPassword: boolea
 
         <div>
           {done ? (
-            <p className="text-sm text-error-500">
-              Check your email and open the link we sent to finish deleting your
-              account. Open it in this browser. This cannot be undone.
-            </p>
+            <FormMessage kind="info">
+              Check your email and open the link we sent to finish deleting your account. Open it in this browser. This cannot be undone.
+            </FormMessage>
           ) : !showDeleteConfirm ? (
             <button
               type="button"
