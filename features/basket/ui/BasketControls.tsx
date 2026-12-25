@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useRef } from "react";
+
 import { useShallow } from 'zustand/shallow';
 import { ShoppingCart } from "@phosphor-icons/react";
 import useBasketStore from "@/features/basket/state/basketStore";
@@ -56,8 +58,21 @@ export function BasketControls({
   const isInBasket = !!basketItem;
   const storeQuantity = basketItem?.quantity || 0;
   const quantity = displayQuantity !== undefined ? displayQuantity : storeQuantity;
+  const soldOut = maxQuantity !== undefined && maxQuantity <= 0;
+
+  // Adding swaps the button for the stepper, and stepping down to none swaps it back:
+  // keep the keyboard focus on this control.
+  const addRef = useRef<HTMLButtonElement>(null);
+  const stepperRef = useRef<HTMLDivElement>(null);
+  const swapping = useRef(false);
+  useEffect(() => {
+    if (!swapping.current) return;
+    swapping.current = false;
+    (isInBasket ? stepperRef.current : addRef.current)?.focus({ preventScroll: true });
+  }, [isInBasket]);
 
   const handleAdd = () => {
+    swapping.current = true;
     addProduct(productId);
   };
 
@@ -74,6 +89,7 @@ export function BasketControls({
       }
     } else {
       // On product page, decrement to 0 removes item
+      if (quantity <= 1) swapping.current = true;
       decrementQuantity(productId);
     }
   };
@@ -85,22 +101,31 @@ export function BasketControls({
   if (!isInBasket) {
     return (
       <button
+        ref={addRef}
         onClick={handleAdd}
         data-testid={`add-to-basket-${productId}`}
         type="button"
-        className={addClassName || "btn-cart"}
+        disabled={soldOut}
+        className={`${addClassName || "btn-cart"} disabled:cursor-not-allowed disabled:opacity-50`}
       >
         <ShoppingCart size={addClassName ? 14 : 16} />
-        <span>{label}</span>
+        <span>{soldOut ? "Sold out" : label}</span>
       </button>
     );
   }
 
   return (
     <div className={`flex items-center ${fullWidth ? "w-full" : ""} ${wrapperClassName || ""}`}>
-      <div className={`flex items-center ${fullWidth ? "w-full" : ""}`}>
+      <div
+        ref={stepperRef}
+        role="group"
+        tabIndex={-1}
+        aria-label={name ? `Quantity of ${name}` : "Quantity"}
+        className={`flex items-center ${fullWidth ? "w-full" : ""}`}
+      >
         <button
           onClick={handleDecrement}
+          aria-label={name ? `Remove one ${name}` : "Remove one"}
           data-testid={`decrement-${productId}`}
           type="button"
           disabled={isBasketPage && quantity <= 1}
@@ -108,9 +133,10 @@ export function BasketControls({
         >
           −
         </button>
-        <span data-testid="quantity-display" className={`${stepperCellClass} border-r-0 border-l-0`}>{quantity}</span>
+        <span data-testid="quantity-display" aria-live="polite" className={`${stepperCellClass} border-r-0 border-l-0`}>{quantity}</span>
         <button
           onClick={handleIncrement}
+          aria-label={name ? `Add one more ${name}` : "Add one more"}
           data-testid={`increment-${productId}`}
           type="button"
           disabled={maxQuantity !== undefined && quantity >= maxQuantity}
