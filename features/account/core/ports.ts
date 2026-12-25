@@ -15,6 +15,10 @@ export type AddressBookPorts = {
   getUserAddresses: (authId: string) => Promise<UserAddressesProfile | null>;
 };
 
+export type SignInPorts = {
+  getSession: () => Promise<{ userId: string; user: { name: string; email: string } } | null>;
+};
+
 export type OrderHistoryPorts = {
   getUserOrders: (userId: string) => Promise<UserOrderSummary[]>;
   getUserOrderByNumber: (
