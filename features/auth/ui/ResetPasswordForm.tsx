@@ -1,123 +1,104 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { authClient } from "@/features/auth/state/authClient";
+import { useSubmit } from "@/platform/utils/useSubmit";
+import { FormMessage } from "@/platform/design/ui/FormMessage";
 
 export default function ResetPasswordForm() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const token = searchParams.get("token");
-  const callbackError = searchParams.get("error");
 
-  const [state, formAction, isPending] = useActionState(
-    async (_prevState: unknown, formData: FormData) => {
-      if (!token) {
-        return { error: "Invalid or missing reset token. Please request a new link." };
-      }
-
-      const password = formData.get("password") as string;
-      const confirmPassword = formData.get("confirmPassword") as string;
-
-      if (password !== confirmPassword) {
-        return { error: "Passwords do not match." };
-      }
-
-      const result = await authClient.resetPassword({
-        newPassword: password,
-        token,
-      });
-
-      if (result.error) {
-        return { error: result.error.message };
-      }
-
-      return { success: true };
-    },
-    null
-  );
+  const [linkUsedUp, setLinkUsedUp] = useState(!token || searchParams.get("error") !== null);
+  const reset = useSubmit(async (form) => {
+    const password = String(form.get("password"));
+    if (password !== String(form.get("confirmPassword"))) return "Passwords do not match.";
+    const { error } = await authClient.resetPassword({ newPassword: password, token: token ?? "" });
+    if (error?.code === "INVALID_TOKEN") {
+      setLinkUsedUp(true);
+      return "This link does not work any more.";
+    }
+    return error ? error.message ?? "The password could not be changed. Please try again." : null;
+  });
 
   useEffect(() => {
-    if (state?.success) {
+    if (reset.done) {
       const timer = setTimeout(() => {
         router.push("/sign-in");
       }, 3000);
       return () => clearTimeout(timer);
     }
-  }, [state, router]);
+  }, [reset.done, router]);
 
   return (
     <div className="card-base w-full max-w-[440px]">
       <h1 className="type-section-hed mb-6">Set New Password</h1>
 
-      {!token && (
-        <div className="mb-4 rounded border border-error-500 bg-error-500/10 p-3 text-error-500 type-caption">
-          Invalid or missing reset token.{" "}
-          <Link href="/forgot-password" className="underline">
-            Request a new link
-          </Link>
-        </div>
+      {linkUsedUp ? (
+        <>
+          <FormMessage kind="error">
+            This link has expired or was already used.{" "}
+            <Link href="/forgot-password" className="underline">
+              Request a new link
+            </Link>
+          </FormMessage>
+        </>
+      ) : (
+        <>
+          {reset.error && <FormMessage kind="error">{reset.error}</FormMessage>}
+
+          {reset.done && (
+            <FormMessage kind="success">
+              Password reset successfully. Redirecting to sign in...
+            </FormMessage>
+          )}
+
+          <form onSubmit={reset.onSubmit} className="space-y-4">
+            <div>
+              <label htmlFor="password" className="type-caption text-text-caption mb-1 block">
+                New Password
+              </label>
+              <input
+                id="password"
+                name="password"
+                type="password"
+                required
+                minLength={8}
+                maxLength={128}
+                autoComplete="new-password"
+                className="input-field"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="confirmPassword" className="type-caption text-text-caption mb-1 block">
+                Confirm New Password
+              </label>
+              <input
+                id="confirmPassword"
+                name="confirmPassword"
+                type="password"
+                required
+                minLength={8}
+                maxLength={128}
+                autoComplete="new-password"
+                className="input-field"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={reset.pending || reset.done}
+              className="btn-primary w-full py-3"
+            >
+              {reset.pending ? "Resetting..." : "Reset Password"}
+            </button>
+          </form>
+        </>
       )}
-
-      {callbackError && (
-        <div className="mb-4 rounded border border-error-500 bg-error-500/10 p-3 text-error-500 type-caption">
-          Invalid or expired reset token.{" "}
-          <Link href="/forgot-password" className="underline">
-            Request a new link
-          </Link>
-        </div>
-      )}
-
-      {state?.error && (
-        <div className="mb-4 rounded border border-error-500 bg-error-500/10 p-3 text-error-500 type-caption">
-          {state.error}
-        </div>
-      )}
-
-      {state?.success && (
-        <div className="mb-4 rounded border border-success-500 bg-success-500/10 p-3 text-success-500 type-caption">
-          Password reset successfully. Redirecting to sign in...
-        </div>
-      )}
-
-      <form action={formAction} className="space-y-4">
-        <div>
-          <label htmlFor="password" className="type-caption text-text-caption mb-1 block">
-            New Password
-          </label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            required
-            minLength={8}
-            className="input-field"
-          />
-        </div>
-
-        <div>
-          <label htmlFor="confirmPassword" className="type-caption text-text-caption mb-1 block">
-            Confirm New Password
-          </label>
-          <input
-            id="confirmPassword"
-            name="confirmPassword"
-            type="password"
-            required
-            minLength={8}
-            className="input-field"
-          />
-        </div>
-
-        <button
-          type="submit"
-          disabled={isPending || !token || state?.success}
-          className="btn-primary w-full py-3"
-        >
-          {isPending ? "Resetting..." : "Reset Password"}
-        </button>
-      </form>
 
       <p className="mt-4 text-center type-body">
         <Link href="/sign-in" className="text-text-accent underline hover:text-text-primary">

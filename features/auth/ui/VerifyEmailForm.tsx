@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { safeReturnPath } from "@/features/auth/core/rules/returnPath";
+import { AFTER_VERIFYING } from "@/features/auth/core/definitions/afterVerifying";
 
 export default function VerifyEmailForm() {
   const searchParams = useSearchParams();
@@ -20,9 +22,9 @@ export default function VerifyEmailForm() {
     setStatus("redirecting");
     // Redirect to Better Auth's verification endpoint.
     // Better Auth validates the token server-side and redirects to baseURL on success.
-    const callbackURL = encodeURIComponent("/sign-in?verified=true&merge=1");
-    window.location.href = `/api/auth/verify-email?token=${encodeURIComponent(token)}&callbackURL=${callbackURL}`;
-  }, [token]);
+    const next = safeReturnPath(searchParams.get("callbackURL"), AFTER_VERIFYING);
+    window.location.href = `/api/auth/verify-email?token=${encodeURIComponent(token)}&callbackURL=${encodeURIComponent(next)}`;
+  }, [token, searchParams]);
 
   if (status === "error" || !token) {
     return (
