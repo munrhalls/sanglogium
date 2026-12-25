@@ -16,11 +16,13 @@ const NOW = "2026-12-20T15:00:00+01:00";
 const TODAY = "2026-12-20";
 const KEEP_ALL = "2000-01-01";
 
+const TOYS = Array.from({ length: 60 }, (_, i) => ({ id: `toy-${i}`, slug: `toy-${i}`, name: `Toy ${i}` }));
 const GOODS = [
   { id: "kite", slug: "paper-kite", name: "Paper kite" },
   { id: "drum", slug: "tin-drum", name: "Tin drum" },
   { id: "lamp", slug: "moss-lamp", name: "Moss lamp" },
   { id: "horn", slug: "goat-horn", name: "Goat horn" },
+  ...TOYS,
 ];
 
 type Line = [id: string, qty: number, unitGrosz: number, title?: string];
@@ -156,6 +158,17 @@ test("1. money that went back counts on the day it went, whenever its order was 
   );
 });
 
+test("1. visitors of the period before show once all its days were counted, quiet days too", async () => {
+  const shop = await openShop(NOW);
+  await shop.people(2, "2026-06-20", "visit", "direct"); // counting began; nobody came on 24 June, where the 90 days before begin
+  await shop.people(3, "2026-08-01", "visit", "direct");
+  assert.equal((await shop.report()).periods[2].before.visitors, 3);
+
+  const late = await openShop(NOW);
+  await late.people(2, "2026-06-25", "visit", "direct"); // counting began one day into them
+  assert.equal((await late.report()).periods[2].before.visitors, null);
+});
+
 test("2. the sources add up to all visitors, all orders and all sales", async () => {
   const shop = await openShop(NOW);
   await shop.store.addUnits("kite", 20);
@@ -203,7 +216,8 @@ test("2. the sources add up to all visitors, all orders and all sales", async ()
       ["s05", 6, 0, 0],
       ["s06", 5, 0, 0],
       ["s07", 4, 0, 0],
-      ["everything else", 6, 1, 200],
+      ["s10", 1, 1, 200], // one visitor, but an order
+      ["everything else", 5, 0, 0],
       ["not known", 3, 2, 1200],
     ],
   );
@@ -239,6 +253,17 @@ test("3. best sellers, looked-at and not-found lists show the right rows and uni
     { what: "bagpipe", people: 3 },
     { what: "kazoo", people: 1 },
   ]);
+});
+
+test("3. a product nobody bought is listed even when 60 busier ones all sold", async () => {
+  const shop = await openShop(NOW);
+  for (const toy of TOYS) {
+    await shop.store.addUnits(toy.id, 1);
+    await shop.sell("2026-12-19T12:00:00+01:00", [[toy.id, 1, 100]]);
+    await shop.people(2, TODAY, "product", toy.slug);
+  }
+  await shop.people(1, TODAY, "product", "moss-lamp");
+  assert.deepEqual((await shop.report()).periods[0].visits?.looked?.map((row) => row.name), ["Moss lamp"]);
 });
 
 test("8. sales stay on the page when visits or product names cannot be read", async (t) => {

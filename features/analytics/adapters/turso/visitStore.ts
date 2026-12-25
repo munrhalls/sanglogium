@@ -1,12 +1,12 @@
 import type { Db, Statement, VisitStore } from "@/features/analytics/core/ports";
 import type { FactKind, People, VisitFacts } from "@/features/analytics/core/types/analyticsTypes";
-import { LONGEST_DAYS, PERIODS, ROWS_SHOWN } from "@/features/analytics/core/definitions/analyticsDefinitions";
+import { KEEP_DAYS, PERIODS, ROWS_SHOWN } from "@/features/analytics/core/definitions/analyticsDefinitions";
 import { addDays } from "@/features/analytics/core/rules/shopDay";
 
 // Top rows per period, per thing done, in the order the statements are read.
 const TOP_LIMITS: [FactKind, number][] = [
-  ["visit", 50],
-  ["product", 50],
+  ["visit", 500],
+  ["product", 200],
   ["basket", 200],
   ["missed_search", ROWS_SHOWN],
 ];
@@ -42,9 +42,10 @@ export function createVisitStore(db: Db): VisitStore {
 
     async read(today) {
       const statements: Statement[] = [
+        // Every day still kept: a quiet day must not look like the first one counted.
         {
           sql: "select did, day, count(distinct visitor) as people from visits where did in ('visit', 'product', 'basket', 'checkout') and day >= ? group by did, day",
-          args: [addDays(today, 1 - LONGEST_DAYS)],
+          args: [addDays(today, -KEEP_DAYS)],
         },
         { sql: "select order_id, source from order_sources", args: [] },
       ];
