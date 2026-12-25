@@ -9,7 +9,7 @@ const stand = pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier === '@/features/checkout/server' || specifier === '@/features/address/server') {
+    if (specifier === '@/features/checkout/server') {
       return { url: stand, shortCircuit: true }
     }
     return nextResolve(specifier, context)
