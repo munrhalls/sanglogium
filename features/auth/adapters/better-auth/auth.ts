@@ -87,10 +87,9 @@ async function emailMove(token: unknown, secret: string): Promise<{ from: string
   return payload?.updateTo ? { from: String(payload.email), to: String(payload.updateTo) } : null;
 }
 
-// Forms stop at this length; this cuts what arrives by hand.
-async function shortName(user: { name?: string }) {
-  return user.name === undefined ? undefined : { data: { name: user.name.slice(0, NAME_MAX_LENGTH) } };
-}
+// Forms stop at this length; this cuts what arrives by hand or from Google.
+const shortName = (name: string) => name.slice(0, NAME_MAX_LENGTH);
+const keepNameShort = async (user: { name?: string }) => (user.name === undefined ? undefined : { data: { name: shortName(user.name) } });
 
 export function createAuth(deps: AuthDeps) {
   return betterAuth({
@@ -142,7 +141,8 @@ export function createAuth(deps: AuthDeps) {
     sendResetPassword: deps.emails.sendResetPasswordEmail,
     resetPasswordTokenExpiresIn: 60 * 60,
     revokeSessionsOnPasswordReset: true,
-    onPasswordReset: ({ user }) => deps.emails.sendSecurityNotice({ user, url: SHOP_ADDRESS, change: "password" }),
+    // Better Auth ends the old sessions only after this returns, so a refused email must not stop it.
+    onPasswordReset: async ({ user }) => after(() => deps.emails.sendSecurityNotice({ user, url: SHOP_ADDRESS, change: "password" })),
     // The screen says the same as for a free email; only the owner's inbox tells the difference.
     onExistingUserSignUp: ({ user }) => deps.emails.sendAccountExists({ user, url: SHOP_ADDRESS }),
   },
@@ -165,7 +165,7 @@ export function createAuth(deps: AuthDeps) {
       deleteTokenExpiresIn: 60 * 60,
       sendDeleteAccountVerification: deps.emails.sendDeleteAccountVerification,
       beforeDelete: async (user) => {
-        // Sanity first: if it fails, the deletion stops and the account stays whole, so the same link works again later.
+        // Sanity first: if it fails, the account stays and the same link finishes the job later.
         try {
           await deps.orders.anonymizeUserOrders(user.id);
           await deps.profiles.deleteUserProfile(user.id);
@@ -182,8 +182,8 @@ export function createAuth(deps: AuthDeps) {
   databaseHooks: {
     user: {
       update: {
-        before: shortName,
-        after: async (user, ctx) => {
+        before: keepNameShort,
+        after: async (user) => {
           try {
             await deps.profiles.syncUserProfile(user);
           } catch (error) {
@@ -194,19 +194,6 @@ export function createAuth(deps: AuthDeps) {
           }
 
           if (!user.emailVerified || !user.email) return;
-
-          // The orders paid at checkout are found by the account's confirmed email, so they move with it.
-          const move = await emailMove(ctx?.query?.token, ctx?.context.secret ?? "");
-          if (move && move.to === user.email) {
-            try {
-              await deps.orders.moveOrders(move.from, move.to);
-            } catch (error) {
-              console.error("[AUTH] HOOK FAILED: orders did not move to the new email.", {
-                authId: user.id,
-                error: error instanceof Error ? error.message : String(error),
-              });
-            }
-          }
 
           try {
             const { linked } = await deps.orders.mergeGuestOrders(
@@ -229,7 +216,7 @@ export function createAuth(deps: AuthDeps) {
         },
       },
       create: {
-        before: shortName,
+        before: keepNameShort,
         after: async (user) => {
           after(async () => {
           try {
@@ -263,10 +250,30 @@ export function createAuth(deps: AuthDeps) {
   },
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path === "/sign-up/email" && typeof ctx.body?.name === "string") {
+        // Cut before the answer is made: for a taken email Better Auth makes one up, and it must not differ from a real one.
+        return { context: { body: { ...ctx.body, name: shortName(ctx.body.name) } } };
+      }
       if (ctx.path === "/verify-email") {
-        // A change-email link works only in a browser signed in to the account it changes.
         const move = await emailMove(ctx.query?.token, ctx.context.secret);
-        if (move && !(await getSessionFromCtx(ctx))) throw ctx.redirect("/sign-in?returnTo=%2Faccount&notice=open-again");
+        if (!move) return;
+        // A change-email link works only in a browser signed in to the account it changes.
+        const session = await getSessionFromCtx(ctx);
+        if (!session) throw ctx.redirect("/sign-in?returnTo=%2Faccount&notice=open-again");
+        // Opened a second time: the change is already made.
+        if (session.user.email === move.to) throw ctx.redirect("/account?emailChanged=true");
+        // Another account's link: Better Auth refuses it.
+        if (session.user.email !== move.from) return;
+        if (await ctx.context.internalAdapter.findUserByEmail(move.to)) throw ctx.redirect("/account?notice=email-taken");
+        // The orders paid at checkout are found by the account's confirmed email, so they move with it.
+        // They move first: if that fails nothing has changed, and the same link does it all a little later.
+        await deps.orders.moveOrders(move.from, move.to).catch((error) => {
+          console.error("[AUTH] email change stopped, the orders did not move.", {
+            authId: session.user.id,
+            error: error instanceof Error ? error.message : String(error),
+          });
+          throw ctx.redirect("/account?notice=email-try-again");
+        });
         return;
       }
       if (ctx.path === "/reset-password") {
