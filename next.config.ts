@@ -38,7 +38,8 @@ const nextConfig: NextConfig = {
     // times in every document and prefetch (97 KB inline plus 3 x 92 KB), and
     // one cacheable CSS file costs less.
     optimizeCss: false,
-    optimizePackageImports: ["@phosphor-icons/react"],
+    // next-sanity: keep its unused client components out of page JavaScript.
+    optimizePackageImports: ["@phosphor-icons/react", "next-sanity"],
     // Category pages render per request (they read searchParams), and the default dynamic
     // staleTime is 0 -- so browser Back/Forward never hits the client Router
     // Cache, always re-triggers loading.tsx's short skeleton, and the page's
