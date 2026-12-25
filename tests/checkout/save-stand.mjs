@@ -61,8 +61,3 @@ export async function getShippingRates(input) {
   rateAsks.push(structuredClone(input))
   return rates
 }
-
-// Only the old shop calls this; the task that removes the registry check removes it too.
-export async function checkAddress(address) {
-  return { status: 'ACCEPT', address }
-}
