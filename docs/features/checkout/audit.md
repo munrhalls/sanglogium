@@ -50,6 +50,23 @@ What holds without change: only Stripe's own record marks an order paid (4); the
 | 20 | One Turnstile pass lets a script try many cards on one payment | 6 | card testing | accepted: 3DS on every card and Stripe's Radar; a per-payment cap stays a later step |
 | 21 | Not provisioned (schema, stock, Turnstile, secrets, Stripe's webhook endpoint is disabled today) and not deployed | 14 | not live | the owner: one approval for the production writes, then the deploy (README, "Set up once") |
 
+## The address and shipping steps (2026-12-25)
+
+Found on a production build in a real browser, with the live carrier and the live registry. Fixed in PR 349.
+
+| # | Finding | Effect | Fix |
+|---|---|---|---|
+| 22 | The registry check refused 24 of 28 real addresses, and accepted the phone "abc" and an address in Germany | buyer cannot finish; order unshippable | the check is gone; one rule refuses only what is surely wrong, in the address step and at Pay |
+| 23 | Two parcel lockers and an access point were offered, and an order cannot name the point | order unshippable | only services to the door are offered |
+| 24 | A carrier outage and a refused login read "No shipping options are available." | buyer cannot finish | an outage is an error with a sentence and another try |
+| 25 | Refusals of the shipping choice were thrown, and a production build replaces their text | buyer cannot finish | they are returned as sentences, and the list shows the new prices |
+| 26 | Three units were quoted at the size of one, and one line of 27 kg as one box | money | one packing rule by unit, for the basket and the checkout |
+| 27 | The basket's estimate said "Calculating..." for ever after an outage or for a buyer abroad, whose location went to a third party | buyer annoyed; privacy | it ends in a price or "Calculated at checkout"; no location lookup |
+| 28 | The saved service name came from the browser | order wrong | it comes from the carrier's answer |
+| 29 | The address form had no field names for a screen reader, and wrote the address to the browser console | access; privacy | labelled fields, faults beside them, no log |
+| 30 | "Saved addresses for faster checkout" did nothing | buyer annoyed | a signed-in buyer's saved address is filled in |
+| 31 | A press on the address form before the page's code had loaded put the whole address into the page's URL | privacy | React keeps the press and runs it once the code is there |
+
 ## How the fixes were proven
 Each behavior fix landed with its proof bullet first (proofs.md), written by an executor that saw only proofs.md. Before the fixes, `npm run proof:checkout` gave 69 passes and 11 failures, exactly the new behaviors; after them, 85 + 3 passes, twice in a row. All 15 schema and store safeguards, broken one at a time in a scratch copy, still turn proofs red. The admin proof, failing since the move to Workers, passes again, twice with the same output.
 Questions 1 and 8 stay below 9 because the pages ran for nobody yet: the agent may not run a dev server or a browser, so the owner's one live check is still to come.

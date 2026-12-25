@@ -201,6 +201,6 @@ Cannot lie: every refusal is one change away from the complete call that succeed
 - Card data never reaches us: Stripe's iframe holds it; no input type or table of ours has a card field.
 - After paying, the browser empties only its own session: no database and no Stripe write; seen in the live check.
 - The Sanity write of the stock counts itself (proof 18 shows what is handed to it): display only, never read by Pay; seen in the live check.
-- The address step's email field: a form, seen in the live check.
+- The address and shipping pages themselves: forms, seen in the live check. What they save is proven by `save` and `rates`.
 - Production runs the same engine over HTTP: the proofs use the same client library in memory, and no rule relies on foreign keys, whose setting may differ.
 - Free-plan limits and the webhook's event list: provider settings, not code.
