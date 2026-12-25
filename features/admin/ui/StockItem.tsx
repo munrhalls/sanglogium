@@ -3,24 +3,20 @@
 import { useState, useTransition } from "react";
 import { setShelfAction } from "@/features/admin/actions/setShelfAction";
 import type { Answer, StockRow } from "@/features/admin/core/types/adminTypes";
-import { ask, NO_ANSWER } from "@/features/admin/state/ask";
+import { ask } from "@/features/admin/state/ask";
 
-export function StockItem({ row, onAnswer }: { row: StockRow; onAnswer: (answer: Answer) => void }) {
+// onAnswer gets null when no answer came back.
+export function StockItem({ row, onAnswer }: { row: StockRow; onAnswer: (answer: Answer | null) => void }) {
   const [count, setCount] = useState("");
-  // What the shelf held when this row came up, until the shop answers about it. Saving another product refreshes
-  // this row too, and a count made before that must still be refused once.
-  const [opened, setOpened] = useState<number | null>(row.shelf);
   const [busy, startSaving] = useTransition();
   const forSale = row.shelf - row.reserved;
 
   const save = () => {
     if (busy) return;
     startSaving(async () => {
-      const answer = await ask(() => setShelfAction(row.id, opened ?? row.shelf, count));
-      if (answer) setOpened(null);
+      const answer = await ask(() => setShelfAction(row.id, row.shelf, count));
       if (answer?.ok) setCount("");
-      const { ok, text } = answer ?? NO_ANSWER;
-      onAnswer({ ok, text: `${row.name}: ${text}` });
+      onAnswer(answer);
     });
   };
 
@@ -37,7 +33,7 @@ export function StockItem({ row, onAnswer }: { row: StockRow; onAnswer: (answer:
           <span>
             Counted<span className="sr-only"> on the shelf, {row.name}</span>
           </span>
-          <input value={count} onChange={(event) => setCount(event.target.value)} inputMode="numeric" maxLength={5} required autoComplete="off" className="input-field w-24" />
+          <input value={count} onChange={(event) => setCount(event.target.value)} inputMode="numeric" maxLength={5} pattern="\s*\d{1,5}\s*" title="A whole number of units, 0 or more" required autoComplete="off" className="input-field w-24" />
         </label>
         <button type="submit" aria-disabled={busy} className="btn-secondary px-4 py-3 aria-disabled:opacity-40">
           {busy ? "Saving…" : "Save"}
