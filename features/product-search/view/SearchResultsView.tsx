@@ -1,5 +1,6 @@
 import React from 'react';
 import { SearchEmpty } from '@/features/product-search/ui/results/SearchEmpty';
+import { SearchError } from '@/features/product-search/ui/results/SearchError';
 import { SearchPagination } from '@/features/product-search/ui/results/SearchPagination';
 import { SearchSort } from '@/features/product-search/ui/results/SearchSort';
 import { SearchCategoryChips } from '@/features/product-search/ui/results/SearchCategoryChips';
@@ -14,12 +15,14 @@ interface SearchResultsProps {
 }
 
 export async function SearchResultsView({ resultsPromise, cardAction, query }: SearchResultsProps) {
-  const { products, totalCount, unfilteredCount, filter, category, categoryCounts, allCategoriesCount, failed } =
+  const { products, page, problem, totalCount, unfilteredCount, filter, category, categoryCounts, allCategoriesCount } =
     await resultsPromise;
+
+  if (problem === 'failed' || problem === 'limited') return <SearchError problem={problem} />;
 
   // Nothing matches the words at all (filters can't be the cause).
   if (unfilteredCount === 0 || !filter) {
-    return <SearchEmpty query={query} counted={!failed} />;
+    return <SearchEmpty query={query} tooShort={problem === 'too-short'} />;
   }
 
   const hasPanel = filter.panel.sections.length > 0;
@@ -60,7 +63,7 @@ export async function SearchResultsView({ resultsPromise, cardAction, query }: S
         ) : (
           <>
             <ProductGrid products={products} cardAction={cardAction} />
-            <SearchPagination totalCount={totalCount} />
+            <SearchPagination totalCount={totalCount} page={page} />
           </>
         )}
       </div>
