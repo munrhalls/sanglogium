@@ -28,7 +28,7 @@ export function Pagination(props: PaginationProps) {
   return <PaginationLinks {...props} query={searchParams.toString()} />;
 }
 
-// The list whose page link was just used. That link may be gone on the new page (the last page has no Next), so the focus goes to the new page's number instead.
+// The page a page link was just used for, until the next list page shows. That link may be gone on it (the last page has no Next), so the focus goes to the new page's number instead.
 let turned: string | null = null;
 
 interface PaginationLinksProps extends PaginationProps {
@@ -38,15 +38,15 @@ interface PaginationLinksProps extends PaginationProps {
 export function PaginationLinks({ currentPage, totalPages, totalCount, perPage = 24, query }: PaginationLinksProps) {
   const pathname = usePathname();
   const current = useRef<HTMLSpanElement>(null);
-  const turn = () => {
-    turned = pathname;
+  const here = `${pathname} ${currentPage}`;
+  const turnTo = (page: number) => () => {
+    turned = `${pathname} ${page}`;
   };
 
   useLayoutEffect(() => {
-    if (turned !== pathname) return;
+    if (turned === here) current.current?.focus({ preventScroll: true });
     turned = null;
-    current.current?.focus({ preventScroll: true });
-  }, [currentPage, pathname]);
+  }, [here]);
 
   const startItemFallback = totalCount === 0 ? 0 : (currentPage - 1) * perPage + 1;
   const endItemFallback = Math.min(currentPage * perPage, totalCount);
@@ -105,7 +105,7 @@ export function PaginationLinks({ currentPage, totalPages, totalCount, perPage =
 
       <div className="flex items-center justify-center gap-2">
         {hasPrev ? (
-          <Link href={hrefFor(currentPage - 1)} rel="prev" aria-label="Previous page" className={`${baseItem} ${inactive}`} onNavigate={turn}>
+          <Link href={hrefFor(currentPage - 1)} rel="prev" aria-label="Previous page" className={`${baseItem} ${inactive}`} onNavigate={turnTo(currentPage - 1)}>
             Prev
           </Link>
         ) : (
@@ -139,7 +139,7 @@ export function PaginationLinks({ currentPage, totalPages, totalCount, perPage =
               href={hrefFor(page)}
               aria-label={`Go to page ${page}`}
               className={`${baseItem} ${inactive}${wideOnly(page)}`}
-              onNavigate={turn}
+              onNavigate={turnTo(page)}
             >
               {page}
             </Link>
@@ -147,7 +147,7 @@ export function PaginationLinks({ currentPage, totalPages, totalCount, perPage =
         )}
 
         {hasNext ? (
-          <Link href={hrefFor(currentPage + 1)} rel="next" aria-label="Next page" className={`${baseItem} ${inactive}`} onNavigate={turn}>
+          <Link href={hrefFor(currentPage + 1)} rel="next" aria-label="Next page" className={`${baseItem} ${inactive}`} onNavigate={turnTo(currentPage + 1)}>
             Next
           </Link>
         ) : (
