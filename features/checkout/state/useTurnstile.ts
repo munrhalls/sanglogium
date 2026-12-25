@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 const SCRIPT_URL = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+const TOKEN_WAIT_MS = 10_000;
 
 type Turnstile = {
   render: (
@@ -43,37 +44,71 @@ function loadTurnstile(): Promise<Turnstile> {
   return loading;
 }
 
+type CheckAnswer = { token: string } | { token: null; reason: "blocked" | "unanswered" };
+
 // The widget drawn into containerRef. A token is single-use: reset() after sending one.
 export function useTurnstile(siteKey: string) {
   const containerRef = useRef<HTMLDivElement>(null);
   const widgetId = useRef<string | null>(null);
-  const [token, setToken] = useState("");
+  const token = useRef("");
+  const waiting = useRef<((token: string) => void) | null>(null);
 
-  useEffect(() => {
-    let gone = false;
-    loadTurnstile()
-      .then((turnstile) => {
-        if (gone || !containerRef.current) return;
-        widgetId.current = turnstile.render(containerRef.current, {
-          sitekey: siteKey,
-          theme: "dark",
-          callback: setToken,
-          "expired-callback": () => setToken(""),
-          "error-callback": () => setToken(""),
-        });
-      })
-      .catch((error) => console.error(error));
-    return () => {
-      gone = true;
-      if (widgetId.current) window.turnstile?.remove(widgetId.current);
-      widgetId.current = null;
-    };
+  // Draws the widget once. getToken calls it again when the first load failed.
+  const draw = useCallback(async () => {
+    const turnstile = await loadTurnstile();
+    if (widgetId.current || !containerRef.current) return;
+    widgetId.current = turnstile.render(containerRef.current, {
+      sitekey: siteKey,
+      theme: "dark",
+      callback: (next) => {
+        token.current = next;
+        waiting.current?.(next);
+      },
+      "expired-callback": () => {
+        token.current = "";
+      },
+      "error-callback": () => {
+        token.current = "";
+      },
+    });
   }, [siteKey]);
 
+  useEffect(() => {
+    draw().catch((error) => console.error(error));
+    return () => {
+      if (widgetId.current) window.turnstile?.remove(widgetId.current);
+      widgetId.current = null;
+      token.current = "";
+    };
+  }, [draw]);
+
+  // The token as soon as there is one: the check may still be running when the buyer presses Pay.
+  const getToken = useCallback(
+    () =>
+      new Promise<CheckAnswer>((resolve) => {
+        if (token.current) {
+          resolve({ token: token.current });
+          return;
+        }
+        const finish = (answer: CheckAnswer) => {
+          clearTimeout(timer);
+          waiting.current = null;
+          resolve(answer);
+        };
+        const timer = setTimeout(
+          () => finish({ token: null, reason: widgetId.current ? "unanswered" : "blocked" }),
+          TOKEN_WAIT_MS
+        );
+        waiting.current = (next) => finish({ token: next });
+        draw().catch(() => finish({ token: null, reason: "blocked" }));
+      }),
+    [draw]
+  );
+
   const reset = useCallback(() => {
-    setToken("");
+    token.current = "";
     if (widgetId.current) window.turnstile?.reset(widgetId.current);
   }, []);
 
-  return { containerRef, token, reset };
+  return { containerRef, getToken, reset };
 }
