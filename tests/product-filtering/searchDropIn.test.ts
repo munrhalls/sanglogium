@@ -49,7 +49,7 @@ const { getFilterPanel, getFilterPanelOver } = await import('@/features/product-
 const { scopeToCategory, toFeatureProducts, buildSearchResult } = await import('@/features/product-search/core/rules/searchResults');
 const { ROOT_CATEGORIES } = await import('@/features/product-search/core/rules/searchScoring');
 const { searchTerms } = await import('@/features/product-search/core/rules/searchText');
-const { countSearchMatches, fetchMatchedProducts, fetchNarrowedIds } = await import('@/features/product-search/adapters/sanity/searchProducts');
+const { fetchMatchedProducts, fetchNames, fetchNarrowedIds } = await import('@/features/product-search/adapters/sanity/searchProducts');
 
 // The same walk as getCategoryLookup in features/catalogue/adapters/catalogue-index/catalogueIndex.ts, on the same JSON (that module cannot be loaded in plain node).
 const catalogueIndex = JSON.parse(fs.readFileSync('data/catalogue-index.json', 'utf8'));
@@ -338,12 +338,11 @@ async function question3(): Promise<{ findings: string[]; summaries: string[] }>
   const summaries: string[] = [];
   const lookup = getCategoryLookup();
   for (const word of WORDS) {
-    const terms = searchTerms(word);
-    const unfilteredCount = await countSearchMatches(terms);
-    if (unfilteredCount === null) throw new Error(`count read failed for "${word}"`);
-    if (unfilteredCount <= 30) throw new Error(`the proof's word "${word}" matches ${unfilteredCount} products (needs more than 30): pick another word`);
-    const matched = await fetchMatchedProducts(terms, Math.min(unfilteredCount, 2000));
+    const terms = searchTerms(word, await fetchNames());
+    const matched = await fetchMatchedProducts(terms);
     if (!matched) throw new Error(`matched products read failed for "${word}"`);
+    const unfilteredCount = matched.length;
+    if (unfilteredCount <= 30) throw new Error(`the proof's word "${word}" matches ${unfilteredCount} products (needs more than 30): pick another word`);
     const products = toFeatureProducts(matched);
     const empty = await getFilterPanelOver(products, { scope: 'all-products', query: '' });
     const brand = brandControlOf(empty.model);

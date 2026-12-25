@@ -2,59 +2,54 @@ import "server-only";
 
 import { sanityFetch } from '@/platform/sanity/client';
 import groq from 'groq';
-import type { AutocompleteProduct, SearchProduct, SearchTerms } from '@/features/product-search/core/types/searchTypes';
+import { wordStarts } from '@/features/product-search/core/rules/searchText';
+import type { AutocompleteProduct, NamedProduct, SearchProduct, SearchTerms } from '@/features/product-search/core/types/searchTypes';
 import type { Narrowing } from '@/features/product-filtering';
 
 const MAX_SORT_WINDOW = 2000;
+const NAMES_MAX_AGE_MS = 5 * 60_000;
 
-// GROQ has no "replace": a value is written without spaces and symbols by splitting it at each symbol the
-// catalogue's names, brands and SKUs hold today and joining the parts ("LCD-X" -> "lcdx").
-const SYMBOLS = [' ', '-', ',', '.', '(', ')', '_', '&', '/', '"', '+', "'", '|', ':', '®', '–', '№'];
-const joined = (value: string) =>
-  SYMBOLS.reduce((expr, symbol) => `array::join(string::split(${expr}, ${JSON.stringify(symbol)}), "")`, `lower(${value})`);
+const LISTED = `_type == "product" && defined(catalogueLocationKeys) && count(catalogueLocationKeys) > 0`;
 
-// The words as typed: fast; every search tries this first.
-const WORDS = `name match $query ||
+// One GROQ predicate for suggestions and results, so both see the same matched set: the words as typed, plus the products
+// they name in another spelling ($named). The suggestions score ALL of it (not just the first N by _id), which is what
+// keeps the popup's top rows equal to the results page's top rows.
+// Sanity answers all of it from its index (about 25 ms, measured). A line that rewrites a field or tests a parameter
+// ("$x != null && …") turns the index off: twenty times slower, and a product whose words sit in two specifications
+// ("balanced 4.4mm cable") is lost.
+const SEARCH_MATCH = `${LISTED} && (
+        _id in $named ||
+        name match $query ||
         name match $spacedQuery ||
         sku match $query ||
         brand._ref in *[_type == "brand" && (name match $query || name match $spacedQuery)]._id ||
         specifications[].value match $query ||
         specifications[].value match $spacedQuery ||
         overviewFields[].value match $query ||
-        overviewFields[].value match $spacedQuery`;
+        overviewFields[].value match $spacedQuery
+      )`;
 
-// The first one, two or three words may be the brand: they are matched against the brand list once and the rest against
-// the name ("Dekoni Audio Ear Pads" finds Dekoni Audio's "Ear Pads for …").
-const BRAND_THEN_NAME = [1, 2, 3]
-  .map((k) => `($brand${k} != null && brand._ref in *[_type == "brand" && name match $brand${k}]._id && name match $rest${k})`)
-  .join(' ||\n        ');
+let names: { readAt: number; products: NamedProduct[] } | undefined;
 
-// Spaces, symbols and the line between brand and name ignored. Slower than WORDS (about 0.2 s per search, measured), so it
-// is added only when WORDS finds nothing (the queries set terms.loose). It never looks up each product's brand (brand->name):
-// that lookup is what made it slow.
-const LOOSE = `${joined('name')} match $joinedAnywhere ||
-        ${joined('sku')} match $joinedAnywhere ||
-        brand._ref in *[_type == "brand" && ${joined('name')} match $joinedStart]._id ||
-        ${BRAND_THEN_NAME}`;
-
-// One predicate for suggestions and results, so both see the same matched set. The suggestions score ALL of it
-// (not just the first N by _id), which is what keeps the popup's top rows equal to the results page's top rows.
-const searchMatch = (terms: SearchTerms) =>
-  `_type == "product" && defined(catalogueLocationKeys) && count(catalogueLocationKeys) > 0 && (${WORDS}${terms.loose ? ` || ${LOOSE}` : ''})`;
-
-const paramsOf = (terms: SearchTerms) => ({
-  query: terms.query,
-  spacedQuery: terms.spacedQuery,
-  joinedAnywhere: terms.joinedAnywhere,
-  joinedStart: terms.joinedStart,
-  ...Object.fromEntries(terms.brandSplits.flatMap((split, i) => [[`brand${i + 1}`, split.brand], [`rest${i + 1}`, split.rest]])),
-});
+/**
+ * Every product, ready for the spelling rule (isNamed). Kept in memory for five minutes by one running server copy, because
+ * Next's Data Cache keeps nothing on Cloudflare. A name changed since then is still found as typed.
+ */
+export async function fetchNames(): Promise<NamedProduct[]> {
+  if (names && Date.now() - names.readAt < NAMES_MAX_AGE_MS) return names.products;
+  const rows = await sanityFetch<{ _id: string; name: string | null; sku: string | null; brand: string | null }[]>({
+    query: groq`*[${LISTED}] { _id, name, sku, "brand": brand->name }`,
+  });
+  const products = rows.map(({ _id, name, brand, sku }) => ({ _id, starts: [name, brand, sku].flatMap((text) => wordStarts(text)) }));
+  names = { readAt: Date.now(), products };
+  return products;
+}
 
 export async function fetchAutocompleteCandidates(
   terms: SearchTerms
 ): Promise<AutocompleteProduct[] | null> {
   return sanityFetch<AutocompleteProduct[]>({
-    query: groq`*[${searchMatch(terms)}] {
+    query: groq`*[${SEARCH_MATCH}] {
       _id,
       name,
       sku,
@@ -65,25 +60,15 @@ export async function fetchAutocompleteCandidates(
       image,
       "availableStock": stock - reservedStock
     } | order(_id asc) [0...${MAX_SORT_WINDOW}]`,
-    params: paramsOf(terms),
-  });
-}
-
-export async function countSearchMatches(
-  terms: SearchTerms
-): Promise<number | null> {
-  return sanityFetch<number>({
-    query: groq`count(*[${searchMatch(terms)}])`,
-    params: paramsOf(terms),
+    params: terms,
   });
 }
 
 export async function fetchMatchedProducts(
-  terms: SearchTerms,
-  sortWindow: number
+  terms: SearchTerms
 ): Promise<SearchProduct[] | null> {
   return sanityFetch<SearchProduct[]>({
-    query: groq`*[${searchMatch(terms)}] {
+    query: groq`*[${SEARCH_MATCH}] {
       _id,
       name,
       sku,
@@ -98,8 +83,8 @@ export async function fetchMatchedProducts(
       filterAttributes,
       "brandRef": brand->{ name, "slug": slug.current },
       "price": price_data.unit_amount
-    } | order(_id asc) [0...${sortWindow}]`,
-    params: paramsOf(terms),
+    } | order(_id asc) [0...${MAX_SORT_WINDOW}]`,
+    params: terms,
   });
 }
 
@@ -108,7 +93,7 @@ export async function fetchNarrowedIds(
   narrowing: Narrowing
 ): Promise<string[] | null> {
   return sanityFetch<string[]>({
-    query: groq`*[${searchMatch(terms)} && (${narrowing.where})]._id`,
-    params: { ...paramsOf(terms), ...narrowing.params },
+    query: groq`*[${SEARCH_MATCH} && (${narrowing.where})]._id`,
+    params: { ...terms, ...narrowing.params },
   });
 }
