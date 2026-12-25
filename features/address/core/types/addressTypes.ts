@@ -9,7 +9,12 @@ export type Address = {
   city: string;
 };
 
-export type AddressCheckStatus = "LOADING" | "FIX" | "CONFIRM" | "ACCEPT";
+// What reading an address gives: the cleaned address, or the field at fault and a sentence for the buyer.
+export type AddressReading =
+  | { ok: true; address: Address }
+  | { ok: false; field: keyof Address; message: string };
+
+export type AddressCheckStatus ="LOADING" | "FIX" | "CONFIRM" | "ACCEPT";
 
 export type AddressCheckResult = {
   status: AddressCheckStatus;
