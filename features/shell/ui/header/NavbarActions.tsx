@@ -44,9 +44,9 @@ const NavbarActions = ({}: NavbarActionsProps) => {
 // --- Sub-components ---
 
 const DROPDOWN_ITEM = cn(
-  "block w-full px-4 py-2 text-left text-sm rounded-none",
-  "transition-colors text-cap hover:bg-brand-200",
-  "text-brand-400"
+  "block w-full px-4 py-3 text-left text-sm rounded-none",
+  "transition-colors hover:bg-surface-card",
+  "text-text-primary"
 );
 
 // Hovering with a mouse shows the menu; a click, a tap or the keyboard opens it for everyone else.
@@ -84,8 +84,8 @@ const AccountMenu = () => {
       >
         <div
           className={cn(
-            "flex flex-col rounded-none border py-1 shadow-lg",
-            "border-secondary-300 bg-secondary-100"
+            "flex flex-col rounded-none border py-1 shadow-cardDark",
+            "border-border-secondary bg-surface-elevated"
           )}
         >
           <Link href="/account" onClick={close} className={DROPDOWN_ITEM}>
@@ -94,7 +94,7 @@ const AccountMenu = () => {
           <Link href="/account/orders" onClick={close} className={DROPDOWN_ITEM}>
             Orders
           </Link>
-          <div className={cn("my-1 h-px w-full bg-secondary-300")} />
+          <div className={cn("my-1 h-px w-full bg-border-secondary")} />
           <button type="button" onClick={handleSignOut} className={cn(DROPDOWN_ITEM, "opacity-75")}>
             Sign Out
           </button>

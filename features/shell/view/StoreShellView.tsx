@@ -6,6 +6,7 @@ import DrawersManager from "@/features/shell/ui/DrawersManager";
 import ActionBar from "@/features/shell/ui/ActionBar";
 import Footer from "@/features/shell/ui/Footer";
 import ScrollMemory from "@/features/shell/ui/ScrollMemory";
+import SkipLink from "@/features/shell/ui/SkipLink";
 import { WebVitals } from "@/platform/analytics/WebVitals";
 import { AuthHintSync } from "@/features/auth";
 import { Suspense } from "react";
@@ -27,17 +28,7 @@ export default function StoreShellView({ children, catalogueDataRaw }: StoreShel
           "shadow-[0_0_40px_rgba(246,227,213,0.015)]"
         )}
       >
-        {/* The first Tab stop, seen only while it has the focus: it jumps over the header. */}
-        <a
-          href="#main"
-          className={cn(
-            "sr-only focus:not-sr-only",
-            "focus:absolute focus:left-4 focus:top-2 focus:z-[60] focus:px-4 focus:py-3",
-            "focus:bg-secondary-100 focus:text-sm focus:text-brand-400 focus:shadow-lg"
-          )}
-        >
-          Skip to content
-        </a>
+        <SkipLink />
         <HeaderView />
         <CatalogueNavbarView catalogueDataRaw={catalogueDataRaw} />
         <main
