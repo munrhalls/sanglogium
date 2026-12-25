@@ -1,19 +1,24 @@
 "use client";
 
+import { useState } from "react";
 import { signOut, signOutAllDevices } from "@/features/auth";
+import { FormMessage } from "@/platform/design/ui/FormMessage";
 
 export default function SessionsSection() {
+  const [error, setError] = useState<string | null>(null);
+
   async function handleSignOut() {
-    await signOut();
+    setError((await signOut()).error);
   }
 
   async function handleSignOutAllDevices() {
-    await signOutAllDevices();
+    setError((await signOutAllDevices()).error);
   }
 
   return (
     <section>
       <h2 className="type-section-hed mb-4">Session Management</h2>
+      {error && <FormMessage kind="error">{error}</FormMessage>}
       <div className="space-y-3 max-w-[440px]">
         <button
           type="button"

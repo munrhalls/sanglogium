@@ -1,44 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { deleteAccount, requireFreshSession } from "@/features/auth";
+import { deleteAccount } from "@/features/auth";
+import { FormMessage } from "@/platform/design/ui/FormMessage";
+import { useSubmit } from "@/platform/utils/useSubmit";
 
-export default function DangerZoneSection() {
+export default function DangerZoneSection({ hasPassword }: { hasPassword: boolean }) {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
-  const [deleteRequested, setDeleteRequested] = useState(false);
-
-  async function handleDeleteClick() {
-    const fresh = await requireFreshSession();
-    if (!fresh) return;
-    setShowDeleteConfirm(true);
-    setDeleteError(null);
-  }
-
-  async function handleDeleteSubmit(formData: FormData) {
-    setIsDeleting(true);
-    setDeleteError(null);
-
-    const fresh = await requireFreshSession();
-    if (!fresh) {
-      setIsDeleting(false);
-      return;
-    }
-
-    const password = formData.get("password") as string;
-
-    const result = await deleteAccount({ password });
-
-    if (result.error) {
-      setDeleteError(result.error.message ?? null);
-      setIsDeleting(false);
-      return;
-    }
-
-    setIsDeleting(false);
-    setDeleteRequested(true);
-  }
+  const { error, done, pending, onSubmit } = useSubmit(async (form) =>
+    (await deleteAccount(hasPassword ? String(form.get("password")) : undefined)).error
+  );
 
   return (
     <section className="border border-error-500 rounded p-4 max-w-[440px]">
@@ -54,62 +25,61 @@ export default function DangerZoneSection() {
         </a>
 
         <div>
-          {deleteRequested ? (
+          {done ? (
             <p className="text-sm text-error-500">
               Check your email and open the link we sent to finish deleting your
-              account. This cannot be undone.
+              account. Open it in this browser. This cannot be undone.
             </p>
           ) : !showDeleteConfirm ? (
             <button
               type="button"
-              onClick={handleDeleteClick}
+              onClick={() => setShowDeleteConfirm(true)}
               className="btn-secondary w-full py-3 text-error-500 border-error-500 hover:bg-error-500/10 hover:text-error-500"
             >
               Delete my account
             </button>
           ) : (
-            <form action={handleDeleteSubmit} className="space-y-4">
+            <form onSubmit={onSubmit} className="space-y-4">
               <p className="text-sm text-error-500">
-                This action cannot be undone. Enter your password to confirm.
+                This action cannot be undone. Your orders stay in the shop&apos;s records. {hasPassword ? "Enter your password to confirm." : "We will email you a link to confirm."}
               </p>
 
-              {deleteError && (
-                <div className="rounded border border-error-500 bg-error-500/10 p-3 text-error-500 type-caption">
-                  {deleteError}
+              {error && <FormMessage kind="error">{error}</FormMessage>}
+
+              {hasPassword && (
+                <div>
+                  <label
+                    htmlFor="deletePassword"
+                    className="type-caption text-text-caption mb-1 block"
+                  >
+                    Password
+                  </label>
+                  <input
+                    id="deletePassword"
+                    name="password"
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    className="input-field"
+                  />
                 </div>
               )}
-
-              <div>
-                <label
-                  htmlFor="deletePassword"
-                  className="type-caption text-text-caption mb-1 block"
-                >
-                  Password
-                </label>
-                <input
-                  id="deletePassword"
-                  name="password"
-                  type="password"
-                  required
-                  className="input-field"
-                />
-              </div>
 
               <div className="flex gap-3">
                 <button
                   type="button"
                   onClick={() => setShowDeleteConfirm(false)}
                   className="btn-secondary flex-1 py-3"
-                  disabled={isDeleting}
+                  disabled={pending}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={isDeleting}
+                  disabled={pending}
                   className="btn-secondary flex-1 py-3 bg-error-500 text-white border-error-500 hover:bg-error-700 hover:text-white"
                 >
-                  {isDeleting ? "Deleting..." : "Delete account"}
+                  {pending ? "Deleting..." : "Delete account"}
                 </button>
               </div>
             </form>
