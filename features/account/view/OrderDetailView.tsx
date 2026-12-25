@@ -157,31 +157,27 @@ export default function OrderDetailView({ order }: { order: OrderDetail }) {
         </div>
       </section>
 
-      <section className="mb-8">
-        <h2 className="type-section-hed mb-4">Payment</h2>
-        <div className="card-base p-4 text-sm text-gray-700">
-          {order.payment ? (
-            <>
-              {order.payment.brand && order.payment.last4 ? (
-                <p className="font-medium capitalize">
-                  {order.payment.brand} ending in {order.payment.last4}
-                </p>
-              ) : (
-                <p className="font-medium capitalize">
-                  {order.payment.method || "Payment method recorded"}
-                </p>
-              )}
-              {order.payment.stripePaymentIntentId && (
-                <p className="text-gray-500 text-xs mt-1">
-                  ID: {order.payment.stripePaymentIntentId}
-                </p>
-              )}
-            </>
-          ) : (
-            <p>Not recorded</p>
-          )}
-        </div>
-      </section>
+      {order.payment && (
+        <section className="mb-8">
+          <h2 className="type-section-hed mb-4">Payment</h2>
+          <div className="card-base p-4 text-sm text-gray-700">
+            {order.payment.brand && order.payment.last4 ? (
+              <p className="font-medium capitalize">
+                {order.payment.brand} ending in {order.payment.last4}
+              </p>
+            ) : (
+              <p className="font-medium capitalize">
+                {order.payment.method || "Payment method recorded"}
+              </p>
+            )}
+            {order.payment.stripePaymentIntentId && (
+              <p className="text-gray-500 text-xs mt-1">
+                ID: {order.payment.stripePaymentIntentId}
+              </p>
+            )}
+          </div>
+        </section>
+      )}
 
       <section className="mb-8">
         <h2 className="type-section-hed mb-4">Order Summary</h2>
@@ -194,10 +190,12 @@ export default function OrderDetailView({ order }: { order: OrderDetail }) {
             <span className="text-gray-600">Shipping</span>
             <span>{formatCurrency(pricing?.shipping, currency)}</span>
           </div>
-          <div className="flex justify-between">
-            <span className="text-gray-600">Tax</span>
-            <span>{formatCurrency(pricing?.tax, currency)}</span>
-          </div>
+          {pricing?.tax !== undefined && (
+            <div className="flex justify-between">
+              <span className="text-gray-600">Tax</span>
+              <span>{formatCurrency(pricing?.tax, currency)}</span>
+            </div>
+          )}
           {pricing?.discount !== undefined && pricing.discount > 0 && (
             <div className="flex justify-between text-success-500">
               <span>Discount</span>

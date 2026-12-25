@@ -5,7 +5,6 @@ export { createUserProfileIfMissing } from './adapters/sanity/createUserProfileI
 export { syncUserProfile } from './adapters/sanity/syncUserProfile';
 export { deleteUserProfile } from './adapters/sanity/deleteUserProfile';
 export { getProfileIdByAuthId } from './adapters/sanity/getProfileIdByAuthId';
-export { setProfileName } from './adapters/sanity/setProfileName';
 export { setMarketingOptIn } from './adapters/sanity/setMarketingOptIn';
 export { addProfileAddress } from './adapters/sanity/addProfileAddress';
 export { replaceProfileAddress } from './adapters/sanity/replaceProfileAddress';
