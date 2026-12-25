@@ -90,6 +90,9 @@ const nextConfig: NextConfig = {
       },
       // 2. ADMIN: owner-only pages are never stored by any cache (Must come AFTER global)
       { source: "/manager/:path*", headers: [{ key: "Cache-Control", value: "private, no-store, max-age=0" }] },
+      // 2b. PERSONAL: what depends on who is signed in, or on a private link, is never stored by any cache (Must come AFTER global)
+      { source: "/(account|checkout|sign-in|sign-up|forgot-password|reset-password|verify-email)(.*)", headers: [{ key: "Cache-Control", value: "private, no-store, max-age=0" }] },
+      { source: "/api/(auth|account)(.*)", headers: [{ key: "Cache-Control", value: "private, no-store, max-age=0" }] },
       // 3. DYNAMIC APIs: No-Store Safety (Must come AFTER global)
       {
         source: "/api/(checkout|order|shipping|webhook)(.*)",
