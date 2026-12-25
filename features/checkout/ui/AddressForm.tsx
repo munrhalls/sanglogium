@@ -122,6 +122,9 @@ export default function AddressForm({
   // A form action ends with React resetting the form, which blanks the Country select.
   // A submit handler keeps what the buyer chose. The call stays inside a transition, so a
   // redirect thrown by the action still reaches Next's redirect handling.
+  // The form also keeps its action: before the page's scripts load, the server sends it with a
+  // placeholder action the browser cannot follow, and React replays that press once loaded.
+  // Without it the browser submits the form itself and the whole address lands in the URL.
   const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
@@ -141,7 +144,7 @@ export default function AddressForm({
         </div>
       )}
 
-      <form onSubmit={handleFormSubmit} className="space-y-4">
+      <form action={handleSubmit} onSubmit={handleFormSubmit} className="space-y-4">
         <p className="type-overline section-header-anchor mb-6">
           Contact Information
         </p>
