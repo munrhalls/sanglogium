@@ -15,12 +15,13 @@ export function OrdersBoard({ orders }: { orders: PaidOrder[] }) {
   const [found, setFound] = useState<{ query: string; orders: PaidOrder[] } | null>(null);
   const [finding, startFinding] = useTransition();
   const bar = useRef<HTMLDivElement>(null);
+  const searchField = useRef<HTMLInputElement>(null);
   const { toSend, returned, sent } = groupOrders(orders);
 
   // A card that leaves its list takes the keyboard's place with it; the next Tab then goes on from the answer, above the lists.
   useEffect(() => {
     if (answer && document.activeElement === document.body) bar.current?.focus();
-  }, [answer, orders]);
+  }, [answer, orders, found]);
 
   function find(text: string) {
     if (!text.trim()) return setFound(null);
@@ -39,12 +40,18 @@ export function OrdersBoard({ orders }: { orders: PaidOrder[] }) {
 
   return (
     <>
-      <form role="search" action={() => find(query)} className="mt-6 flex flex-wrap items-end gap-3">
+      <form
+        role="search"
+        action={() => {
+          if (!finding) find(query);
+        }}
+        className="mt-6 flex flex-wrap items-end gap-3"
+      >
         <label className="flex min-w-0 grow basis-64 flex-col gap-1 text-sm text-text-secondary">
           Find any paid order by its number, or the buyer&apos;s name or email
-          <input value={query} onChange={(event) => setQuery(event.target.value)} maxLength={100} autoComplete="off" spellCheck={false} className="input-field" />
+          <input ref={searchField} value={query} onChange={(event) => setQuery(event.target.value)} maxLength={100} autoComplete="off" spellCheck={false} className="input-field" />
         </label>
-        <button type="submit" disabled={finding} className="btn-secondary px-6 py-3 disabled:opacity-40">
+        <button type="submit" aria-disabled={finding} className="btn-secondary px-6 py-3 aria-disabled:opacity-40">
           {finding ? "Looking…" : "Find"}
         </button>
         {found && (
@@ -53,6 +60,7 @@ export function OrdersBoard({ orders }: { orders: PaidOrder[] }) {
             onClick={() => {
               setQuery("");
               setFound(null);
+              searchField.current?.focus();
             }}
             className="px-2 py-3 text-sm text-text-body underline"
           >
@@ -79,14 +87,7 @@ export function OrdersBoard({ orders }: { orders: PaidOrder[] }) {
             orders={toSend}
             onAnswer={answered}
           />
-          {returned.length > 0 && (
-            <OrderList
-              title="Do not send: the money went back"
-              note="Their units are not for sale again by themselves. If they are still on the shelf, count them on the Stock page."
-              orders={returned}
-              onAnswer={answered}
-            />
-          )}
+          {returned.length > 0 && <OrderList title="Do not send: the money went back" orders={returned} onAnswer={answered} />}
           <OrderList title="Sent in the last 30 days" empty="Nothing sent yet." orders={sent} onAnswer={answered} />
         </>
       )}

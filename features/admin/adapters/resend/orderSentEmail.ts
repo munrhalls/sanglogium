@@ -6,13 +6,13 @@ import { sendEmail } from "@/platform/email/send";
 // Buyers type their own name and address, so these go in as text, never as HTML.
 const asText = (value: string) => value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-// Tells the buyer their parcel is on its way. True when the email service took the email.
-export async function orderSentEmail(order: PaidOrder, tracking: string): Promise<boolean> {
+// Tells the buyer their parcel is on its way. Throws when the email service did not take the email.
+export async function orderSentEmail(order: PaidOrder, tracking: string): Promise<void> {
   const number = order.id.slice(0, 8);
   const courier = courierName(order.shipMethod);
   const link = trackingUrl(order.shipMethod, tracking);
   const { street, streetNumber, postalCode, city } = order.shipTo;
-  return sendEmail({
+  await sendEmail({
     type: "Order Sent",
     to: order.email,
     devLabel: link ?? tracking,

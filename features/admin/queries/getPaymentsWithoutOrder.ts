@@ -22,7 +22,7 @@ export async function getPaymentsWithoutOrder(
           await ports.confirmPayment(id)
           ordered.add(id)
         } catch {
-          // Not confirmed, so the payment stays in the list, where the owner sees it.
+          // Not confirmed, so the payment stays in the list, marked as one whose order waits.
         }
       })
   )
@@ -37,5 +37,6 @@ export async function getPaymentsWithoutOrder(
       amount: p.amount,
       currency: p.currency,
       createdAt: new Date(p.created * 1000).toISOString(),
+      orderWaits: states[p.id] === 'awaiting_payment',
     }))
 }

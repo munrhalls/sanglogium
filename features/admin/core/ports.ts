@@ -12,7 +12,8 @@ export type OrderBook = {
   buyers: () => Promise<{ orderId: string; name: string; email: string }[]> // of every paid order, newest first
   ordersById: (orderIds: string[]) => Promise<PaidOrder[]>
   markSent: (orderId: string, tracking: string) => Promise<boolean>
-  emailBuyer: (order: PaidOrder, tracking: string) => Promise<boolean>
+  markEmailed: (orderId: string, tracking: string) => Promise<void>
+  emailBuyer: (order: PaidOrder, tracking: string) => Promise<void> // throws when the email service did not take the email
 }
 
 export type StockBook = {

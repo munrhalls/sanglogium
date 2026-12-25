@@ -11,5 +11,5 @@ export async function undoSentAction(orderId: string): Promise<Answer> {
   revalidatePath("/manager");
   const order = `Order ${orderId.slice(0, 8)}`;
   if (!undone) return { ok: false, text: `${order} was not marked as sent.` };
-  return { ok: true, text: `${order} is to send again. Its buyer still has the email with the old number; marking it again sends a new one.` };
+  return { ok: true, text: `${order} is to send again. Its buyer may have the old number by email; marking it again sends the new one. If you counted its products since, count them again.` };
 }

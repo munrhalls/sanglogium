@@ -10,12 +10,14 @@ export function StockItem({ row, onAnswer }: { row: StockRow; onAnswer: (answer:
   const [busy, startSaving] = useTransition();
   const forSale = row.shelf - row.reserved;
 
-  const save = () =>
+  const save = () => {
+    if (busy) return;
     startSaving(async () => {
       const answer = (await ask(() => setShelfAction(row.id, row.shelf, count))) ?? NO_ANSWER;
       if (answer.ok) setCount("");
       onAnswer({ ok: answer.ok, text: `${row.name}: ${answer.text}` });
     });
+  };
 
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-border-secondary py-4">
@@ -32,7 +34,7 @@ export function StockItem({ row, onAnswer }: { row: StockRow; onAnswer: (answer:
           </span>
           <input value={count} onChange={(event) => setCount(event.target.value)} inputMode="numeric" maxLength={5} required autoComplete="off" className="input-field w-24" />
         </label>
-        <button type="submit" disabled={busy} className="btn-secondary px-4 py-3 disabled:opacity-40">
+        <button type="submit" aria-disabled={busy} className="btn-secondary px-4 py-3 aria-disabled:opacity-40">
           {busy ? "Saving…" : "Save"}
           <span className="sr-only"> the count of {row.name}</span>
         </button>

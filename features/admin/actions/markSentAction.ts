@@ -14,6 +14,6 @@ export async function markSentAction(orderId: string, tracking: string): Promise
   revalidatePath("/manager");
   const order = `Order ${orderId.slice(0, 8)}`;
   if (result === "not_to_send") return { ok: false, text: `${order} was not marked: it was sent already, or its money went back.` };
-  if (result === "not_emailed") return { ok: false, text: `${order} is marked as sent, but the email to its buyer failed. Write to them yourself, or undo it and mark it again.` };
+  if (result === "not_emailed") return { ok: false, text: `${order} is marked as sent, but its buyer may not have been emailed. Write to them yourself, or undo it and mark it again.` };
   return { ok: true, text: `${order} is sent. Its buyer was emailed the tracking number.` };
 }
