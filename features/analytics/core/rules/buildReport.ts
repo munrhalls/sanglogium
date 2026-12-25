@@ -213,6 +213,7 @@ function stepsOf(
   ];
 }
 
+// Every visitor, order and grosz of the period is in exactly one row.
 function sourcesOf(
   visits: VisitFacts,
   sources: People[],
@@ -220,44 +221,37 @@ function sourcesOf(
   orders: DatedOrder[],
   back: DatedMoneyBack[],
 ): SourceRow[] {
-  const named: SourceRow[] = sources
-    .filter((source) => source.what !== NOT_KNOWN)
-    .slice(0, SOURCES_SHOWN)
-    .map((source) => ({ source: source.what, visitors: source.people, orders: 0, salesGrosz: 0 }));
-  const notKnown: SourceRow = {
-    source: NOT_KNOWN,
-    visitors: sources.find((source) => source.what === NOT_KNOWN)?.people ?? 0,
-    orders: 0,
-    salesGrosz: 0,
+  const rows = new Map<string, SourceRow>();
+  const rowOf = (source: string): SourceRow => {
+    const row = rows.get(source) ?? { source, visitors: 0, orders: 0, salesGrosz: 0 };
+    rows.set(source, row);
+    return row;
   };
+  for (const { what, people } of sources) rowOf(what).visitors = people;
+
+  const sourceByOrder = new Map(visits.orderSources.map((row) => [row.orderId, row.source] as const));
+  const rowOfOrder = (orderId: string): SourceRow => rowOf(sourceByOrder.get(orderId) ?? NOT_KNOWN);
+  for (const order of orders) {
+    const row = rowOfOrder(order.id);
+    row.orders += 1;
+    row.salesGrosz += order.totalGrosz;
+  }
+  for (const money of back) rowOfOrder(money.orderId).salesGrosz += money.grosz;
+
+  const notKnown = rowOf(NOT_KNOWN);
+  rows.delete(NOT_KNOWN);
+  // The busiest sources, and every source that brought an order or money.
+  const named = [...rows.values()].filter((row, i) => i < SOURCES_SHOWN || row.orders !== 0 || row.salesGrosz !== 0);
   const everythingElse: SourceRow = {
     source: EVERYTHING_ELSE,
     visitors: visitors - sumOf(named, (row) => row.visitors) - notKnown.visitors,
     orders: 0,
     salesGrosz: 0,
   };
-
-  const rowByName = new Map(named.map((row) => [row.source, row] as const));
-  const sourceByOrder = new Map(visits.orderSources.map((row) => [row.orderId, row.source] as const));
-  const rowOf = (orderId: string): SourceRow => {
-    const source = sourceByOrder.get(orderId);
-    if (source === undefined || source === NOT_KNOWN) return notKnown;
-    return rowByName.get(source) ?? everythingElse;
-  };
-
-  for (const order of orders) {
-    const row = rowOf(order.id);
-    row.orders += 1;
-    row.salesGrosz += order.totalGrosz;
-  }
-  for (const money of back) {
-    rowOf(money.orderId).salesGrosz += money.grosz;
-  }
-
-  const kept = [everythingElse, notKnown].filter(
-    (row) => row.visitors !== 0 || row.orders !== 0 || row.salesGrosz !== 0,
-  );
-  return [...named, ...kept];
+  return [
+    ...named,
+    ...[everythingElse, notKnown].filter((row) => row.visitors !== 0 || row.orders !== 0 || row.salesGrosz !== 0),
+  ];
 }
 
 function lookedRows(
