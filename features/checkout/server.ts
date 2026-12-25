@@ -62,6 +62,7 @@ export const paidOrders = (sinceMs: number) => ports.store.paidOrders(sinceMs);
 export const ordersById = (ids: string[]) => ports.store.ordersById(ids);
 export const buyers = () => ports.store.buyers();
 export const markSent = (orderId: string, tracking: string) => ports.store.markSent(orderId, tracking, ports.clock.now());
+export const markEmailed = (orderId: string, tracking: string) => ports.store.markEmailed(orderId, tracking);
 export const undoSent = (orderId: string) => ports.store.undoSent(orderId);
 export const shelf = () => ports.store.shelf();
 export const setShelf = (offerId: string, seen: number, count: number) => ports.store.setShelf(offerId, seen, count);

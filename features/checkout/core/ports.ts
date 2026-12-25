@@ -50,11 +50,12 @@ export type Store = {
   orderView(orderId: string): Promise<OrderView | null>
   orderByPi(pi: string): Promise<OrderView | null>
   endedHolds(now: number): Promise<string[]>
-  paidOrders(since: number): Promise<PaidOrder[]>                             // paid or sent since then, or still to send; newest first
+  paidOrders(since: number): Promise<PaidOrder[]>                             // paid or sent since then, still to send, or unsent with money moved since then; newest first
   ordersById(ids: string[]): Promise<PaidOrder[]>                             // the paid ones among them, newest first
   buyers(): Promise<{ orderId: string; name: string; email: string }[]>       // of every paid order, newest first
   statesByPi(pis: string[]): Promise<Record<string, OrderState>>
   markSent(orderId: string, tracking: string, at: number): Promise<boolean>   // false: not to send (sent already, or its money went back)
+  markEmailed(orderId: string, tracking: string): Promise<void>               // the email service took the buyer's email with this number
   undoSent(orderId: string): Promise<boolean>                                 // false: it was not sent
   shelf(): Promise<{ offerId: string; free: number; reserved: number }[]>     // units on the shelf = free + reserved
   setShelf(offerId: string, seen: number, count: number): Promise<"set" | "changed" | "reserved">   // changed: the shelf no longer holds `seen`; reserved: `count` is below the reserved units

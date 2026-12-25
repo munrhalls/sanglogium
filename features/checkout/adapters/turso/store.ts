@@ -131,7 +131,7 @@ async function readPaid(db: Db, where: string, args: (string | number)[]): Promi
   const { rows } = await db.execute({
     sql: `select o.id, o.stripe_pi, o.paid_at, o.total_grosz, o.email, o.name, o.phone, o.ship_to, o.ship_method,
         ${wentBack("'refund', 'refund_failed'")} as refunded, ${wentBack("'dispute'")} as disputed,
-        p.tracking, p.at as sent_at, l.offer_id, l.qty, l.title, l.unit_grosz
+        p.tracking, p.at as sent_at, p.emailed, l.offer_id, l.qty, l.title, l.unit_grosz
       from orders o join order_lines l on l.order_id = o.id left join shipments p on p.order_id = o.id
       where o.state = 'paid' and (${where})
       order by o.paid_at desc, o.id, l.offer_id`,
@@ -153,7 +153,7 @@ async function readPaid(db: Db, where: string, args: (string | number)[]): Promi
       shipTo: JSON.parse(String(row.ship_to)),
       shipMethod: String(row.ship_method),
       lines: [],
-      sent: row.tracking === null ? null : { tracking: String(row.tracking), at: Number(row.sent_at) },
+      sent: row.tracking === null ? null : { tracking: String(row.tracking), at: Number(row.sent_at), emailed: Number(row.emailed) === 1 },
     };
     order.lines.push({
       offerId: String(row.offer_id),
@@ -371,7 +371,14 @@ export function createStore(db: Db): Store {
       return rows.map((row) => String(row.id));
     },
 
-    paidOrders: (since) => readPaid(db, `o.paid_at >= ? or p.at >= ? or (${TO_SEND})`, [since, since]),
+    // The last part: an unsent order whose money went back is no longer to send, but its owner must still see it.
+    paidOrders: (since) =>
+      readPaid(
+        db,
+        `o.paid_at >= ? or p.at >= ? or (${TO_SEND})
+          or (p.order_id is null and exists (select 1 from money m where m.order_id = o.id and m.at >= ?))`,
+        [since, since, since],
+      ),
 
     ordersById: async (ids) => (ids.length ? readPaid(db, `o.id in (${marks(ids)})`, ids) : []),
 
@@ -398,6 +405,13 @@ export function createStore(db: Db): Store {
         args: [tracking, at, orderId],
       });
       return res.rowsAffected === 1;
+    },
+
+    async markEmailed(orderId, tracking) {
+      await db.execute({
+        sql: "update shipments set emailed = 1 where order_id = ? and tracking = ?",
+        args: [orderId, tracking],
+      });
     },
 
     async undoSent(orderId) {

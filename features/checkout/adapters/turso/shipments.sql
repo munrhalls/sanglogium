@@ -1,10 +1,12 @@
 -- Run once, after schema.sql, on the same database. It only adds.
 
 -- Shipments: the parcel the owner sent for a paid order. No row: not sent.
+-- emailed: 1 once the email service took the buyer's email with this number.
 create table shipments (
   order_id  text primary key references orders,
   tracking  text not null check (tracking <> ''),
-  at        integer not null
+  at        integer not null,
+  emailed   integer not null default 0 check (emailed in (0, 1))
 );
 
 -- Only a paid order is sent, and never once all its money went back.
