@@ -20,6 +20,7 @@ import { getReceipt as getReceiptQuery } from './queries/getReceipt';
 import { checkoutPay as checkoutPayCmd } from './commands/checkoutPay';
 import { handleStripeEvent } from './commands/handleStripeEvent';
 import { sweepCheckout } from './commands/sweepCheckout';
+import { syncOrder } from './commands/syncOrder';
 import { withStockCounts } from './commands/withStockCounts';
 import type { CheckoutCatalog, CheckoutSessions, Db, Ports, ShippingRates } from './core/ports';
 import type { CheckoutSession, StockCounts } from './core/types/checkoutTypes';
@@ -59,6 +60,14 @@ export const getShippingRates = (input: { basket: CheckoutSession['basket']; add
 // For the owner page (admin slice). The store's writes keep the storefront counts.
 export const orderForPayment = (paymentId: string) => ports.store.orderByPi(paymentId);
 export const paidOrders = (sinceMs: number) => ports.store.paidOrders(sinceMs);
+export const ordersById = (ids: string[]) => ports.store.ordersById(ids);
+export const buyers = () => ports.store.buyers();
+export const markSent = (orderId: string, tracking: string) => ports.store.markSent(orderId, tracking, ports.clock.now());
+export const undoSent = (orderId: string) => ports.store.undoSent(orderId);
+export const shelf = () => ports.store.shelf();
+export const setShelf = (offerId: string, seen: number, count: number) => ports.store.setShelf(offerId, seen, count);
+export const orderStates = (paymentIds: string[]) => ports.store.statesByPi(paymentIds);
+export const confirmPayment = (paymentId: string) => syncOrder(ports, paymentId);
 export const addUnits = (offerId: string, n: number) => ports.store.addUnits(offerId, n);
 export const productExists = async (id: string) => (await catalog.prices([id])).some((p) => p.id === id);
 

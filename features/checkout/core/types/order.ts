@@ -18,7 +18,12 @@ export type Payment = {
 export type MoneyMove = { paymentId: string; kind: "refund" | "refund_failed" | "dispute"; amount: number; stripeId: string; at: number }   // at: epoch seconds
 export type Line = { offerId: string; qty: number; title: string; unitGrosz: number }
 export type OrderView = { id: string; state: OrderState; idemKey: string | null; stripePi: string | null; totalGrosz: number; holdUntil: number; lines: Line[] }
-export type PaidOrder = { id: string; paidAt: number; totalGrosz: number; email: string; name: string; phone: string; shipTo: ShipTo; shipMethod: string; lines: Line[] }
+// A paid order as its owner sees it. refundedGrosz and disputedGrosz: money that went back so far. sent: its parcel; null while there is none.
+export type PaidOrder = {
+  id: string; paymentId: string | null; paidAt: number; totalGrosz: number; refundedGrosz: number; disputedGrosz: number
+  email: string; name: string; phone: string; shipTo: ShipTo; shipMethod: string; lines: Line[]
+  sent: { tracking: string; at: number } | null
+}
 export type ReserveRefusal = "key_reused" | "paid_already" | "too_many_units" | "total_changed" | "too_many_holds" | "unknown_offer" | "sold" | "held"
 export type ReserveInput = {
   idemKey: string; requestHash: string; ipHash: string
