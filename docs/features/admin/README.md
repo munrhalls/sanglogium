@@ -1,8 +1,8 @@
 # Admin area
-Owner-only area under `/manager`. `requireOwner` in `features/admin/server.ts` decides who the owner is; anyone else gets Next's "page not found": no page, no data, no hint the page exists. Every claim here is proved in the [proof book](proof-book.md).
+The owner's panel under `/manager`. `requireOwner` in `features/admin/server.ts` decides who the owner is; anyone else sees "page not found" and gets no data. (The answer's code still names the admin files, so this hides the panel from visitors, not from someone who reads the source.) Every claim here is proved in the [proof book](proof-book.md).
 
 ## Who is the owner
-A signed-in account is the owner only when all of these hold:
+A signed-in account is the owner only when all of these hold (`core/rules/doorFault.ts`):
 - its email, trimmed and lower-cased, equals an entry of `OWNER_EMAILS` (comma-separated; each entry trimmed and lower-cased; empty entries dropped; `platform/utils/ownerList.ts`). Exact equality only; an empty email never matches;
 - `emailVerified` is true and `twoFactorEnabled` is true;
 - every linked sign-in method is `"credential"` and there is at least one (Better Auth asks for the two-factor code only on email sign-in, so an account that can sign in with Google is refused);
@@ -10,12 +10,19 @@ A signed-in account is the owner only when all of these hold:
 
 The facts come from `getSignInFacts` (`features/auth/server.ts`), which reads the sign-in database itself, never Better Auth's 5-minute cookie copy. If `OWNER_EMAILS` is unset or empty, nobody is the owner.
 
+An account on the list with a confirmed email that lacks one of the other steps is told which one, with a link or button to do it (`app/(admin)/not-found.tsx`). Everyone else sees only "page not found".
+
 ## Configuration
 - `OWNER_EMAILS`: comma-separated emails of the shop owner(s). They may open `/manager`.
+- `RESEND_API_KEY`, `RESEND_FROM_EMAIL`: the email to a buyer whose parcel was sent goes out through them.
+- The database needs `shipments.sql` ([checkout README](../checkout/README.md), "Set up once").
 
 ## Pages
-- `/manager` lists paid Stripe payments of the last 30 days with no Sanity order, leaving out payments refunded in full (read only; `getPaymentsWithoutOrder` checks the owner first). `next.config.ts` serves every `/manager` path as `private, no-store`.
-- Checkout now keeps orders in its own database, which this page does not read, so it also lists every new paid order.
+- `/manager`, orders. To send: every paid order without a parcel, the longest waiting first, however old. An unsent order whose money all went back stands apart, marked "do not send". Sent: the last 30 days. The owner gives a parcel's number; the order is marked first, then its buyer gets one email with the number and the courier's page. Undo takes the mark back. The search reads every paid order; it is a server action, so buyers' details never enter an address.
+- The same page first compares Stripe's paid payments of the last 30 days with the orders. A payment whose order still waits, because Stripe's message got lost, is confirmed on the spot. One with no order at all is shown, to be refunded. If Stripe does not answer within 5 seconds the orders show without this check, and the page says so.
+- `/manager/stock`, units. On the shelf = free + reserved; reserved = held by an open checkout, or sold and not sent yet. The owner saves what they counted. The save is refused when the shelf changed since the page was opened, or when the count is below the reserved units. A refund does not put units back on sale; a count does.
+- Refunds and payment details stay in Stripe, linked from every order. Products, prices and texts stay in Sanity's studio, linked in the menu.
+- `next.config.ts` serves every `/manager` path as `private, no-store`.
 
 ## Proof
-`node --experimental-strip-types --import ./tools/alias-loader.mjs --import ./tests/admin/load.mjs tests/admin/admin.test.ts`. See the [proof book](proof-book.md). GitHub runs it twice on every change (`.github/workflows/admin-proof.yml`).
+`node --experimental-strip-types --import ./tools/alias-loader.mjs --import ./tests/admin/load.mjs tests/admin/admin.test.ts`. See the [proof book](proof-book.md). GitHub runs it twice on every change (`.github/workflows/admin-proof.yml`). What the database itself refuses is proved in [checkout proof 19](../checkout/proofs.md).
