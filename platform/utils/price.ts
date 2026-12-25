@@ -21,13 +21,17 @@ export function centsToDisplay(cents: number): number {
 export const STORE_CURRENCY = "PLN";
 const STORE_LOCALE = "en-US";
 
-const priceFormatter = new Intl.NumberFormat(STORE_LOCALE, {
+// Whole amounts hide the grosze. Fractional amounts show every grosz.
+// No surface rounds a fractional price to whole units.
+const wholeAmount = new Intl.NumberFormat(STORE_LOCALE, {
   style: "currency",
   currency: STORE_CURRENCY,
-  // Whole amounts hide the grosze. Fractional amounts show every grosz.
-  // No surface rounds a fractional price to whole units.
   minimumFractionDigits: 0,
-  maximumFractionDigits: 2,
+  maximumFractionDigits: 0,
+});
+const amountWithGrosze = new Intl.NumberFormat(STORE_LOCALE, {
+  style: "currency",
+  currency: STORE_CURRENCY,
 });
 
 /**
@@ -35,7 +39,8 @@ const priceFormatter = new Intl.NumberFormat(STORE_LOCALE, {
  * Sanity `price_data.unit_amount` and in Stripe / order amounts.
  */
 export function formatPrice(cents: number): string {
-  return priceFormatter.format((cents ?? 0) / 100);
+  const grosze = Math.round(cents ?? 0);
+  return (grosze % 100 === 0 ? wholeAmount : amountWithGrosze).format(grosze / 100);
 }
 
 /**
@@ -43,5 +48,5 @@ export function formatPrice(cents: number): string {
  * of `centsToDisplay`, or price-slider bound values.
  */
 export function formatPriceMajor(amount: number): string {
-  return priceFormatter.format(amount ?? 0);
+  return formatPrice((amount ?? 0) * 100);
 }

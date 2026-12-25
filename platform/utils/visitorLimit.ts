@@ -1,6 +1,6 @@
 /**
- * At most `perMinute` searches for one visitor in any 60 seconds. A refused search is not counted, so a visitor is
- * served again as soon as their oldest counted search is a minute old. Kept in memory by one running server copy.
+ * At most `perMinute` calls for one visitor in any 60 seconds. A refused call is not counted, so a visitor is
+ * served again as soon as their oldest counted call is a minute old. Kept in memory by one running server copy.
  */
 export function createVisitorLimit(perMinute: number, now: () => number = Date.now) {
   const recent = new Map<string, number[]>();
