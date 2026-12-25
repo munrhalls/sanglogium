@@ -97,17 +97,17 @@ The owner sees every payment that has no order and every order that needs a parc
 - **Can a refunded or disputed payment leave its order looking open?** `pay-refund-dispute`
   Cannot happen, because the store counts what went back and refuses to mark such an order as sent (checkout proof 19).
 - **When Stripe's message about a payment got lost, does opening the page confirm its order, and still show the payment if that fails?** `pay-lost-message`
-  Cannot lie: Four payments stand side by side: one waiting, one waiting that cannot be confirmed, one with a paid order and one whose order expired; the proof says NO unless exactly the two waiting ones were tried, and exactly the unconfirmed one and the expired one still show.
+  Cannot lie: Four payments stand side by side: one waiting, one waiting that cannot be confirmed, one with a paid order and one whose order expired; the proof says NO unless exactly the two waiting ones were tried, the unconfirmed one shows as an order that waits, and the expired one as money with no order.
 - **When Stripe does not answer, do the orders still show, with the payments said to be unchecked?** `pay-silent`
   Cannot lie: The stand-in Stripe rejects every call; the proof says NO unless the orders come back and the payments come back as not checked.
 - **Can marking an order sent twice email its buyer twice?** `send-once`
-  Cannot lie: The stand-in email service writes down every email; the proof counts them after two tries and looks for the number and its tracking page.
+  Cannot lie: The stand-in email service writes down every email; the proof counts them after two tries looks for the number and its tracking page, and reads that the order kept the first number and its buyer as emailed.
 - **Can an order be marked sent without a real parcel number?** `send-number`
   Cannot lie: Five wrong texts are tried; one accepted, or one mark in the store, is a NO.
 - **Can a buyer's name or address put code into the shop's email?** `send-words`
   Cannot lie: The buyer's name and street are HTML tags; the proof says NO if one is live, and also if they are missing.
 - **Is the owner told when the order is marked but the email to its buyer failed?** `send-no-email`
-  Cannot lie: The stand-in email service once refuses and once does not answer; both times the answer must speak of the email and the order must stay marked.
+  Cannot lie: The stand-in email service once refuses, the way Resend does, and once does not answer; both times the answer must speak of the email, and the order must stay marked with its buyer kept as not emailed.
 - **Does the owner find an order by its number, and by part of a name or email whatever the capitals and accents?** `find-order`
   Cannot lie: Two orders stand side by side; each search must find its one and not the other, and blank or unknown words must find none.
 - **Can the owner save a count that is no whole number of units?** `stock-count`

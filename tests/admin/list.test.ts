@@ -165,7 +165,7 @@ const callsOf = (method: string) => calls.filter((call) => call.method === metho
 const lostMessage = () => asked(
   'pay-lost-message',
   "When Stripe's message about a payment got lost, does opening the page confirm its order, and still show the payment if that fails?",
-  'It answered yes: the waiting order was confirmed and left the list; the one that could not be confirmed, and the one whose order had expired, still show.',
+  'It answered yes: the waiting order was confirmed and left the list; the one that could not be confirmed shows as an order that waits, and the one whose order had expired as money with no order.',
   {
     states: { pi_lost: 'awaiting_payment', pi_stuck: 'awaiting_payment', pi_done: 'paid', pi_late: 'expired' },
     confirm: async (id: string) => { if (id === 'pi_stuck') throw new Error('stand-in checkout refuses') },
@@ -173,10 +173,10 @@ const lostMessage = () => asked(
   async () => {
     setStripePayments(['pi_lost', 'pi_stuck', 'pi_done', 'pi_late'].map((id, i) => payment(id, 'succeeded', 10 + i, 5_000)))
     const { getPaymentsWithoutOrder } = await import('@/features/admin/server')
-    const shown = (await getPaymentsWithoutOrder()).map((row) => row.paymentIntentId)
+    const shown = (await getPaymentsWithoutOrder()).map((row) => [row.paymentIntentId, row.orderWaits])
     return [
       ...differs('it confirmed', callsOf('confirmPayment').flat().sort(), ['pi_lost', 'pi_stuck']),
-      ...differs('it showed', shown, ['pi_stuck', 'pi_late']),
+      ...differs('it showed', shown, [['pi_stuck', true], ['pi_late', false]]),
     ]
   },
 )
@@ -205,8 +205,10 @@ const sentOnce = () => asked(
     const { markSentAction } = await import('@/features/admin/actions/markSentAction')
     const first = await markSentAction('order-one', ' proof-0001 pl ')
     const second = await markSentAction('order-one', 'PROOF0002PL')
+    const { getOrders } = await import('@/features/admin/server')
     const sent = emails()
     return [
+      ...differs('it kept', (await getOrders())[0].sent, { tracking: 'PROOF0001PL', at: 1, emailed: true }),
       ...differs('answers', [first.ok, second.ok], [true, false]),
       ...differs('emails to', sent.map((mail) => mail.to), [PRIVATE.email]),
       ...(sent[0]?.html.includes('https://tracktrace.dpd.com.pl/parcelDetails?p1=PROOF0001PL') ? [] : ['the email lacks the tracking page']),
@@ -248,7 +250,7 @@ const buyersWords = () => asked(
 const emailFails = () => asked(
   'send-no-email',
   'Is the owner told when the order is marked but the email to its buyer failed?',
-  'It answered yes: both when the email service refused and when it did not answer, and the order stayed marked.',
+  'It answered yes: both when the email service refused and when it did not answer; the order stayed marked, its buyer kept as not emailed.',
   {},
   async () => {
     const { markSentAction } = await import('@/features/admin/actions/markSentAction')
@@ -258,7 +260,7 @@ const emailFails = () => asked(
       ownerAtWork({ orders: [paidOrder('order-one')], emailTaken })
       const answer = await markSentAction('order-one', 'PROOF0001')
       if (answer.ok || !/email/.test(answer.text)) wrong.push(`email ${emailTaken}: it said "${answer.text}"`)
-      wrong.push(...differs('parcel', (await getOrders())[0].sent?.tracking, 'PROOF0001'))
+      wrong.push(...differs('parcel', (await getOrders())[0].sent, { tracking: 'PROOF0001', at: 1, emailed: false }))
     }
     return wrong
   },

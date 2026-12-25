@@ -300,8 +300,14 @@ export async function buyers() {
 export async function markSent(orderId, tracking) {
   storeCall('markSent', orderId, tracking)
   const order = store.orders.find((one) => one.id === orderId && !one.sent)
-  if (order) order.sent = { tracking, at: 1 }
+  if (order) order.sent = { tracking, at: 1, emailed: false }
   return Boolean(order)
+}
+
+export async function markEmailed(orderId, tracking) {
+  storeCall('markEmailed', orderId, tracking)
+  const order = store.orders.find((one) => one.id === orderId && one.sent?.tracking === tracking)
+  if (order) order.sent.emailed = true
 }
 
 export async function undoSent(orderId) {
@@ -324,10 +330,16 @@ export async function readStockCounts() {
   return []
 }
 
-export async function sendEmail(mail) {
-  calls.push({ system: 'email', method: 'send', mail })
-  if (store.emailTaken === 'broken') throw new Error('stand-in email service does not answer')
-  return store.emailTaken
+// Like the real one it reports a refusal in its answer and does not throw.
+export class Resend {
+  emails = {
+    send: async (mail) => {
+      calls.push({ system: 'email', method: 'send', mail })
+      if (store.emailTaken === 'broken') throw new Error('stand-in email service does not answer')
+      if (store.emailTaken) return { data: { id: 'stand-in' }, error: null }
+      return { data: null, error: { name: 'validation_error', message: 'stand-in email service refuses' } }
+    },
+  }
 }
 
 export function revalidatePath() {}
