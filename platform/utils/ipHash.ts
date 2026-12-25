@@ -1,5 +1,5 @@
 // One IPv6 user can rotate through a whole /64, so it counts as one address. IPv4 stays whole.
-function network(ip: string): string {
+export function network(ip: string): string {
   if (!ip.includes(":")) return ip;
   const [head, tail] = ip.split("%")[0].split("::");
   let groups = head ? head.split(":") : [];
