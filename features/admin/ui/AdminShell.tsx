@@ -5,11 +5,13 @@ import { cn } from "@/platform/utils/tailwind";
 const PLACES = [
   { href: "/manager", label: "Orders" },
   { href: "/manager/stock", label: "Stock" },
+  { href: "/manager/analytics", label: "Analytics" },
 ];
 
 const PLACE = "flex min-h-11 items-center border-b-2 text-sm font-medium";
 
 // The frame of every admin page. title: the label of the page's place in the menu.
+// It sets the tab's title itself: a title in `metadata` would also stand over a stranger's "page not found".
 export function AdminShell({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <>
