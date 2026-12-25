@@ -55,3 +55,4 @@ Run `features/analytics/adapters/turso/schema.sql` once on the database `DATABAS
 7. Is nothing personal stored, and does no order hold a visitor code?
 8. Do sales stay on the page when visits or product names cannot be read?
 9. Are visits older than 200 days gone after the next visit?
+10. Do thirty visitors at the same moment all reach the database, none waiting for another?
