@@ -1,4 +1,4 @@
-// Starts the admin proof without the sign-in database, Stripe or Sanity.
+// Starts the admin proof without the sign-in database, the checkout's store, Stripe, Sanity or the email service.
 // Each outside system the admin area can reach is swapped
 // for a stand-in in standins.mjs. Everything else falls through to
 // tools/alias-loader.mjs, which must be imported before this file.
@@ -27,7 +27,10 @@ const replaced = {
   'next/navigation': `export { notFound, redirect, permanentRedirect } from '${standins}'`,
   '@/features/auth/server': `export { getSignInFacts, getSession, requireSession, verifySession, isGoogleAuthEnabled, authRouteHandlers, updateUserName } from '${standins}'`,
   '@/platform/sanity/backendClient': `export { backendClient } from '${standins}'`,
-  '@/features/checkout/server': `export { orderForPayment, paidOrders, addUnits } from '${standins}'`,
+  '@/features/checkout/server': `export { buyers, confirmPayment, markSent, ordersById, orderStates, paidOrders, setShelf, shelf, undoSent } from '${standins}'`,
+  '@/features/products/server': `export { readStockCounts } from '${standins}'`,
+  '@/platform/email/send': `export { sendEmail } from '${standins}'`,
+  'next/cache': `export { revalidatePath } from '${standins}'`,
   stripe: `export { Stripe as default, Stripe } from '${standins}'`,
   '@next/bundle-analyzer': 'export default () => (config) => config',
   '@sentry/nextjs/config': 'export const withSentryConfig = (config) => config',

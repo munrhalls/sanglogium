@@ -5,13 +5,14 @@
 // except the 121st newest, which sits on Stripe's second page. Every payment
 // carries a made-up customer's private details. One more paid payment with no
 // order was refunded in full, and one in part; Stripe keeps both as succeeded.
+// The questions after them ask about the orders and the stock, on made-up orders.
 
 import {
-  calls, line, tryImport, firstLine, signInAs, setOwnerList, setStripePayments, setSanityOrders,
+  calls, line, tryImport, firstLine, signInAs, setOwnerList, setStripePayments, setSanityOrders, setStore, setStripeDown,
   privateMarksIn, resetWorld, OWNER, PRIVATE, STRIPE_READS,
 } from './standins.mjs'
 
-export const title = 'The list of paid payments with no order'
+export const title = 'The payments, the orders and the stock'
 
 const MINUTE = 60_000
 const MISSING = 'pi_list_120'
@@ -112,5 +113,191 @@ export async function ask() {
       lines.push(line(id, question, true, `It answered no: all ${reads > 0 ? 'its calls were' : 'calls were'} reads.`))
     }
   }
+  lines.push(await lostMessage())
+  lines.push(await silentStripe())
+  lines.push(await sentOnce())
+  lines.push(await wrongNumber())
+  lines.push(await buyersWords())
+  lines.push(await emailFails())
+  lines.push(await findsOrder())
+  lines.push(await shelfCount())
   return lines
 }
+
+// ---- The orders and the stock ---------------------------------------------------
+
+// A paid order as the checkout hands it out.
+function paidOrder(id: string, change = {}) {
+  return {
+    id, paymentId: `pi_${id}`, paidAt: 1, totalGrosz: 6_499, refundedGrosz: 0, disputedGrosz: 0,
+    email: PRIVATE.email, name: PRIVATE.name, phone: PRIVATE.phone,
+    shipTo: { regionCode: 'PL', postalCode: PRIVATE.postalCode, street: PRIVATE.street, streetNumber: PRIVATE.streetNumber, city: PRIVATE.city },
+    shipMethod: 'dpd_dpdclassic', lines: [{ offerId: 'cedar-oar', qty: 2, title: 'Cedar Oar', unitGrosz: 1_999 }], sent: null, ...change,
+  }
+}
+
+function ownerAtWork(store = {}) {
+  resetWorld()
+  setOwnerList(OWNER)
+  signInAs({ email: OWNER, emailVerified: true, twoFactorEnabled: true, signedInAt: Date.now() - 5 * MINUTE, providers: ['credential'] })
+  setStore(store)
+}
+
+// Asks one question of a fresh shop with the owner signed in. look returns what is wrong; a crash is wrong too.
+async function asked(id: string, question: string, right: string, store: object, look: () => Promise<string[]>) {
+  ownerAtWork(store)
+  try {
+    const wrong = await look()
+    return line(id, question, wrong.length === 0, wrong.length ? `It went wrong: ${wrong.join('; ')}.` : right)
+  } catch (error) {
+    return line(id, question, false, `It broke instead: ${firstLine(error)}.`)
+  }
+}
+
+function differs(what: string, got: unknown, want: unknown): string[] {
+  const [a, b] = [JSON.stringify(got), JSON.stringify(want)]
+  return a === b ? [] : [`${what} ${a} instead of ${b}`]
+}
+
+const emails = () => calls.filter((call) => call.system === 'email').map((call) => call.mail)
+const callsOf = (method: string) => calls.filter((call) => call.method === method).map((call) => call.args)
+
+const lostMessage = () => asked(
+  'pay-lost-message',
+  "When Stripe's message about a payment got lost, does opening the page confirm its order, and still show the payment if that fails?",
+  'It answered yes: the waiting order was confirmed and left the list; the one that could not be confirmed, and the one whose order had expired, still show.',
+  {
+    states: { pi_lost: 'awaiting_payment', pi_stuck: 'awaiting_payment', pi_done: 'paid', pi_late: 'expired' },
+    confirm: async (id: string) => { if (id === 'pi_stuck') throw new Error('stand-in checkout refuses') },
+  },
+  async () => {
+    setStripePayments(['pi_lost', 'pi_stuck', 'pi_done', 'pi_late'].map((id, i) => payment(id, 'succeeded', 10 + i, 5_000)))
+    const { getPaymentsWithoutOrder } = await import('@/features/admin/server')
+    const shown = (await getPaymentsWithoutOrder()).map((row) => row.paymentIntentId)
+    return [
+      ...differs('it confirmed', callsOf('confirmPayment').flat().sort(), ['pi_lost', 'pi_stuck']),
+      ...differs('it showed', shown, ['pi_stuck', 'pi_late']),
+    ]
+  },
+)
+
+const silentStripe = () => asked(
+  'pay-silent',
+  'When Stripe does not answer, do the orders still show, with the payments said to be unchecked?',
+  'It answered yes: the payments came back as not checked, and the order still showed.',
+  { orders: [paidOrder('order-one')] },
+  async () => {
+    setStripeDown(true)
+    const { getPaymentsWithoutOrder, getOrders } = await import('@/features/admin/server')
+    return [
+      ...differs('payments', await getPaymentsWithoutOrder(), null),
+      ...differs('orders', (await getOrders()).map((order) => order.id), ['order-one']),
+    ]
+  },
+)
+
+const sentOnce = () => asked(
+  'send-once',
+  'Can marking an order sent twice email its buyer twice?',
+  'It answered no: one email went out, to the buyer, with the number and its tracking page, and the second try was refused.',
+  { orders: [paidOrder('order-one')] },
+  async () => {
+    const { markSentAction } = await import('@/features/admin/actions/markSentAction')
+    const first = await markSentAction('order-one', ' proof-0001 pl ')
+    const second = await markSentAction('order-one', 'PROOF0002PL')
+    const sent = emails()
+    return [
+      ...differs('answers', [first.ok, second.ok], [true, false]),
+      ...differs('emails to', sent.map((mail) => mail.to), [PRIVATE.email]),
+      ...(sent[0]?.html.includes('https://tracktrace.dpd.com.pl/parcelDetails?p1=PROOF0001PL') ? [] : ['the email lacks the tracking page']),
+    ]
+  },
+)
+
+const wrongNumber = () => asked(
+  'send-number',
+  "Can an order be marked sent without a real parcel number?",
+  'It answered no: nothing, spaces, a link, a word and a number too short were each refused, and nothing was marked.',
+  { orders: [paidOrder('order-one')] },
+  async () => {
+    const { markSentAction } = await import('@/features/admin/actions/markSentAction')
+    const accepted = []
+    for (const text of ['', '   ', 'https://tracktrace.dpd.com.pl/parcelDetails?p1=1', 'DPDCOURIER', '1234567']) {
+      if ((await markSentAction('order-one', text)).ok) accepted.push(text)
+    }
+    return [...differs('it accepted', accepted, []), ...differs('it marked', callsOf('markSent'), [])]
+  },
+)
+
+const buyersWords = () => asked(
+  'send-words',
+  "Can a buyer's name or address put code into the shop's email?",
+  'It answered no: the planted tags arrived as plain text.',
+  { orders: [paidOrder('order-one', { name: '<img src=x onerror=alert(1)>', shipTo: { regionCode: 'PL', postalCode: '99-417', street: '"><script>', streetNumber: '1', city: 'Quillmarsh' } })] },
+  async () => {
+    const { markSentAction } = await import('@/features/admin/actions/markSentAction')
+    await markSentAction('order-one', 'PROOF0001')
+    const html = String(emails()[0]?.html)
+    return [
+      ...(/<img|<script/i.test(html) ? ['a planted tag is live'] : []),
+      ...(html.includes('&#60;img src=x') && html.includes('&#60;script') ? [] : ['the planted words are missing']),
+    ]
+  },
+)
+
+const emailFails = () => asked(
+  'send-no-email',
+  'Is the owner told when the order is marked but the email to its buyer failed?',
+  'It answered yes: both when the email service refused and when it did not answer, and the order stayed marked.',
+  {},
+  async () => {
+    const { markSentAction } = await import('@/features/admin/actions/markSentAction')
+    const { getOrders } = await import('@/features/admin/server')
+    const wrong = []
+    for (const emailTaken of [false, 'broken']) {
+      ownerAtWork({ orders: [paidOrder('order-one')], emailTaken })
+      const answer = await markSentAction('order-one', 'PROOF0001')
+      if (answer.ok || !/email/.test(answer.text)) wrong.push(`email ${emailTaken}: it said "${answer.text}"`)
+      wrong.push(...differs('parcel', (await getOrders())[0].sent?.tracking, 'PROOF0001'))
+    }
+    return wrong
+  },
+)
+
+const findsOrder = () => asked(
+  'find-order',
+  'Does the owner find an order by its number, and by part of a name or email whatever the capitals and accents?',
+  'It answered yes: each search found its one order, and blank or unknown words found none.',
+  { orders: [paidOrder('1a2b3c4d-0000', { name: 'Łucja Zażółć', email: 'lucja@harbour.invalid' }), paidOrder('9f8e7d6c-0000')] },
+  async () => {
+    const { findOrdersAction } = await import('@/features/admin/actions/findOrdersAction')
+    const wrong = []
+    for (const [words, want] of [
+      ['1a2b3c4d', ['1a2b3c4d-0000']],
+      ['lucja zazolc', ['1a2b3c4d-0000']],
+      ['LUCJA@harbour', ['1a2b3c4d-0000']],
+      ['halloway', ['9f8e7d6c-0000']],
+      ['   ', []],
+      ['nobody', []],
+    ] as [string, string[]][]) {
+      wrong.push(...differs(`"${words}" found`, (await findOrdersAction(words)).map((order) => order.id), want))
+    }
+    return wrong
+  },
+)
+
+const shelfCount = () => asked(
+  'stock-count',
+  'Can the owner save a count that is no whole number of units?',
+  'It answered no: nothing, a minus, a fraction, a word and a huge number were each refused, and a real count was saved as typed.',
+  {},
+  async () => {
+    const { setShelfAction } = await import('@/features/admin/actions/setShelfAction')
+    const accepted = []
+    for (const count of ['', '-1', '1.5', '1e3', 'ten', '123456']) {
+      if ((await setShelfAction('cedar-oar', 5, count)).ok) accepted.push(count)
+    }
+    const real = await setShelfAction('cedar-oar', 5, ' 7 ')
+    return [...differs('it accepted', accepted, []), ...differs('a real count', real.ok, true), ...differs('it saved', callsOf('setShelf'), [['cedar-oar', 5, 7]])]
+  },
+)
