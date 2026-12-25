@@ -1,15 +1,19 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { z } from "zod";
+type BasketItem = { productId: string; quantity: number };
 
-// Zod schema for validation
-const BasketItemSchema = z.object({
-  productId: z.string().min(1),
-  quantity: z.number().int().positive(),
-});
-
-// Infer TypeScript types from Zod schema
-type BasketItem = z.infer<typeof BasketItemSchema>;
+// Same rules the zod schema enforced: a non-empty string id and a positive whole-number quantity.
+function isBasketItem(value: unknown): value is BasketItem {
+  if (typeof value !== "object" || value === null) return false;
+  const { productId, quantity } = value as Record<string, unknown>;
+  return (
+    typeof productId === "string" &&
+    productId.length >= 1 &&
+    typeof quantity === "number" &&
+    Number.isSafeInteger(quantity) &&
+    quantity > 0
+  );
+}
 
 interface BasketState {
   items: BasketItem[];
@@ -93,13 +97,8 @@ const useBasketStore = create<BasketStore>()(
       items: [] as BasketItem[],
       _hasHydrated: false,
       addProduct: (productId) => {
-        // Input validation using Zod schema
-        const result = BasketItemSchema.safeParse({
-          productId,
-          quantity: 1,
-        });
-        if (!result.success) {
-          console.error("Invalid input:", result.error);
+        if (!isBasketItem({ productId, quantity: 1 })) {
+          console.error("Invalid input:", productId);
           return;
         }
         const items = get().items;
@@ -113,7 +112,7 @@ const useBasketStore = create<BasketStore>()(
             ),
           });
         } else {
-          set({ items: [...items, result.data] });
+          set({ items: [...items, { productId, quantity: 1 }] });
         }
       },
       removeProduct: (productId) => {
@@ -146,9 +145,8 @@ const useBasketStore = create<BasketStore>()(
           set({ items: get().items.filter((item) => item.productId !== productId) });
           return;
         }
-        const result = BasketItemSchema.safeParse({ productId, quantity });
-        if (!result.success) {
-          console.error("Invalid quantity:", result.error);
+        if (!isBasketItem({ productId, quantity })) {
+          console.error("Invalid quantity:", productId, quantity);
           return;
         }
         const items = get().items;
@@ -157,12 +155,12 @@ const useBasketStore = create<BasketStore>()(
           set({
             items: items.map((item) =>
               item.productId === productId
-                ? { ...item, quantity: result.data.quantity }
+                ? { ...item, quantity }
                 : item,
             ),
           });
         } else {
-          set({ items: [...items, result.data] });
+          set({ items: [...items, { productId, quantity }] });
         }
       },
       clear: () => {
@@ -178,16 +176,10 @@ const useBasketStore = create<BasketStore>()(
       onRehydrateStorage: () => (state) => {
         // Set hydration flag to prevent hydration errors in Next.js SSR
         state?.setHasHydrated(true);
-        // Hydration validation using Zod schema
-        if (state) {
-          const result = z.array(BasketItemSchema).safeParse(state.items);
-          if (!result.success) {
-            console.error(
-              "Invalid basket state from storage, resetting to empty:",
-              result.error,
-            );
-            state.items = [];
-          }
+        // Hydration validation: anything unexpected in storage resets the basket to empty.
+        if (state && !(Array.isArray(state.items) && state.items.every(isBasketItem))) {
+          console.error("Invalid basket state from storage, resetting to empty.");
+          state.items = [];
         }
       },
       partialize: (state) => ({
