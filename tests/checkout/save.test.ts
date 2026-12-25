@@ -223,6 +223,8 @@ const addressCases = [
   ['An empty email is refused', refused('email', {}, '')],
   ['The email "anna@b", which Stripe refuses, is refused', refused('email', {}, 'anna@b')],
   ['An email with a space inside is refused', refused('email', {}, 'a b@c.pl')],
+  ['An email of 255 characters is refused', refused('email', {}, `${'a'.repeat(243)}@example.com`)],
+  ['An address too long for the payment is refused', refused('street', { street: '"'.repeat(100), streetNumber: '"'.repeat(100), city: '"'.repeat(100) })],
 ]
 
 const priceCases = [

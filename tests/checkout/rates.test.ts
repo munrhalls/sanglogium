@@ -263,7 +263,9 @@ const outage = (reply) => async () => {
 const HEADPHONES = { _id: 'h', parcel: { length: 25, width: 20, height: 15, weight: 500 } }
 const STREAMER = { _id: 's', parcel: { length: 40, width: 30, height: 15, weight: 4500 } }
 const CABLE = { _id: 'c', parcel: { length: 10, width: 10, height: 5, weight: 100 } }
-const boxes = (...lines) => calculatePackages(lines.map(([productId, quantity]) => ({ productId, quantity })), [HEADPHONES, STREAMER, CABLE])
+const AMP = { _id: 'm', parcel: { length: 10, width: 10, height: 10, weight: 9000 } }
+const FLAT = { _id: 'f', parcel: { length: 10, width: 10, height: 0, weight: 500 } }
+const boxes = (...lines) => calculatePackages(lines.map(([productId, quantity]) => ({ productId, quantity })), [HEADPHONES, STREAMER, CABLE, AMP, FLAT])
 const same = (got, want) => (JSON.stringify(got.map((b) => [b.weight, b.length, b.width, b.height])) === JSON.stringify(want) ? null : `got ${JSON.stringify(got)}`)
 
 function carrier() {
@@ -380,6 +382,7 @@ const groups = [
       }],
       ['An HTTP error is an outage.', outage(answers({ Error: [], Response: [] }, 500))],
       ['An answer that is not JSON is an outage.', outage(answers('<html>sorry</html>'))],
+      ['An answer without a list of services is an outage.', outage(answers({ Error: [] }))],
       ['An answer carrying the carrier\'s errors is an outage.', outage(answers({ Error: { 401: 'made-up fault' }, Response: [] }))],
       ['No answer at all is an outage.', outage(() => { throw new Error('connection lost') })],
     ],
@@ -402,6 +405,10 @@ const groups = [
         if (got.length === 2 && kg === 27 && cm3 >= 6 * 18000 && got.every((b) => b.weight <= 25 && b.length * b.width * b.height <= 99000)) return null
         return `got ${JSON.stringify(got)}`
       }],
+      ['Weight alone starts a second box: three units of 9 kg.', async () => same(boxes(['m', 3]), [[18, 10, 10, 20], [9, 10, 10, 10]])],
+      ['Volume alone starts a second box: fourteen pairs of headphones.', async () => same(boxes(['h', 14]), [[6.5, 40, 25, 98], [0.5, 25, 20, 15]])],
+      ['A product without parcel data is packed as a typical headphone box.', async () => same(boxes(['unknown', 1]), [[0.5, 25, 20, 15]])],
+      ['A product with a height of 0 is packed as a typical headphone box.', async () => same(boxes(['f', 1]), [[0.5, 25, 20, 15]])],
       ['Units split over two lines give the same boxes.', async () => (JSON.stringify(boxes(['s', 2], ['s', 4])) === JSON.stringify(boxes(['s', 6])) ? null : `got ${JSON.stringify(boxes(['s', 2], ['s', 4]))}`)],
       ['The basket\'s estimate asks the carrier for the same boxes as the checkout.', async () => {
         const asked = []
