@@ -21,7 +21,11 @@ export function SearchBarTrigger({ query, onOpen }: SearchBarTriggerProps) {
     <button
       id="mobile-search-bar"
       type="button"
-      onClick={onOpen}
+      // Safari does not focus a tapped button, and the sheet gives focus back to the one that had it.
+      onClick={(e) => {
+        e.currentTarget.focus();
+        onOpen();
+      }}
       aria-haspopup="dialog"
       aria-label={query ? `Search products, current search ${query}` : "Search products"}
       // The button owns the full 44px header height as its hit area; the visible

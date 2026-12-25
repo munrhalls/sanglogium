@@ -8,7 +8,7 @@ import { AutocompletePanel } from "./AutocompletePanel";
 import { SearchInput } from "./SearchInput";
 import { SearchZeroQueryPanel } from "./SearchZeroQueryPanel";
 import { useVisualViewportBox } from "@/features/product-search/state/useVisualViewportBox";
-import { MIN_QUERY_LENGTH } from "@/features/product-search/state/useSearchController";
+import { isTooShort } from "@/features/product-search/core/rules/searchText";
 import type { SearchController } from "@/features/product-search/state/useSearchController";
 
 interface SearchFieldDesktopProps {
@@ -43,7 +43,6 @@ export function SearchFieldDesktop({ search, sheetOpen }: SearchFieldDesktopProp
 
   const closePopup = () => {
     setIsOpen(false);
-    search.setActiveIndex(-1);
     search.setEditing(false);
   };
 
@@ -113,13 +112,23 @@ export function SearchFieldDesktop({ search, sheetOpen }: SearchFieldDesktopProp
       },
     });
 
+  // Escape on one of the popup's own buttons; on the input, handleKeyDown has already dealt with it.
+  const handlePopupKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "Escape" || e.defaultPrevented || !showPopup) return;
+    inputRef.current?.focus();
+    closePopup();
+  };
+
   return (
     <div
       ref={wrapperRef}
       onBlur={handleBlur}
+      onKeyDown={handlePopupKeyDown}
       className="relative hidden min-w-0 flex-1 sm:mx-auto sm:block sm:max-w-md md:max-w-lg lg:max-w-xl"
     >
       <form
+        // Enter before the scripts have loaded is a plain form submit.
+        action="/search"
         onSubmit={handleSubmit}
         onClick={(e) => {
           // The form's 4px strips above/below the bar are part of the hit area.
@@ -158,7 +167,7 @@ export function SearchFieldDesktop({ search, sheetOpen }: SearchFieldDesktopProp
             }}
             onFocus={() => {
               setIsOpen(true);
-              if (search.trimmed.length >= MIN_QUERY_LENGTH) search.setEditing(true);
+              if (!isTooShort(search.trimmed)) search.setEditing(true);
             }}
             onKeyDown={handleKeyDown}
             className="px-3"
@@ -221,7 +230,6 @@ export function SearchFieldDesktop({ search, sheetOpen }: SearchFieldDesktopProp
               activeIndex={search.activeIndex}
               listboxId={listboxId}
               optionId={search.optionId}
-              onActiveChange={search.setActiveIndex}
               onProductClick={(product) => {
                 search.openProduct(product);
                 finish();

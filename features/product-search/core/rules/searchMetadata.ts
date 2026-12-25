@@ -1,7 +1,8 @@
 import { isFacetedQuery } from '@/features/catalogue';
+import { wordsOf } from './searchText';
 
 export function getSearchMetadata(query: Record<string, string | string[] | undefined>) {
-  const q = typeof query.q === 'string' ? query.q.trim() : '';
+  const q = wordsOf(query.q);
 
   const baseMetadata = q
     ? {

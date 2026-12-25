@@ -12,7 +12,7 @@ One controller, three surfaces:
 | `sm` and up (tablet, desktop) | wide field in the header with a suggestion popup | `SearchFieldDesktop` |
 | both | shared state, debounce, cache, keyboard handling | `useSearchController` |
 
-`SearchField.tsx` only composes them. SearchField.tsx and the bottom ActionBar stay in layout and import from `@/features/product-search`; SearchField also passes the suggestion server action (`searchProductsAutocomplete`) into `useSearchController`, so the feature never imports sanity-cms. The bottom action bar's search button (`#mobile-search-trigger`) opens the same sheet through the `search` URL param (`useSearchOverlay`).
+`SearchField.tsx` only composes them. SearchField.tsx and the bottom ActionBar stay in layout and import from `@/features/product-search`; SearchField also passes `fetchSearchSuggestions` (`GET /api/search/suggestions`) into `useSearchController`. The bottom action bar's search button (`#mobile-search-trigger`) opens the same sheet through the `search` URL param (`useSearchOverlay`).
 
 ## Contracts worth not breaking
 
@@ -23,24 +23,22 @@ One controller, three surfaces:
 - **Tap targets.** Every control on phones is at least 44px. The input fills its 44px row (`h-full`) so the whole row focuses it.
 - **Tablet field.** On tablets (`sm`–`lg`) the header field is a 36px bar inside a 44px hit area (same pattern as the phone trigger: the form's own padding focuses the input, and the clear button keeps a 44px hit area). From `lg` the bar is 44px in the 64px header.
 - **Popup sizing.** The desktop/tablet popup is exactly as wide as its field (no min-width). While the on-screen keyboard is open (`useVisualViewportBox().keyboardOpen`), its max height is derived from the visual viewport so the sticky "See all results" row stays above the keyboard; without a keyboard it uses the plain `dvh` cap.
+- **Enter follows the text.** Typing clears the highlight, and only the arrow keys set it: a pointer over an option just tints it. The URL never overwrites text the shopper is typing.
+- **Failure is not emptiness.** "No products found" is said only when the catalogue was read and nothing matches. On the results page a failed read, too many searches in a minute (120 per visitor) and words with fewer than two letters or numbers each say so (`SearchResult.problem`). The suggestions route answers 503 or 429, and the popup says suggestions are unavailable. A failed answer is never cached, by the field or by the browser.
 - **Mobile input attributes.** `type="search"`, `inputMode="search"`, `enterKeyHint="search"`, autocorrect/autocapitalize/spellcheck off (model names such as "HD800S" must not be "fixed"), font-size 16px (no iOS zoom on focus).
 
 ## Behaviour summary
 
 - Below 2 characters: recent searches (removable), category shortcuts, popular searches.
-- From 2 characters: live product suggestions (150ms debounce, small in-memory cache, previous results stay visible while loading) with the matched text highlighted, and a trailing "See all results" option.
+- From 2 characters: live product suggestions (150ms debounce, small in-memory cache, the request for older words is cancelled, previous results stay visible while loading) with the matched text highlighted, and a trailing "See all results" option.
 - Desktop shortcuts: `/` focuses the field, arrows move, Enter opens the highlighted option (or submits), Esc closes the popup, a second Esc clears the text.
-- `/search`: compact heading on phones, 44px pagination buttons, and a no-query / no-results page that offers category and popular-search links instead of a dead end.
-- `/search` filters and sort: the filter panel, sheet and chips come from the filter feature (`@/features/product-filtering`), drawn over the matched products via `getFilterPanelOver`. Facet counts, the price range and the result list are computed from the same in-memory matched set by `buildSearchResult` (features/product-search/core/rules/searchResults.ts), called from `searchProductsFull`, so counts always equal results. `sort` is NOT parsed by the filter loader: valid values are `relevance` (default, absent from the URL), `price-asc`, `price-desc`, `alpha-asc` (legacy `name-asc` accepted), validated in `searchProductsFull`'s result pipeline (`buildSearchResult`).
+- Matching (`core/rules/searchText.ts`, the popup and the results page alike): the words as typed, anywhere in a product's text, plus every product whose name, brand or SKU they name in another spelling. Spaces and symbols do not count, and each word may be only the start of one: "lcdx", "ear pads" for "Earpads", "senn hd 600".
+- `/search`: new words show the skeleton at once, compact heading on phones, 44px pagination buttons, and a no-query / no-results page that offers category and popular-search links instead of a dead end.
+- `/search` filters and sort: the filter panel, sheet and chips come from the filter feature (`@/features/product-filtering`), drawn over the matched products via `getFilterPanelOver`. Facet counts, the price range and the result list are computed from the same in-memory matched set by `buildSearchResult` (features/product-search/core/rules/searchResults.ts), called from `searchProductsFull`, so counts always equal results. `sort` is NOT parsed by the filter loader: valid values are `relevance` (default, absent from the URL), `price-asc`, `price-desc`, `alpha-asc`, validated in `searchProductsFull`'s result pipeline (`buildSearchResult`).
 
 ## Where things live
 
-- `ui/`: components
-- `model/`: `useSearchController`, `useSearchOverlay`, `useVisualViewportBox`, `recentSearches`
-- `domain/`: pure logic — `highlight`, `suggestionEntries`, `detectSearchRedirect`, `searchScoring`, `searchResults`, `searchTypes`, `searchLinks`
-- `config/`: `searchSuggestions` (category shortcuts, popular searches)
-- `server.ts`: server-only scoring/result building for the fetcher — never import it from client code
-- `index.ts`: client-safe public entry
+The folders are the slice parts of `docs/organizational-pattern.md`. Start at `server.ts` (what the page and the suggestions route call) and `state/useSearchController.ts` (what the field does).
 
 ## Checking it
 

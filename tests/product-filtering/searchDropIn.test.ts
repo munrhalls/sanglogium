@@ -48,8 +48,8 @@ const { buildUrlContract } = await import('@/features/product-filtering/url/cont
 const { getFilterPanel, getFilterPanelOver } = await import('@/features/product-filtering/server');
 const { scopeToCategory, toFeatureProducts, buildSearchResult } = await import('@/features/product-search/core/rules/searchResults');
 const { ROOT_CATEGORIES } = await import('@/features/product-search/core/rules/searchScoring');
-const { deriveSpacedQuery } = await import('@/features/product-search/core/rules/searchText');
-const { countSearchMatches, fetchMatchedProducts, fetchNarrowedIds } = await import('@/features/product-search/adapters/sanity/searchProducts');
+const { searchTerms } = await import('@/features/product-search/core/rules/searchText');
+const { fetchMatchedProducts, fetchNames, fetchNarrowedIds } = await import('@/features/product-search/adapters/sanity/searchProducts');
 
 // The same walk as getCategoryLookup in features/catalogue/adapters/catalogue-index/catalogueIndex.ts, on the same JSON (that module cannot be loaded in plain node).
 const catalogueIndex = JSON.parse(fs.readFileSync('data/catalogue-index.json', 'utf8'));
@@ -338,13 +338,11 @@ async function question3(): Promise<{ findings: string[]; summaries: string[] }>
   const summaries: string[] = [];
   const lookup = getCategoryLookup();
   for (const word of WORDS) {
-    const searchTerm = `${word}*`;
-    const spacedTerm = `${deriveSpacedQuery(word)}*`;
-    const unfilteredCount = await countSearchMatches(searchTerm, spacedTerm);
-    if (unfilteredCount === null) throw new Error(`count read failed for "${word}"`);
-    if (unfilteredCount <= 30) throw new Error(`the proof's word "${word}" matches ${unfilteredCount} products (needs more than 30): pick another word`);
-    const matched = await fetchMatchedProducts(searchTerm, spacedTerm, Math.min(unfilteredCount, 2000));
+    const terms = searchTerms(word, await fetchNames());
+    const matched = await fetchMatchedProducts(terms);
     if (!matched) throw new Error(`matched products read failed for "${word}"`);
+    const unfilteredCount = matched.length;
+    if (unfilteredCount <= 30) throw new Error(`the proof's word "${word}" matches ${unfilteredCount} products (needs more than 30): pick another word`);
     const products = toFeatureProducts(matched);
     const empty = await getFilterPanelOver(products, { scope: 'all-products', query: '' });
     const brand = brandControlOf(empty.model);
@@ -355,7 +353,7 @@ async function question3(): Promise<{ findings: string[]; summaries: string[] }>
     for (const option of panelBrand.options.slice(0, 3)) {
       const query = contract.encode('', { [brand.path]: [option.value] });
       const res = await getFilterPanelOver(products, { scope: 'all-products', query });
-      const narrowedIds = await fetchNarrowedIds(searchTerm, spacedTerm, res.narrowing);
+      const narrowedIds = await fetchNarrowedIds(terms, res.narrowing);
       if (narrowedIds === null) throw new Error(`narrowed ids read failed for "${word}" / ${option.value}`);
       const { narrowing: _narrowing, ...filter } = res;
       const result = buildSearchResult({

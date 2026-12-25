@@ -6,7 +6,7 @@ Read **before** exploring, not after — this answers "where does X live" and "w
 
 - `catalogue`: build-time VFS catalogue (`data/catalogue-index.json`, read only by `adapters/catalogue-index/`) — headless CMS data pre-materialized at build time for sub-second navigation. See `features/catalogue/` and `docs/features/catalogue-architecture.md`.
 - `product-filtering`: URL-driven filter/sort state, category vocabulary, Sanity GROQ query builder. Outside code uses `@/features/product-filtering` (client) or `@/features/product-filtering/server` (`getFilterPanel`, `getFilterPanelOver`, `getControlLabels`).
-- `product-search`: header field, results view, `actions/fetchSearchSuggestionsAction.ts`. Search consumes filters only through `@/features/product-filtering` and draws the panel over its matched products via `getFilterPanelOver`.
+- `product-search`: header field, results view, suggestions (`app/api/search/suggestions/route.ts`). Search consumes filters only through `@/features/product-filtering` and draws the panel over its matched products via `getFilterPanelOver`.
 - `products`: PDP, listing grids, `productType`/`brandType` schemas.
 - `wishlist`: wishlist heart, its two Server Actions, page view, ids read.
 - `basket`: client store `state/basketStore.ts`, product hydration via `adapters/sanity/`.
