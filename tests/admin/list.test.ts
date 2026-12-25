@@ -116,6 +116,7 @@ export async function ask() {
   lines.push(await lostMessage())
   lines.push(await silentStripe())
   lines.push(await sentOnce())
+  lines.push(await namesCourier())
   lines.push(await wrongNumber())
   lines.push(await buyersWords())
   lines.push(await emailFails())
@@ -222,6 +223,30 @@ const sentOnce = () => asked(
       ...differs('emails to', sent.map((mail) => mail.to), [PRIVATE.email]),
       ...(sent[0]?.html.includes('https://tracktrace.dpd.com.pl/parcelDetails?p1=PROOF0001PL') ? [] : ['the email lacks the tracking page']),
     ]
+  },
+)
+
+// Every service to the door that AlleKurier offered on 2026-12-25, as the checkout stores it, and InPost's as its list of codes spells it.
+const SERVICES = {
+  dpd_dpdclassic: 'DPD', inpostk_inpostcourier: 'InPost', inpostcourier_inpostcourier: 'InPost', dhl_dhlstandard: 'DHL',
+  ups_upsstandard: 'UPS', ups_upsexpresssaver: 'UPS', ups_upsaccesspointtodoor: 'UPS', fedex_fedex: 'FedEx',
+}
+
+const namesCourier = () => asked(
+  'send-courier',
+  'For every courier service the shop sells, does the email name the courier and link its page for the parcel?',
+  'It answered yes: each of the 8 came with its courier and a link that ends in the number.',
+  {},
+  async () => {
+    const { markSentAction } = await import('@/features/admin/actions/markSentAction')
+    const without = []
+    for (const [shipMethod, name] of Object.entries(SERVICES)) {
+      ownerAtWork({ orders: [paidOrder('order-one', { shipMethod })] })
+      await markSentAction('order-one', 'PROOF0001')
+      const html = String(emails()[0]?.html)
+      if (!html.includes(`on its way with ${name}.`) || !/href="https:[^"]+=PROOF0001"/.test(html)) without.push(shipMethod)
+    }
+    return differs('without its courier', without, [])
   },
 )
 

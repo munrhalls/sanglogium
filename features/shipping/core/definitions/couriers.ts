@@ -1,16 +1,14 @@
-type Courier = { name: string; track: string };
+// start: how a stored shipping method, "<carrier>_<service>", begins. track: the parcel's page, completed by its number.
+// InPost has three codes: "inpostk" in AlleKurier's live answers, "inpostcourier" in its list of codes, "inpost" for lockers.
+const COURIERS = [
+  { start: "dpd", name: "DPD", track: "https://tracktrace.dpd.com.pl/parcelDetails?p1=" },
+  { start: "inpost", name: "InPost", track: "https://inpost.pl/sledzenie-przesylek?number=" },
+  { start: "ups", name: "UPS", track: "https://www.ups.com/track?tracknum=" },
+  { start: "dhl", name: "DHL", track: "https://www.dhl.com/pl-en/home/tracking.html?submit=1&tracking-id=" },
+  { start: "fedex", name: "FedEx", track: "https://www.fedex.com/fedextrack/?trknbr=" },
+];
 
-// By the courier part of a stored shipping method, "<courier>_<service>". track: its parcel page, completed by the parcel's number.
-const COURIERS = new Map<string, Courier>([
-  ["dpd", { name: "DPD", track: "https://tracktrace.dpd.com.pl/parcelDetails?p1=" }],
-  ["inpost", { name: "InPost", track: "https://inpost.pl/sledzenie-przesylek?number=" }],
-  ["ups", { name: "UPS", track: "https://www.ups.com/track?tracknum=" }],
-  ["dhl", { name: "DHL", track: "https://www.dhl.com/pl-en/home/tracking.html?submit=1&tracking-id=" }],
-  ["gls", { name: "GLS", track: "https://gls-group.com/PL/en/parcel-tracking/?match=" }],
-  ["fedex", { name: "FedEx", track: "https://www.fedex.com/fedextrack/?trknbr=" }],
-]);
-
-const courierOf = (shipMethod: string) => COURIERS.get(shipMethod.split("_")[0].toLowerCase());
+const courierOf = (shipMethod: string) => COURIERS.find(({ start }) => shipMethod.startsWith(start));
 
 // Null: a courier not listed above.
 export const courierName = (shipMethod: string): string | null => courierOf(shipMethod)?.name ?? null;

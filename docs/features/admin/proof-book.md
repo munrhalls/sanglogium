@@ -102,6 +102,8 @@ The owner sees every payment that has no order and every order that needs a parc
   Cannot lie: The stand-in Stripe rejects every call; the proof says NO unless the orders come back and the payments come back as not checked.
 - **Can marking an order sent twice email its buyer twice?** `send-once`
   Cannot lie: The stand-in email service writes down every email; the proof counts them after two tries looks for the number and its tracking page, and reads that the order kept the first number and its buyer as emailed.
+- **For every courier service the shop sells, does the email name the courier and link its page for the parcel?** `send-courier`
+  Cannot lie: One order per service is sent, with the codes as AlleKurier gives them; an email without the courier's name or without a link that ends in the number is a NO.
 - **Can an order be marked sent without a real parcel number?** `send-number`
   Cannot lie: Five wrong texts are tried; one accepted, or one mark in the store, is a NO.
 - **Can a buyer's name or address put code into the shop's email?** `send-words`
@@ -118,4 +120,4 @@ A change that breaks any line above is caught.
 
 - **Does every change to the shop run all of these proofs automatically?** `auto-run`
   Cannot lie: The proof reads the GitHub workflow and says NO unless it runs this exact command on every pull request and every push to main.
-This book matches the run's situation list item for item: 36 situations, 29 answered by a proof line (the proof prints exactly these 29) and 7 answered in words. A NO, a new situation or a changed question must change both.
+This book matches the run's situation list item for item: 37 situations, 30 answered by a proof line (the proof prints exactly these 30) and 7 answered in words. A NO, a new situation or a changed question must change both.
