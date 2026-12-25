@@ -23,8 +23,8 @@ prove('When a delete link cannot be used, does Anna land on a page that says why
   const reasons = [
     ['opened in another browser', () => new Browser('anna-phone'), /sign in here first/],
     ['opened with an order on its way', () => anna, /order on its way/],
-    ['opened while Sanity is down', () => { put({ ...open, status: 'delivered' }); outage.writes = () => true; return anna }, /problem on our side/],
-    ['opened long after signing in', () => { outage.writes = null; clock.forward(minutes(61)); return anna }, /sign in here first/],
+    ['opened while Sanity is down', () => { put({ ...open, status: 'delivered' }); outage.reads = outage.writes = () => true; return anna }, /problem on our side/],
+    ['opened long after signing in', () => { outage.reads = outage.writes = null; clock.forward(minutes(61)); return anna }, /sign in here first/],
     ['too old', async () => { await anna.signIn(); return anna }, /expired/],
   ]
   for (const [why, browser, words] of reasons) {
