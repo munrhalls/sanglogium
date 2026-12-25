@@ -7,6 +7,8 @@ import { getPageList } from '@/platform/utils/pagination';
 
 interface SearchPaginationProps {
   totalCount: number;
+  /** The page the server listed; the address may ask for one past the end. */
+  page: number;
   perPage?: number;
 }
 
@@ -15,18 +17,16 @@ interface SearchPaginationProps {
  * every query param (q, sort), supports middle-click/open-in-new-tab, and keeps
  * the default Link scroll behavior, so a page change returns to the top.
  */
-export function SearchPagination({ totalCount, perPage = 24 }: SearchPaginationProps) {
+export function SearchPagination({ totalCount, page: currentPage, perPage = 24 }: SearchPaginationProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const currentPage = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
   const totalPages = Math.max(1, Math.ceil(totalCount / perPage));
 
   // Don't render if everything fits on one page
   if (totalPages <= 1) return null;
 
   const hrefFor = (page: number): string => {
-    if (page < 1 || page > totalPages) return '';
     const params = new URLSearchParams(searchParams.toString());
     if (page === 1) {
       params.delete('page');
