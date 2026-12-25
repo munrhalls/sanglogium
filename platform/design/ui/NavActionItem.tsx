@@ -6,9 +6,11 @@ interface NavActionItemProps {
   label: string;
   badgeCount?: number;
   href?: string;
+  /** For the button drawn when there is no href, e.g. one that opens a menu. */
+  buttonProps?: React.ButtonHTMLAttributes<HTMLButtonElement>;
 }
 
-const NavActionItem = ({ icon, label, badgeCount, href }: NavActionItemProps) => {
+const NavActionItem = ({ icon, label, badgeCount, href, buttonProps }: NavActionItemProps) => {
   const className = cn(
     "group/item flex h-10 w-fit flex-col items-center justify-center gap-1 rounded-none",
     "transition-colors duration-200"
@@ -56,7 +58,7 @@ const NavActionItem = ({ icon, label, badgeCount, href }: NavActionItemProps) =>
     );
   }
 
-  return <button className={className}>{content}</button>;
+  return <button type="button" className={className} {...buttonProps}>{content}</button>;
 };
 
 export { NavActionItem };

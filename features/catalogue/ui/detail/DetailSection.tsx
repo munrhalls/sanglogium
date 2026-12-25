@@ -13,19 +13,18 @@ interface DetailSectionProps {
 export default function DetailSection({
   section,
 }: DetailSectionProps) {
-  const { closeMenu } = useNavContext();
+  const { closeMenu, replaceHistory } = useNavContext();
   return (
     <div
       className={cn(
         "translate-y-2 opacity-0",
-        "space-y-4 md:space-y-6",
         "transition-[opacity,transform] delay-0 duration-300 ease-in",
         "group-data-[active=true]/animation-settle:translate-y-0 group-data-[active=true]/animation-settle:opacity-100 group-data-[active=true]/animation-settle:delay-150"
       )}
     >
       <h3
         className={cn(
-          "mx-auto uppercase",
+          "mx-auto mb-1.5 uppercase md:mb-3.5 lg:mb-4",
           "xs:max-w-[320px] max-w-[280px] text-h4",
           "text-brand-400",
           "sm:max-w-sm sm:text-h3"
@@ -34,7 +33,8 @@ export default function DetailSection({
         {section.title}
       </h3>
 
-      <ul className="space-y-4 pl-2">
+      {/* The links carry the spacing themselves, so the whole row can be tapped: 44px on phones, 40px from lg. */}
+      <ul className="-mb-2.5 pl-2 lg:-mb-2">
         {section.links.map((link, linkIdx) => (
           <li
             key={link.slug}
@@ -48,9 +48,10 @@ export default function DetailSection({
           >
             <Link
               href={link.url}
+              replace={replaceHistory}
               onClick={closeMenu}
               className={cn(
-                "pl-2 text-body text-secondary-300",
+                "block py-2.5 pl-2 text-body text-secondary-300 lg:py-2",
                 "transition-colors hover:text-brand-200 active:text-brand-400"
               )}
             >

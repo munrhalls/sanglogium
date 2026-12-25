@@ -5,6 +5,8 @@ import { CatalogueNavbarView } from "@/features/catalogue/server";
 import DrawersManager from "@/features/shell/ui/DrawersManager";
 import ActionBar from "@/features/shell/ui/ActionBar";
 import Footer from "@/features/shell/ui/Footer";
+import ScrollMemory from "@/features/shell/ui/ScrollMemory";
+import SkipLink from "@/features/shell/ui/SkipLink";
 import { VisitCounter } from "@/features/analytics";
 import { AuthHintSync } from "@/features/auth";
 import { Suspense } from "react";
@@ -26,11 +28,14 @@ export default function StoreShellView({ children, catalogueDataRaw }: StoreShel
           "shadow-[0_0_40px_rgba(246,227,213,0.015)]"
         )}
       >
+        <SkipLink />
         <HeaderView />
         <CatalogueNavbarView catalogueDataRaw={catalogueDataRaw} />
         <main
+          id="main"
+          tabIndex={-1}
           className={cn(
-            "relative flex h-full w-full flex-1 flex-col",
+            "relative flex h-full w-full flex-1 flex-col focus:outline-none",
             "overflow-y-auto overflow-x-hidden",
             "scrollbar-none",
             "pb-[var(--mobile-menu-h)]",
@@ -44,6 +49,7 @@ export default function StoreShellView({ children, catalogueDataRaw }: StoreShel
         <Suspense fallback={null}>
           <DrawersManager catalogueDataRaw={catalogueDataRaw} />
           <ActionBar />
+          <ScrollMemory />
           <AuthHintSync />
           <VisitCounter />
         </Suspense>
