@@ -47,10 +47,11 @@ async function fetchBasketProducts(productIds: string[]) {
 }
 
 export default function BasketManager({ renderCheckout }: { renderCheckout: RenderCheckout }) {
-  const { items: basket, _hasHydrated } = useBasketStore(
+  const { items: basket, _hasHydrated, removeProduct } = useBasketStore(
     useShallow((state) => ({
       items: state.items,
       _hasHydrated: state._hasHydrated,
+      removeProduct: state.removeProduct,
     }))
   );
 
@@ -77,7 +78,7 @@ export default function BasketManager({ renderCheckout }: { renderCheckout: Rend
     ? `basket-products:${[...trackedIds].sort().join(",")}`
     : null;
 
-  const { data: cmsProducts = [], error, isLoading } = useSWR<CmsProduct[]>(
+  const { data, error, isValidating, mutate } = useSWR<CmsProduct[]>(
     swrKey,
     () => fetchBasketProducts(trackedIds),
     {
@@ -87,6 +88,14 @@ export default function BasketManager({ renderCheckout }: { renderCheckout: Rend
   );
 
   
+  const cmsProducts = useMemo(() => data ?? [], [data]);
+
+  // In the basket, but no longer in the shop.
+  const goneIds = useMemo(
+    () => (data ? basket.map((item) => item.productId).filter((id) => !data.some((p) => p._id === id)) : []),
+    [basket, data]
+  );
+
   const enrichedItems = useMemo(() => {
     return basket
       .map((item) => {
@@ -182,15 +191,24 @@ export default function BasketManager({ renderCheckout }: { renderCheckout: Rend
     return () => clearTimeout(timeoutId);
   }, [parcelData]);
 
-  if (!_hasHydrated || isLoading) return <BasketSkeleton />;
+  if (!_hasHydrated) return <BasketSkeleton />;
   if (basket.length === 0) return <EmptyBasket />;
-  if (error) {
+  if (!data && error) {
     return (
-      <div className="card-base p-6">
-        <p className="text-error-700 type-body">{error.message}</p>
+      <div role="alert" className="card-base flex flex-col items-start gap-4 p-6">
+        <p className="type-body">We could not load your basket. Your items are saved.</p>
+        <button
+          type="button"
+          onClick={() => void mutate()}
+          disabled={isValidating}
+          className="btn-primary px-6 py-3"
+        >
+          {isValidating ? "Loading…" : "Try again"}
+        </button>
       </div>
     );
   }
+  if (!data) return <BasketSkeleton />;
 
   return (
     <div className="grid grid-cols-1 gap-8 lg-touch:grid-cols-[65%_1fr] lg-desktop:grid-cols-[65%_1fr]">
@@ -206,6 +224,26 @@ export default function BasketManager({ renderCheckout }: { renderCheckout: Rend
           <div className="type-overline">
           </div>
         </div>
+
+        {goneIds.length > 0 && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 border-b border-border-secondary/60 px-4 py-4 lg-touch:px-6 lg-desktop:px-6"
+          >
+            <p className="type-body">
+              {goneIds.length === 1
+                ? "A product in your basket is no longer sold."
+                : `${goneIds.length} products in your basket are no longer sold.`}
+            </p>
+            <button
+              type="button"
+              onClick={() => goneIds.forEach((id) => removeProduct(id))}
+              className="btn-secondary px-4 py-2"
+            >
+              Remove from basket
+            </button>
+          </div>
+        )}
 
         {enrichedItems.map((item) => (
           <BasketItem

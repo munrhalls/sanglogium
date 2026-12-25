@@ -5,14 +5,13 @@ import { ErrorPanel } from '@/platform/design/ui/ErrorPanel';
 
 interface ErrorProps {
   error: Error & { digest?: string };
-  reset: () => void;
 }
 
-export default function CategoryError({ error, reset }: ErrorProps) {
+export default function CategoryError({ error }: ErrorProps) {
   useEffect(() => {
     // Log to error reporting service
     console.error('Category page error:', error);
   }, [error]);
 
-  return <ErrorPanel message="Failed to load category products" onRetry={reset} />;
+  return <ErrorPanel message="These products could not load." />;
 }
