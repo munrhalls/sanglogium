@@ -18,7 +18,6 @@ export default function DetailSection({
     <div
       className={cn(
         "translate-y-2 opacity-0",
-
         "transition-[opacity,transform] delay-0 duration-300 ease-in",
         "group-data-[active=true]/animation-settle:translate-y-0 group-data-[active=true]/animation-settle:opacity-100 group-data-[active=true]/animation-settle:delay-150"
       )}

@@ -116,6 +116,7 @@ export function categoryPaths(tree: CatalogueTree): Map<string, string[]> {
 // Transform VFS tree to navigation format
 export const catalogueToNavigation = (tree: CatalogueTree): NavigationItem[] => {
   const paths = categoryPaths(tree);
+
   return tree.map(rootItem => {
     const navigationItem: NavigationItem = {
       id: rootItem.slug?.current || rootItem.title.toLowerCase().replace(/\s+/g, '-'),
