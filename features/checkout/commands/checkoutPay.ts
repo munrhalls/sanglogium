@@ -3,7 +3,7 @@ import type { PayResponse } from "@/features/checkout/core/types/checkoutTypes";
 import { pay } from "@/features/checkout/commands/pay";
 import { readPayRequest } from "@/features/checkout/core/rules/payRequest";
 import { hashIp } from "@/platform/utils/ipHash";
-import { addressFault, shipToOf } from "@/features/checkout/core/rules/address";
+import { readCheckoutAddress, shipToOf } from "@/features/checkout/core/rules/address";
 import { isEmail } from "@/features/checkout/core/rules/email";
 import { goodsOf } from "@/features/checkout/core/rules/goods";
 
@@ -31,7 +31,7 @@ export async function checkoutPay(
           typeof productId !== "string" || !productId || !Number.isInteger(quantity) || quantity < 1
       ) ||
       !address ||
-      addressFault(address) !== null ||
+      !readCheckoutAddress(address).ok ||
       !isEmail(email) ||
       !shippingCode ||
       typeof shippingCost !== "number" ||

@@ -104,6 +104,10 @@ const refusals: [string, Record<string, any>, Record<string, any>][] = [
   ['quantity 1.5', { basket: [{ productId: 'proof-fuse', quantity: 1.5 }] }, {}],
   ['quantity 0', { basket: [{ productId: 'proof-fuse', quantity: 0 }] }, {}],
   ['a city of 101 characters', { address: { ...address, city: 'x'.repeat(101) } }, {}],
+  ['the postal code "abc"', { address: { ...address, postalCode: 'abc' } }, {}],
+  ['the phone "abc"', { address: { ...address, phone: 'abc' } }, {}],
+  ['an address in Germany', { address: { ...address, regionCode: 'DE' } }, {}],
+  ['the email "one@proof"', { email: 'one@proof' }, {}],
   ['idemKey "x"', {}, { idemKey: 'x' }],
   ['expectedTotal 0', {}, { expectedTotal: 0 }],
 ]

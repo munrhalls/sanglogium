@@ -6,6 +6,8 @@
 // is not that offer, and the page then shows no saved choice. The page only
 // reads: it never changes or saves the session. No address and an empty basket
 // leave before any rates. The page shows every option the carrier returned.
+// A carrier that does not answer is an error with a sentence, not an empty list.
+// More than 50 units in one line are refused before the carrier is asked.
 //
 // Question 2. A parcel lighter than the carrier's minimum (0.1 kg) goes out at
 // 0.1 kg, and a parcel above it goes out as it is. The carrier is stood in for:
@@ -15,6 +17,13 @@
 // basket could send never reach the carrier and the answer is no rate; a
 // normal basket still gets the cheapest rate. The carrier is stood in for:
 // nothing is sent anywhere.
+//
+// Question 4. Only a service that brings the parcel to the typed address is
+// offered, and an outage is told apart from no service, because the shop never
+// asks which locker.
+//
+// Question 5. Several units are quoted as boxes that hold them all, by one rule
+// for the basket and the checkout.
 //
 // A PASS line ended as its sentence says. A NO line did not, and the text after
 // NO is what actually happened. A NO is a true answer. Do not edit the sentence
@@ -29,6 +38,7 @@
 // node --experimental-strip-types --import ./tools/alias-loader.mjs --import ./tests/checkout/load.mjs tests/checkout/rates.test.ts
 
 import { getShippingPageData } from '@/features/checkout/queries/getShippingPageData'
+import { calculatePackages } from '@/features/shipping'
 import { fetchShippingOptions } from '@/features/shipping/adapters/allekurier/rates'
 import { getCheapestShippingRate } from '@/features/shipping/queries/getCheapestShippingRate'
 
@@ -174,31 +184,32 @@ async function leave(extra, url) {
   return null
 }
 
-async function sentWeight(kg) {
+// The real adapter, with the carrier stood in for. `reply` is what the carrier answers.
+async function withCarrier(reply, input = {}) {
   const email = process.env.ALLEKURIER_EMAIL
   const password = process.env.ALLEKURIER_PASSWORD
   const fetchBefore = globalThis.fetch
-  const logBefore = console.log
   let body
   process.env.ALLEKURIER_EMAIL = 'proof@example.test'
   process.env.ALLEKURIER_PASSWORD = 'proof'
   globalThis.fetch = async (_url, init) => {
     body = init.body
-    return new Response(JSON.stringify({ Response: [] }), { status: 200 })
+    return reply()
   }
-  console.log = () => {}
   try {
-    await fetchShippingOptions({
+    const options = await fetchShippingOptions({
       fromCountry: 'PL',
       fromZip: '00-001',
       toCountry: 'PL',
       toZip: '02-001',
-      packages: [{ weight: kg, width: 10, height: 10, length: 10 }],
+      packages: [{ weight: 0.5, width: 10, height: 10, length: 10 }],
+      ...input,
     })
-    return Number(body.get('Packages[0][weight]'))
+    return { options, body }
+  } catch (error) {
+    return { error, body }
   } finally {
     globalThis.fetch = fetchBefore
-    console.log = logBefore
     if (email === undefined) delete process.env.ALLEKURIER_EMAIL
     else process.env.ALLEKURIER_EMAIL = email
     if (password === undefined) delete process.env.ALLEKURIER_PASSWORD
@@ -206,7 +217,56 @@ async function sentWeight(kg) {
   }
 }
 
+const answers = (value, status = 200) => () => new Response(typeof value === 'string' ? value : JSON.stringify(value), { status })
+
+async function sentWeight(kg) {
+  const { body } = await withCarrier(answers({ Error: [], Response: [] }), { packages: [{ weight: kg, width: 10, height: 10, length: 10 }] })
+  return Number(body.get('Packages[0][weight]'))
+}
+
 const PLAIN_PARCEL = { length: 10, width: 10, height: 10, weight: 500 }
+
+// What AlleKurier answers, in its own shape. Names are made up; codes are the carrier's.
+const service = (carrier, code, gross, days = '1') => ({
+  Order: { net: 1, gross },
+  Carrier: { code: carrier, name: `${carrier} name` },
+  Service: { code, name: `${code} name` },
+  Time: { days, description: '' },
+})
+const CARRIER_LIST = [
+  service('orlen', 'paczkawruchu', 15.9, '1-2'),
+  service('inpost', 'paczkomat', 18.5),
+  service('ups', 'upsaccesspointtoaccesspoint', 38.9),
+  service('dpd', 'dpdclassic', 26.62, '1-2'),
+  service('ups', 'upsaccesspointtodoor', 51.2),
+  service('fedex', 'fedex', 0),
+  service('dhl', 'dhlstandard', undefined),
+  service('acme', 'brandnew', 12),
+]
+
+const offeredIds = async () => {
+  const { options, error } = await withCarrier(answers({ Error: [], Response: CARRIER_LIST }))
+  if (error) throw error
+  return options.map((o) => o.rateId)
+}
+
+const lacks = (...ids) => async () => {
+  const got = (await offeredIds()).filter((id) => ids.includes(id))
+  return got.length === 0 ? null : `offered ${got.join(', ')}`
+}
+
+const outage = (reply) => async () => {
+  const { options, error } = await withCarrier(reply)
+  return error ? null : `answered a list of ${options.length}`
+}
+
+const HEADPHONES = { _id: 'h', parcel: { length: 25, width: 20, height: 15, weight: 500 } }
+const STREAMER = { _id: 's', parcel: { length: 40, width: 30, height: 15, weight: 4500 } }
+const CABLE = { _id: 'c', parcel: { length: 10, width: 10, height: 5, weight: 100 } }
+const AMP = { _id: 'm', parcel: { length: 10, width: 10, height: 10, weight: 9000 } }
+const FLAT = { _id: 'f', parcel: { length: 10, width: 10, height: 0, weight: 500 } }
+const boxes = (...lines) => calculatePackages(lines.map(([productId, quantity]) => ({ productId, quantity })), [HEADPHONES, STREAMER, CABLE, AMP, FLAT])
+const same = (got, want) => (JSON.stringify(got.map((b) => [b.weight, b.length, b.width, b.height])) === JSON.stringify(want) ? null : `got ${JSON.stringify(got)}`)
 
 function carrier() {
   const calls = []
@@ -223,7 +283,7 @@ function carrier() {
 
 async function askRate(parcelData) {
   const stand = carrier()
-  const answer = await getCheapestShippingRate({ shipping: stand.port }, { parcelData, countryCode: 'PL' })
+  const answer = await getCheapestShippingRate({ shipping: stand.port }, { parcelData })
   return { answer, calls: stand.calls.length }
 }
 
@@ -254,6 +314,18 @@ const groups = [
       }, BOTH)],
       ['No address keeps the saved price', () => leave({ address: undefined }, '/checkout/address')],
       ['An empty basket keeps the saved price', () => leave({ basket: [] }, '/basket')],
+      ['A carrier that does not answer is shown as an error with a sentence, not as an empty list', async () => {
+        const row = open({})
+        const broken = { ...ports(row, BOTH, { products: 0, rates: 0 }), shipping: { fetchShippingOptions: async () => { throw new Error('no answer') } } }
+        const result = await ask(() => getShippingPageData(broken))
+        if (result.kind !== 'done' || result.value?.kind !== 'error') return seen(result)
+        return typeof result.value.error === 'string' && result.value.error !== '' && result.value.error !== 'no answer' ? null : `said ${JSON.stringify(result.value.error)}`
+      }],
+      ['Fifty-one units in one line are refused before the carrier is asked', async () => {
+        const { calls, result } = await load({ basket: [{ productId: 'a', quantity: 51 }] }, BOTH)
+        if (calls.rates !== 0) return 'asked the carrier'
+        return result.kind === 'done' && result.value?.kind === 'error' ? null : seen(result)
+      }],
     ],
   },
   {
@@ -283,6 +355,66 @@ const groups = [
         if (calls !== 1) return `the carrier was asked ${calls} times`
         if (answer?.rateId !== 'cheap') return `got ${JSON.stringify(answer)}`
         return null
+      }],
+      ['A carrier that does not answer gives no rate.', async () => {
+        const silent = { fetchShippingOptions: async () => { throw new Error('no answer') } }
+        const result = await ask(() => getCheapestShippingRate({ shipping: silent }, { parcelData: [PLAIN_PARCEL] }))
+        return result.kind === 'done' && result.value === null ? null : seen(result)
+      }],
+    ],
+  },
+  {
+    question: 'Only a service that brings the parcel to the typed address is offered, and an outage is not an empty list.',
+    cases: [
+      ['Lockers and pickup points are not offered.', lacks('orlen_paczkawruchu', 'inpost_paczkomat', 'ups_upsaccesspointtoaccesspoint')],
+      ['A service the shop does not know is not offered.', lacks('acme_brandnew')],
+      ['A service without a price is not offered.', lacks('fedex_fedex', 'dhl_dhlstandard')],
+      ['A courier is offered with its price, its names and its later day.', async () => {
+        const { options } = await withCarrier(answers({ Error: [], Response: CARRIER_LIST }))
+        const got = options?.find((o) => o.rateId === 'dpd_dpdclassic')
+        const want = { provider: 'dpd name', servicelevel: { name: 'dpdclassic name' }, rateId: 'dpd_dpdclassic', amount: 26.62, currency: 'PLN', estimatedDays: 2 }
+        return JSON.stringify(got) === JSON.stringify(want) ? null : `got ${JSON.stringify(got)}`
+      }],
+      ['Access point to door is offered.', async () => ((await offeredIds()).includes('ups_upsaccesspointtodoor') ? null : 'not offered')],
+      ['No service at all is an empty list.', async () => {
+        const { options, error } = await withCarrier(answers({ Error: [], Response: [] }))
+        return options?.length === 0 ? null : `got ${error?.message ?? JSON.stringify(options)}`
+      }],
+      ['An HTTP error is an outage.', outage(answers({ Error: [], Response: [] }, 500))],
+      ['An answer that is not JSON is an outage.', outage(answers('<html>sorry</html>'))],
+      ['An answer without a list of services is an outage.', outage(answers({ Error: [] }))],
+      ['An answer carrying the carrier\'s errors is an outage.', outage(answers({ Error: { 401: 'made-up fault' }, Response: [] }))],
+      ['No answer at all is an outage.', outage(() => { throw new Error('connection lost') })],
+    ],
+  },
+  {
+    question: 'Several units are quoted as boxes that hold them all, by one rule for the basket and the checkout.',
+    cases: [
+      ['One pair of headphones is one box of its own size.', async () => same(boxes(['h', 1]), [[0.5, 25, 20, 15]])],
+      ['Three pairs are one box three times as high.', async () => same(boxes(['h', 3]), [[1.5, 25, 20, 45]])],
+      ['Fifty small units are one box with no side over 120 cm, the longest a courier takes at the normal price.', async () => {
+        const got = boxes(['c', 50])
+        const [b] = got
+        if (got.length === 1 && b.weight === 5 && Math.max(b.length, b.width, b.height) <= 120 && b.length * b.width * b.height >= 50 * 500) return null
+        return `got ${JSON.stringify(got)}`
+      }],
+      ['Six streamers, 27 kg, are two boxes and nothing is lost.', async () => {
+        const got = boxes(['s', 6])
+        const kg = got.reduce((sum, b) => sum + b.weight, 0)
+        const cm3 = got.reduce((sum, b) => sum + b.length * b.width * b.height, 0)
+        if (got.length === 2 && kg === 27 && cm3 >= 6 * 18000 && got.every((b) => b.weight <= 25 && b.length * b.width * b.height <= 99000)) return null
+        return `got ${JSON.stringify(got)}`
+      }],
+      ['Weight alone starts a second box: three units of 9 kg.', async () => same(boxes(['m', 3]), [[18, 10, 10, 20], [9, 10, 10, 10]])],
+      ['Volume alone starts a second box: fourteen pairs of headphones.', async () => same(boxes(['h', 14]), [[6.5, 40, 25, 98], [0.5, 25, 20, 15]])],
+      ['A product without parcel data is packed as a typical headphone box.', async () => same(boxes(['unknown', 1]), [[0.5, 25, 20, 15]])],
+      ['A product with a height of 0 is packed as a typical headphone box.', async () => same(boxes(['f', 1]), [[0.5, 25, 20, 15]])],
+      ['Units split over two lines give the same boxes.', async () => (JSON.stringify(boxes(['s', 2], ['s', 4])) === JSON.stringify(boxes(['s', 6])) ? null : `got ${JSON.stringify(boxes(['s', 2], ['s', 4]))}`)],
+      ['The basket\'s estimate asks the carrier for the same boxes as the checkout.', async () => {
+        const asked = []
+        const port = { fetchShippingOptions: async (input) => { asked.push(input.packages); return [option('cheap', 9)] } }
+        await getCheapestShippingRate({ shipping: port }, { parcelData: Array(6).fill(STREAMER.parcel) })
+        return JSON.stringify(asked[0]) === JSON.stringify(boxes(['s', 6])) ? null : `asked for ${JSON.stringify(asked[0])}`
       }],
     ],
   },

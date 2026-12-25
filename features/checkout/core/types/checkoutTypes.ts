@@ -1,3 +1,4 @@
+import type { Address } from '@/features/address';
 import type { Line, PayResult, ShipTo } from '@/features/checkout/core/types/order';
 
 // Checkout-owned product shape (cycle guard): only the fields checkout reads.
@@ -14,23 +15,7 @@ export type CheckoutProduct = {
 
 export interface CheckoutSession {
   basket: Array<{ productId: string; quantity: number }>;
-  address?: {
-    firstName: string;
-    lastName: string;
-    phone: string;
-    regionCode: string;
-    postalCode: string;
-    street: string;
-    streetNumber: string;
-    city: string;
-    geocode?: {
-      location: {
-        latitude: number;
-        longitude: number;
-      };
-    };
-    placeId?: string;
-  };
+  address?: Address;
   email?: string;
   shippingCode?: string;
   shippingCost?: number;
