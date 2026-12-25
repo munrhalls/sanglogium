@@ -5,8 +5,8 @@
 //       is still served at once, and the first is served again a minute later
 //   S6  1,000 /search page requests from one visitor within a minute: the same
 //
-// The doors are the shop's own: the suggestion door is the Server Action the popup calls
-// (actions/fetchSearchSuggestionsAction.ts), the page door is the one /search calls (server.ts getSearchPage). The
+// The doors are the shop's own: the suggestion door is the one the popup's route calls (server.ts getSuggestions, from
+// app/api/search/suggestions/route.ts), the page door is the one /search calls (server.ts getSearchPage). The
 // visitor is who the request says it comes from (load.mjs gives each request the address the proof sets). The
 // catalogue is a stand-in that counts the requests that read it and answers with one made-up product. The clock is
 // a pretend one, so "a minute later" takes no time.
@@ -60,7 +60,6 @@ run(async () => {
     if (/\]\._id\s*$/.test(query)) return [product._id]
     return /match \$query\b/.test(query) ? [product] : null
   }
-  const { fetchSearchSuggestionsAction } = await import('@/features/product-search/actions/fetchSearchSuggestionsAction')
   const door = await import('@/features/product-search/server')
 
   async function served(ask) {
@@ -90,7 +89,7 @@ run(async () => {
   }
 
   const results = []
-  if (ASKED.includes('S4')) results.push({ id: 'S4', text: QUESTIONS.S4, checked: FLOOD + 2, unit: 'requests', perCase: false, findings: floodFindings(await flood((q) => fetchSearchSuggestionsAction(q))) })
+  if (ASKED.includes('S4')) results.push({ id: 'S4', text: QUESTIONS.S4, checked: FLOOD + 2, unit: 'requests', perCase: false, findings: floodFindings(await flood((q) => door.getSuggestions(q))) })
   if (ASKED.includes('S6')) results.push({ id: 'S6', text: QUESTIONS.S6, checked: FLOOD + 2, unit: 'requests', perCase: false, findings: floodFindings(await flood(page)) })
   return report(results)
 })
