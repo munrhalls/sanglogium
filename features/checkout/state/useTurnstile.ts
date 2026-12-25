@@ -82,6 +82,20 @@ export function useTurnstile(siteKey: string) {
     };
   }, [draw]);
 
+  const reset = useCallback(() => {
+    token.current = "";
+    if (widgetId.current) window.turnstile?.reset(widgetId.current);
+  }, []);
+
+  // A check started without a connection hangs and says nothing: start it again once the connection is back.
+  useEffect(() => {
+    const restart = () => {
+      if (!token.current) reset();
+    };
+    window.addEventListener("online", restart);
+    return () => window.removeEventListener("online", restart);
+  }, [reset]);
+
   // The token as soon as there is one: the check may still be running when the buyer presses Pay.
   const getToken = useCallback(
     () =>
@@ -95,20 +109,15 @@ export function useTurnstile(siteKey: string) {
           waiting.current = null;
           resolve(answer);
         };
-        const timer = setTimeout(
-          () => finish({ token: null, reason: widgetId.current ? "unanswered" : "blocked" }),
-          TOKEN_WAIT_MS
-        );
+        const timer = setTimeout(() => {
+          finish({ token: null, reason: widgetId.current ? "unanswered" : "blocked" });
+          reset(); // It may hang: the next press gets a fresh one.
+        }, TOKEN_WAIT_MS);
         waiting.current = (next) => finish({ token: next });
         draw().catch(() => finish({ token: null, reason: "blocked" }));
       }),
-    [draw]
+    [draw, reset]
   );
-
-  const reset = useCallback(() => {
-    token.current = "";
-    if (widgetId.current) window.turnstile?.reset(widgetId.current);
-  }, []);
 
   return { containerRef, getToken, reset };
 }
