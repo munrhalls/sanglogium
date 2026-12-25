@@ -95,7 +95,7 @@ export default function ShippingStep({
 
         {/* Inline error banner with retry action */}
         {error && (
-          <div ref={errorRef} role="alert" className="mb-6 rounded border border-error-500/30 bg-error-500/10 p-4">
+          <div ref={errorRef} role="alert" className="mb-6 rounded border border-error-500/30 p-4">
             <p className="type-body text-error-500 mb-3">{error}</p>
             <button
               onClick={handleRetry}

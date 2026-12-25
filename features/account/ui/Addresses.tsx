@@ -91,7 +91,7 @@ export default function Addresses({ addresses }: AddressesClientProps) {
   return (
     <div className="space-y-8">
       <section>
-        <h2 className="type-section-hed mb-4">
+        <h2 className="type-section-sub mb-4">
           {editingKey ? "Edit Address" : "Add New Address"}
         </h2>
 
@@ -143,7 +143,7 @@ export default function Addresses({ addresses }: AddressesClientProps) {
           {saveError && (
             <p
               role="alert"
-              className="rounded border border-error-500 bg-error-500/10 p-3 text-error-500 type-caption"
+              className="rounded border border-error-500 p-3 text-error-500 type-caption"
             >
               {saveError}
             </p>
@@ -188,19 +188,19 @@ export default function Addresses({ addresses }: AddressesClientProps) {
       </section>
 
       <section>
-        <h2 className="type-section-hed mb-4">Saved Addresses</h2>
+        <h2 className="type-section-sub mb-4">Saved Addresses</h2>
 
         {removeError && (
           <p
             role="alert"
-            className="mb-4 rounded border border-error-500 bg-error-500/10 p-3 text-error-500 type-caption"
+            className="mb-4 rounded border border-error-500 p-3 text-error-500 type-caption"
           >
             {removeError}
           </p>
         )}
 
         {addresses.length === 0 ? (
-          <p className="text-gray-500">No saved addresses yet.</p>
+          <p className="text-text-secondary">No saved addresses yet.</p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {addresses.map((address) => (
@@ -208,14 +208,14 @@ export default function Addresses({ addresses }: AddressesClientProps) {
                 <p className="font-medium">
                   {address.firstName} {address.lastName}
                 </p>
-                <p className="text-sm text-gray-600">{address.phone}</p>
-                <p className="text-sm text-gray-600">
+                <p className="text-sm text-text-secondary">{address.phone}</p>
+                <p className="text-sm text-text-secondary">
                   {address.street} {address.streetNumber}
                 </p>
-                <p className="text-sm text-gray-600">
+                <p className="text-sm text-text-secondary">
                   {address.postalCode} {address.city}
                 </p>
-                <p className="text-sm text-gray-600">
+                <p className="text-sm text-text-secondary">
                   {REGIONS.find((r) => r.code === address.regionCode)?.label ||
                     address.regionCode}
                 </p>

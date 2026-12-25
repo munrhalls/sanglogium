@@ -127,7 +127,7 @@ export default function AddressForm({ initialAddress, initialEmail }: AddressFor
         {fault && !fault.field && (
           <p
             role="alert"
-            className="rounded border border-error-500/30 bg-error-500/10 p-3 text-sm text-error-500"
+            className="rounded border border-error-500/30 p-3 text-sm text-error-500"
           >
             {fault.message}
           </p>
