@@ -27,7 +27,7 @@ Built, because a person must act or see it and no tool the owner already has sho
 
 Not built:
 - **The performance baseline page:** removed. Nobody has to act on it, Vercel Speed Insights already shows real speed, and its data file was never produced.
-- **Refunds, payment detail, revenue:** the Stripe dashboard does them safely, and money cannot be taken back once moved.
+- **Refunds and payment detail:** the Stripe dashboard does them safely, and money cannot be taken back once moved.
 - **Errors and uptime:** Sentry and Vercel show them.
 - **Customer account list:** no owner action needs it.
 
@@ -68,8 +68,8 @@ Only the owner, and never by a hint, a sign-in page or a stale copy.
   Cannot happen, because Better Auth sends the change link to the new inbox, which is the owner's (update-user.mjs lines 426-470), and an unconfirmed email is refused anyway (entry-unverified).
 - **Can the owner skip the two-factor code on a trusted device?** `entry-trusted-device`
   Out of scope, because that device passed two-factor within the last 30 days and holds Better Auth's signed trust cookie, so it counts as the second factor.
-- **Can a non-owner use the shop's /studio page to see orders?** `entry-studio`
-  Out of scope, because Studio signs in with Sanity's own accounts and reads data only with that person's Sanity rights; it is not the admin area.
+- **Can a non-owner use the shop's Sanity studio to see orders?** `entry-studio`
+  Out of scope, because the studio lives at sanglogium.sanity.studio, signs in with Sanity's own accounts and reads data only with that person's Sanity rights; it is not the admin area.
 
 ## 2. Caches, logs and links
 Private data stays where it is.

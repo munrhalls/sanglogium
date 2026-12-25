@@ -40,7 +40,7 @@ function PaymentList({ title, note, payments }: { title: string; note: string; p
           <li key={payment.paymentIntentId} className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
             <span>{shopTime(Date.parse(payment.createdAt))}</span>
             <strong>
-              {(payment.amount / 100).toFixed(2)} {payment.currency.toUpperCase()}
+              {payment.currency.toUpperCase()} {(payment.amount / 100).toFixed(2)}
             </strong>
             <StripePaymentLink paymentId={payment.paymentIntentId} />
           </li>
