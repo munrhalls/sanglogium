@@ -65,6 +65,6 @@ export async function searchProductsFullQuery(
     });
   } catch (error) {
     console.error(`[searchProductsFull] Failed for query "${query}", sort "${sort}", page ${page}:`, error);
-    return { products: [], totalCount: 0, unfilteredCount: 0 };
+    return { products: [], totalCount: 0, unfilteredCount: 0, failed: true };
   }
 }

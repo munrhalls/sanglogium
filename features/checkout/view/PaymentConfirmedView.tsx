@@ -2,19 +2,18 @@ import { CheckCircle, Lock } from '@phosphor-icons/react/dist/ssr'
 import type { Receipt } from '@/features/checkout/core/types/checkoutTypes'
 import ConfirmedOrderDetailsView from './ConfirmedOrderDetailsView'
 import OrderNextSteps from '@/features/checkout/ui/OrderNextSteps'
-import { SuccessAnalytics } from '@/features/checkout/ui/SuccessAnalytics'
+import { CountOnce } from '@/features/analytics'
 import { FinishCheckout } from '@/features/checkout/ui/FinishCheckout'
 import { formatPrice } from '@/platform/utils/price'
 
 interface Props {
-  paymentIntentId: string
   receipt: Receipt
 }
 
-export default function PaymentConfirmedView({ paymentIntentId, receipt }: Props) {
+export default function PaymentConfirmedView({ receipt }: Props) {
   return (
     <section aria-label="Order confirmation" className="flex flex-col gap-6">
-      <SuccessAnalytics transactionId={paymentIntentId} value={receipt.totalGrosz} />
+      <CountOnce report={{ did: 'paid', orderId: receipt.orderId }} />
       <FinishCheckout orderId={receipt.orderId} />
       <div className="card-base">
         <div className="flex flex-col gap-3">
