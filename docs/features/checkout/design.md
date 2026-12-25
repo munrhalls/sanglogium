@@ -264,7 +264,7 @@ No backup copies: every paid order is whole on its Stripe PaymentIntent and ever
 
 ## 11. Not in this build
 
-BLIK (stays possible because the browser confirms; Stripe's server-side confirm excludes BLIK [V]) · owner page · emails · account order history on the new orders · invoices and VAT · shipped and tracking states · returns beyond a refund plus `addUnits` · discounts · other currencies · Stripe fees in the ledger · live mode · carrying old-flow payments across the switch (test mode; sync ignores them).
+BLIK (stays possible because the browser confirms; Stripe's server-side confirm excludes BLIK [V]) · owner page · emails · invoices and VAT · shipped and tracking states · returns beyond a refund plus `addUnits` · discounts · other currencies · Stripe fees in the ledger · live mode · carrying old-flow payments across the switch (test mode; sync ignores them).
 
 ## 12. Choices [C]
 
