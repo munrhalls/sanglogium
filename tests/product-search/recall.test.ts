@@ -239,7 +239,7 @@ async function oddAnswer(door, params) {
   return scope.run({ logged, failReads: params.failReads === true }, async () => {
     try {
       const q = Array.isArray(params.q) ? params.q[0] : params.q
-      const suggestions = await door.getSuggestions(q)
+      const { products: suggestions } = await door.getSuggestions(q)
       if (!Array.isArray(suggestions)) return 'the suggestions are not a list'
       const page = await door.getSearchPage(params)
       if (page.kind === 'redirect') return typeof page.to === 'string' && page.to.startsWith('/') ? null : `it jumps to "${page.to}"`
@@ -286,7 +286,7 @@ run(async () => {
 
   const answers = new Map()
   async function answer(text) {
-    const suggestions = (await door.getSuggestions(text)).map((p) => p._id)
+    const suggestions = (await door.getSuggestions(text)).products.map((p) => p._id)
     const page = await door.getSearchPage({ q: text })
     if (page.kind === 'redirect') return { redirect: page.to, suggestions }
     const first = await page.resultsPromise
