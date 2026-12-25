@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
 import { Checkbox } from "./Checkbox";
+import { useKeptFlag } from "@/features/product-filtering/state/keptPlace";
 import { windowOptions } from "@/features/product-filtering/core/rules/windowOptions";
 import type { PanelOption } from "@/features/product-filtering/core/types/panel";
 
 // One checkbox control's options as the window rule says: the options in place, the ticked ones kept apart while the rest is hidden, and the button.
-// The only state here is whether the list is expanded; ticking an option moves nothing.
+// The only state here is whether the list is expanded; it survives the first choice (state/keptPlace.ts). Ticking an option moves nothing.
 
 export function OptionList({
   name,
@@ -17,7 +17,7 @@ export function OptionList({
   options: PanelOption[];
   onSet: (value: string, checked: boolean) => void;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useKeptFlag(name);
   const { head, pinned, toggle } = windowOptions(options, expanded);
   const row = (option: PanelOption) => (
     <Checkbox
