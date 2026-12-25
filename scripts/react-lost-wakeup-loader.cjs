@@ -12,7 +12,7 @@ const FIXES = [
   },
   {
     // replaySuspendedUnitOfWork: when a script file came late, React repeated the step on an element without stepping back
-    // to it, took its own page for a wrong one (error #418), threw it away and drew it again: scroll and typed text lost.
+    // to it, took its own page for a wrong one (error #418), and drew the whole page again: it jumped back to its top.
     faulty: /(resetHooksOnUnwind\((next|unitOfWork)\);)(\s+default:\s+unwindInterruptedWork\()/,
     fixed:
       "$1 $2 === hydrationParentFiber && (popToNextHostParent($2), isHydrating ? null != $2.stateNode && (nextHydratableInstance = $2.stateNode) : (isHydrating = !0));$3",
