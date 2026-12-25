@@ -107,11 +107,11 @@ export default function CheckoutSummary({
                 </span>
               )}
               <p className="type-card-title break-words">{item.name || "Product"}</p>
-              <div className="mt-1 flex items-baseline justify-between gap-3">
-                <span className="type-caption text-text-secondary tabular-nums">
+              <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3">
+                <span className="type-caption whitespace-nowrap text-text-secondary tabular-nums">
                   {item.quantity} × {formatPrice(item.unitPrice)}
                 </span>
-                <span className="type-price shrink-0 tabular-nums">{formatPrice(item.lineTotal)}</span>
+                <span className="type-price ml-auto whitespace-nowrap tabular-nums">{formatPrice(item.lineTotal)}</span>
               </div>
             </div>
           </div>

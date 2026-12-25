@@ -54,8 +54,7 @@ export function CheckoutButton({
       await initCheckoutSessionAction(items)
     } catch (err) {
       unstable_rethrow(err)
-      const message = err instanceof Error ? err.message : 'Checkout failed'
-      setError(message)
+      setError('Checkout could not open. Check your connection and try again.')
       setIsProcessing(false)
     }
   }
