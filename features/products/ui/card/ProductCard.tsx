@@ -70,6 +70,8 @@ export function ProductCard({
             <BasketControls
               productId={product._id}
               isBasketPage={false}
+              name={product.name}
+              maxQuantity={product.stock - (product.reservedStock ?? 0)}
               label="Add"
               size="sm"
               fullWidth
