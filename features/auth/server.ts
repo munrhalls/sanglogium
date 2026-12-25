@@ -11,6 +11,8 @@ import {
   sendVerificationEmail,
   sendResetPasswordEmail,
   sendDeleteAccountVerification,
+  sendAccountExists,
+  sendSecurityNotice,
 } from './adapters/resend/authEmails';
 
 const profiles: UserProfiles = {
@@ -30,6 +32,8 @@ const emails: AuthEmails = {
   sendVerificationEmail,
   sendResetPasswordEmail,
   sendDeleteAccountVerification,
+  sendAccountExists,
+  sendSecurityNotice,
 };
 
 const auth = createAuth({ profiles, orders, emails });
@@ -41,3 +45,4 @@ export const getSignInRecord = createSignInRecordReader(auth);
 const { getSession, requireSession, verifySession, getSignInFacts } = createSessionReaders(auth, profiles);
 export { getSession, requireSession, verifySession, getSignInFacts };
 export { isGoogleAuthEnabled } from './adapters/better-auth/providers';
+export { NAME_MAX_LENGTH } from './core/definitions/nameLimit';

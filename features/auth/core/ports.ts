@@ -1,4 +1,4 @@
-import type { AuthUser } from "./types/authTypes";
+import type { AuthUser, AccountChange } from "./types/authTypes";
 
 export type UserProfiles = {
   createUserProfileIfMissing: (user: AuthUser) => Promise<"existing" | "created">;
@@ -17,21 +17,11 @@ export type OrderLifecycle = {
 };
 
 export type AuthEmails = {
-  sendVerificationEmail: (data: {
-    user: AuthUser;
-    url: string;
-    token: string;
-  }) => Promise<void>;
-  sendResetPasswordEmail: (data: {
-    user: AuthUser;
-    url: string;
-    token: string;
-  }) => Promise<void>;
-  sendDeleteAccountVerification: (data: {
-    user: AuthUser;
-    url: string;
-    token: string;
-  }) => Promise<void>;
+  sendVerificationEmail: (data: { user: AuthUser; url: string }) => Promise<void>;
+  sendResetPasswordEmail: (data: { user: AuthUser; url: string; token: string }) => Promise<void>;
+  sendDeleteAccountVerification: (data: { user: AuthUser; url: string }) => Promise<void>;
+  sendAccountExists: (data: { user: AuthUser; url: string }) => Promise<void>;
+  sendSecurityNotice: (data: { user: AuthUser; url: string; change: AccountChange }) => Promise<void>;
 };
 
 export type AuthDeps = {
