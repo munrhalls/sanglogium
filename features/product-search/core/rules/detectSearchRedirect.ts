@@ -5,7 +5,8 @@
  */
 
 // Every address here must be a page the listing reads: in-ear products are a category, and headphones have no wearing-style filter.
-const PRODUCT_TYPE_REDIRECTS: Record<string, string> = {
+// A Map, not an object: an object also answers words like "constructor".
+const PRODUCT_TYPE_REDIRECTS = new Map(Object.entries({
   headphones: '/products/headphones',
   headphone: '/products/headphones',
 
@@ -33,7 +34,7 @@ const PRODUCT_TYPE_REDIRECTS: Record<string, string> = {
 
   accessories: '/products/accessories',
   accessory: '/products/accessories',
-};
+}));
 
 interface FeatureRedirect {
   test: (raw: string) => boolean;
@@ -77,13 +78,8 @@ export function detectSearchRedirect(query: string): string | null {
 
   // Product-type exact matches first, so "closed-back headphones" is not
   // mistaken for the generic "headphones" redirect.
-  const compact = toCompactKey(raw);
-  if (PRODUCT_TYPE_REDIRECTS[compact]) {
-    return PRODUCT_TYPE_REDIRECTS[compact];
-  }
-  if (PRODUCT_TYPE_REDIRECTS[raw]) {
-    return PRODUCT_TYPE_REDIRECTS[raw];
-  }
+  const productType = PRODUCT_TYPE_REDIRECTS.get(toCompactKey(raw)) ?? PRODUCT_TYPE_REDIRECTS.get(raw);
+  if (productType) return productType;
 
   // Feature queries: the feature phrase alone, or with "headphone(s)" ("closed-back headphones").
   const words = withoutHeadphoneWord(raw);
