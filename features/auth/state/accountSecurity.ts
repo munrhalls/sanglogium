@@ -2,28 +2,25 @@
 
 import { authClient } from "./authClient";
 
-type AuthResult = Promise<{ error: { message: string | null } | null }>;
+// error: what to tell the person, or null when it is done.
+// A change that needs a recent sign-in leads to the sign-in page by itself (adapters/better-auth/client.ts).
+type Answer = Promise<{ error: string | null }>;
 
-export async function changePassword(input: {
-  currentPassword: string;
-  newPassword: string;
-  revokeOtherSessions?: boolean;
-}): AuthResult {
-  const { error } = await authClient.changePassword(input);
-  return { error: error ? { message: error.message ?? null } : null };
+function answer(result: { error: { message?: string } | null }): { error: string | null } {
+  return { error: result.error ? result.error.message ?? "This did not work. Please try again." : null };
 }
 
-export async function changeEmail(input: {
-  newEmail: string;
-  callbackURL: string;
-}): AuthResult {
-  const { error } = await authClient.changeEmail(input);
-  return { error: error ? { message: error.message ?? null } : null };
+export async function changePassword(input: { currentPassword: string; newPassword: string }): Answer {
+  return answer(await authClient.changePassword({ ...input, revokeOtherSessions: true }));
 }
 
-export async function deleteAccount(input: { password: string }): AuthResult {
-  const { error } = await authClient.deleteUser(input);
-  return { error: error ? { message: error.message ?? null } : null };
+export async function changeEmail(newEmail: string): Answer {
+  return answer(await authClient.changeEmail({ newEmail, callbackURL: "/account?emailChanged=true" }));
+}
+
+// Without a password: an account that signs in with Google only. Both kinds are confirmed by a link sent to the inbox.
+export async function deleteAccount(password?: string): Answer {
+  return answer(await authClient.deleteUser({ password, callbackURL: "/sign-in?notice=deleted" }));
 }
 
 export function useIsSignedIn(): boolean {

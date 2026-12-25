@@ -12,46 +12,33 @@ import DangerZoneSection from "./DangerZoneSection";
 export default function AccountActions({
   name,
   email,
-  shouldClearMergeFlag = false,
+  hasPassword = true,
+  clearAddress = false,
   showEmailChangedBanner = false,
   marketingEmailsOptIn = false,
   twoFactorEnabled = false,
 }: {
   name: string;
   email: string;
-  shouldClearMergeFlag?: boolean;
+  hasPassword?: boolean;
+  clearAddress?: boolean;
   showEmailChangedBanner?: boolean;
-  marketingEmailsOptIn?: boolean;
+  marketingEmailsOptIn?: boolean | null;
   twoFactorEnabled?: boolean;
 }) {
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (!shouldClearMergeFlag && !showEmailChangedBanner) return;
-
-    const url = new URL(window.location.href);
-    let changed = false;
-    if (url.searchParams.get("merge") === "1") {
-      url.searchParams.delete("merge");
-      changed = true;
-    }
-    if (url.searchParams.get("emailChanged") === "true") {
-      url.searchParams.delete("emailChanged");
-      changed = true;
-    }
-    if (changed) {
-      window.history.replaceState({}, "", url.pathname + url.search);
-    }
-  }, [shouldClearMergeFlag, showEmailChangedBanner]);
+    if (clearAddress) window.history.replaceState({}, "", window.location.pathname);
+  }, [clearAddress]);
 
   return (
     <div className="mt-8 space-y-8">
-      <ChangePasswordSection />
+      <ChangePasswordSection email={email} hasPassword={hasPassword} />
       <ProfileSection name={name} />
       <EmailSection email={email} showEmailChangedBanner={showEmailChangedBanner} />
       <NotificationsSection marketingEmailsOptIn={marketingEmailsOptIn} />
       <SessionsSection />
-      <TwoFactorSection twoFactorEnabled={twoFactorEnabled} />
-      <DangerZoneSection />
+      {hasPassword && <TwoFactorSection twoFactorEnabled={twoFactorEnabled} />}
+      <DangerZoneSection hasPassword={hasPassword} />
     </div>
   );
 }
