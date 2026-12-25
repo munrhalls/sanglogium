@@ -3,9 +3,11 @@ import Link from 'next/link';
 import { MagnifyingGlass } from '@phosphor-icons/react/dist/ssr';
 import { CATEGORY_SUGGESTIONS, POPULAR_SEARCHES } from '@/features/product-search/core/definitions/searchSuggestions';
 import { searchHref } from '@/features/product-search/url/searchLinks';
+import { CountOnce } from '@/features/analytics';
 
 interface SearchEmptyProps {
   query: string;
+  counted: boolean;
 }
 
 const chip =
@@ -16,11 +18,12 @@ const chip =
  * query. Either way it is a starting point, never a dead end: real category and
  * popular-search links, all server-rendered anchors with 44px targets.
  */
-export function SearchEmpty({ query }: SearchEmptyProps) {
+export function SearchEmpty({ query, counted }: SearchEmptyProps) {
   const hasQuery = query.length > 0;
 
   return (
     <div className="flex flex-col items-center py-10 text-center sm:py-16 lg-touch:py-8">
+      {hasQuery && counted && <CountOnce report={{ did: "missed_search", words: query }} />}
       <MagnifyingGlass size={40} className="mb-4 text-secondary-500" aria-hidden="true" />
       <h2 className="type-h3 mb-2 text-primary">
         {hasQuery ? 'No products found' : 'What are you looking for?'}

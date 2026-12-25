@@ -1,7 +1,7 @@
 ﻿import "@/app/globals.css";
 import { Montserrat } from "next/font/google";
 import { BrandLogo } from "@/features/shell";
-import GoogleAnalytics from "@/platform/analytics/GoogleAnalytics";
+import { VisitCounter } from "@/features/analytics";
 const montserrat = Montserrat({
   subsets: ["latin"],
   display: "swap",
@@ -16,7 +16,7 @@ export default function CheckoutLayout({
   return (
     <html lang="en" className={`${montserrat.variable} antialiased`}>
       <body className="flex min-h-dvh flex-col bg-brand-800 text-brand-100 font-sans">
-        <GoogleAnalytics />
+        <VisitCounter />
         {/* Minimal checkout header */}
         <header className="flex h-[var(--mobile-header-h)] shrink-0 items-center justify-center border-b border-white/5 bg-brand-900 lg:h-[var(--desktop-header-h)]">
           <BrandLogo />
