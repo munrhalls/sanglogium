@@ -7,7 +7,7 @@ import ActionBar from "@/features/shell/ui/ActionBar";
 import Footer from "@/features/shell/ui/Footer";
 import ScrollMemory from "@/features/shell/ui/ScrollMemory";
 import SkipLink from "@/features/shell/ui/SkipLink";
-import { WebVitals } from "@/platform/analytics/WebVitals";
+import { VisitCounter } from "@/features/analytics";
 import { AuthHintSync } from "@/features/auth";
 import { Suspense } from "react";
 import type { ComponentProps, ReactNode } from "react";
@@ -51,7 +51,7 @@ export default function StoreShellView({ children, catalogueDataRaw }: StoreShel
           <ActionBar />
           <ScrollMemory />
           <AuthHintSync />
-          <WebVitals />
+          <VisitCounter />
         </Suspense>
       </div>
     </NuqsAdapter>

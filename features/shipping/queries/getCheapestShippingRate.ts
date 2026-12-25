@@ -1,6 +1,7 @@
 import "server-only";
 import type { ShippingRates } from "@/features/shipping/core/ports";
 import type { ShippingOption } from "@/features/shipping/core/types/shippingTypes";
+import { isParcelListInBounds } from "@/features/shipping/core/rules/parcelBounds";
 
 interface ParcelData {
   length: number;
@@ -14,6 +15,7 @@ export async function getCheapestShippingRate(
   input: { parcelData: ParcelData[]; countryCode: string }
 ): Promise<ShippingOption | null> {
   const { parcelData, countryCode } = input;
+  if (!isParcelListInBounds(parcelData)) return null;
 
   // Courier limits
   const MAX_WEIGHT_G = 25000; // 25kg in grams
