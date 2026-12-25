@@ -94,7 +94,7 @@ export function WishlistButton({
         {failed && (
           <span
             role="alert"
-            className="type-caption absolute right-0 top-full z-20 whitespace-nowrap rounded border border-error-500/30 bg-brand-900 px-2 py-1 text-error-500"
+            className="type-caption absolute right-0 top-full z-20 w-24 text-center rounded border border-error-500/30 bg-brand-900 px-2 py-1 text-error-500"
           >
             Not saved. Try again.
           </span>
