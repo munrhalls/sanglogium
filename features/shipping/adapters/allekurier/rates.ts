@@ -32,6 +32,9 @@ interface AlleKurierService {
   };
 }
 
+// The lightest parcel AlleKurier will quote, in kg. Goods weigh less than the parcel they ship in.
+const MIN_PACKAGE_KG = 0.1;
+
 /**
  * Get AlleKurier credentials from environment variables
  */
@@ -106,7 +109,7 @@ async function fetchAlleKurierRates(
   params.set('Recipient[postal_code]', input.toZip);
 
   input.packages.forEach((pkg, i) => {
-    params.set(`Packages[${i}][weight]`, String(pkg.weight));
+    params.set(`Packages[${i}][weight]`, String(Math.max(pkg.weight, MIN_PACKAGE_KG)));
     params.set(`Packages[${i}][width]`, String(pkg.width));
     params.set(`Packages[${i}][height]`, String(pkg.height));
     params.set(`Packages[${i}][length]`, String(pkg.length));
