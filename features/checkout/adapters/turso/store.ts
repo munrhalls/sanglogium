@@ -111,6 +111,40 @@ async function viewOf(db: Db, sql: string, arg: string): Promise<OrderView | nul
   };
 }
 
+// Paid orders with their lines, newest first. where: SQL over orders o.
+async function readPaid(db: Db, where: string, args: (string | number)[]): Promise<PaidOrder[]> {
+  const { rows } = await db.execute({
+    sql: `select o.id, o.paid_at, o.total_grosz, o.email, o.name, o.phone, o.ship_to, o.ship_method, l.offer_id, l.qty, l.title, l.unit_grosz
+      from orders o join order_lines l on l.order_id = o.id
+      where o.state = 'paid' and (${where})
+      order by o.paid_at desc, o.id, l.offer_id`,
+    args,
+  });
+  const orders = new Map<string, PaidOrder>();
+  for (const row of rows) {
+    const id = String(row.id);
+    const order: PaidOrder = orders.get(id) ?? {
+      id,
+      paidAt: Number(row.paid_at),
+      totalGrosz: Number(row.total_grosz),
+      email: String(row.email),
+      name: String(row.name),
+      phone: String(row.phone),
+      shipTo: JSON.parse(String(row.ship_to)),
+      shipMethod: String(row.ship_method),
+      lines: [],
+    };
+    order.lines.push({
+      offerId: String(row.offer_id),
+      qty: Number(row.qty),
+      title: String(row.title),
+      unitGrosz: Number(row.unit_grosz),
+    });
+    orders.set(id, order);
+  }
+  return [...orders.values()];
+}
+
 export function createStore(db: Db): Store {
   return {
     async reserve(r) {
@@ -316,34 +350,12 @@ export function createStore(db: Db): Store {
       return rows.map((row) => String(row.id));
     },
 
-    async paidOrders(since) {
-      const { rows } = await db.execute({
-        sql: "select o.id, o.paid_at, o.total_grosz, o.email, o.name, o.phone, o.ship_to, o.ship_method, l.offer_id, l.qty, l.title, l.unit_grosz from orders o join order_lines l on l.order_id = o.id where o.state = 'paid' and o.paid_at >= ? order by o.paid_at desc, o.id, l.offer_id",
-        args: [since],
-      });
-      const orders = new Map<string, PaidOrder>();
-      for (const row of rows) {
-        const id = String(row.id);
-        const order: PaidOrder = orders.get(id) ?? {
-          id,
-          paidAt: Number(row.paid_at),
-          totalGrosz: Number(row.total_grosz),
-          email: String(row.email),
-          name: String(row.name),
-          phone: String(row.phone),
-          shipTo: JSON.parse(String(row.ship_to)),
-          shipMethod: String(row.ship_method),
-          lines: [],
-        };
-        order.lines.push({
-          offerId: String(row.offer_id),
-          qty: Number(row.qty),
-          title: String(row.title),
-          unitGrosz: Number(row.unit_grosz),
-        });
-        orders.set(id, order);
-      }
-      return [...orders.values()];
+    paidOrders: (since) => readPaid(db, "o.paid_at >= ?", [since]),
+
+    ordersOf: (email) => readPaid(db, "lower(o.email) = lower(?)", [email]),
+
+    async moveOrders(from, to) {
+      await db.execute({ sql: "update orders set email = ? where lower(email) = lower(?)", args: [to, from] });
     },
 
     async checks() {
