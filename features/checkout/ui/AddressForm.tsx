@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useTransition, type FormEvent } from "react";
 import { unstable_rethrow } from "next/navigation";
 import { saveAddressAction } from "@/features/checkout/actions/saveAddressAction";
 import CheckoutStepper from "./CheckoutStepper";
@@ -36,6 +36,7 @@ export default function AddressForm({
   // Set by the "Continue with entered address" escape-hatch button before it
   // submits, so the next handleSubmit call bypasses Google validation.
   const skipValidationRef = useRef(false);
+  const [, startTransition] = useTransition();
 
   // Hydrate form from session address when user returns via Back button.
   // regionCode is sanitized against REGIONS so a stale/legacy session address
@@ -118,6 +119,20 @@ export default function AddressForm({
     }
   };
 
+  // A form action ends with React resetting the form, which blanks the Country select.
+  // A submit handler keeps what the buyer chose. The call stays inside a transition, so a
+  // redirect thrown by the action still reaches Next's redirect handling.
+  // The form also keeps its action: before the page's scripts load, the server sends it with a
+  // placeholder action the browser cannot follow, and React replays that press once loaded.
+  // Without it the browser submits the form itself and the whole address lands in the URL.
+  const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    startTransition(async () => {
+      await handleSubmit(formData);
+    });
+  };
+
   return (
     <div className="mx-auto w-full max-w-xl">
       <CheckoutStepper currentStep={1} />
@@ -129,7 +144,7 @@ export default function AddressForm({
         </div>
       )}
 
-      <form action={handleSubmit} className="space-y-4">
+      <form action={handleSubmit} onSubmit={handleFormSubmit} className="space-y-4">
         <p className="type-overline section-header-anchor mb-6">
           Contact Information
         </p>

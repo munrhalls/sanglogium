@@ -14,12 +14,12 @@ interface SearchResultsProps {
 }
 
 export async function SearchResultsView({ resultsPromise, cardAction, query }: SearchResultsProps) {
-  const { products, totalCount, unfilteredCount, filter, category, categoryCounts, allCategoriesCount } =
+  const { products, totalCount, unfilteredCount, filter, category, categoryCounts, allCategoriesCount, failed } =
     await resultsPromise;
 
   // Nothing matches the words at all (filters can't be the cause).
   if (unfilteredCount === 0 || !filter) {
-    return <SearchEmpty query={query} />;
+    return <SearchEmpty query={query} counted={!failed} />;
   }
 
   const hasPanel = filter.panel.sections.length > 0;
