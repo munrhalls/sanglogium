@@ -97,7 +97,7 @@ The owner sees every payment that has no order and every order that needs a parc
 - **Can a refunded or disputed payment leave its order looking open?** `pay-refund-dispute`
   Cannot happen, because the store counts what went back and refuses to mark such an order as sent (checkout proof 19).
 - **When Stripe's message about a payment got lost, does opening the page confirm its order, and still show the payment if that fails?** `pay-lost-message`
-  Cannot lie: Four payments stand side by side: one waiting, one waiting that cannot be confirmed, one with a paid order and one whose order expired; the proof says NO unless exactly the two waiting ones were tried, the unconfirmed one shows as an order that waits, and the expired one as money with no order.
+  Cannot lie: Four payments stand side by side: one waiting, one waiting that cannot be confirmed, one with a paid order and one whose order expired; the proof says NO unless exactly the two waiting ones were tried, one after another, the unconfirmed one shows as an order that waits, and the expired one as money with no order.
 - **When Stripe does not answer, do the orders still show, with the payments said to be unchecked?** `pay-silent`
   Cannot lie: The stand-in Stripe rejects every call; the proof says NO unless the orders come back and the payments come back as not checked.
 - **Can marking an order sent twice email its buyer twice?** `send-once`

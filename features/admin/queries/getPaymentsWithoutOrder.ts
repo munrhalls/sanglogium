@@ -14,18 +14,15 @@ export async function getPaymentsWithoutOrder(
   const ids = payments.map((p) => p.id)
   const states = await ports.orderStates(ids)
   const ordered = new Set(ids.filter((id) => states[id] === 'paid'))
-  await Promise.all(
-    ids
-      .filter((id) => states[id] === 'awaiting_payment')
-      .map(async (id) => {
-        try {
-          await ports.confirmPayment(id)
-          ordered.add(id)
-        } catch {
-          // Not confirmed, so the payment stays in the list, marked as one whose order waits.
-        }
-      })
-  )
+  // One after another: the live site's database client hangs when more than 20 calls run at once.
+  for (const id of ids.filter((id) => states[id] === 'awaiting_payment')) {
+    try {
+      await ports.confirmPayment(id)
+      ordered.add(id)
+    } catch {
+      // Not confirmed, so the payment stays in the list, marked as one whose order waits.
+    }
+  }
   const open = payments.filter((p) => !ordered.has(p.id))
   if (open.length === 0) return []
   const old = await ports.findOrderedPaymentIds(open.map((p) => p.id))
