@@ -15,7 +15,7 @@ const STEP_LABEL: Record<Step["did"], string> = {
   product: "Looked at a product",
   basket: "Put something in the basket",
   checkout: "Started checkout",
-  paid: "Paid",
+  paid: "Paid orders",
 };
 
 export default function PeriodView({ period, countingSince }: { period: PeriodReport; countingSince: string | null }) {
@@ -28,7 +28,7 @@ export default function PeriodView({ period, countingSince }: { period: PeriodRe
   return (
     <>
       <dl className="mt-6 grid grid-cols-2 gap-6 lg:grid-cols-4">
-        <div>
+        <div className="col-span-2 lg:col-span-1">
           <dt className="text-sm opacity-70">Sales</dt>
           <dd className="text-2xl font-bold tabular-nums">{formatPrice(period.salesGrosz)}</dd>
           <dd className="text-sm opacity-70">
@@ -94,7 +94,7 @@ export default function PeriodView({ period, countingSince }: { period: PeriodRe
       </section>
 
       {visits === null ? (
-        <p className="mt-10">Visitors are not being counted yet. Sales above are complete.</p>
+        <p className="mt-10">Visitor numbers cannot be read right now. Sales above are complete.</p>
       ) : (
         <>
           <section className="mt-10">

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
-const FIRST = "py-2 pr-4 text-left font-normal";
-const REST = "py-2 pl-4 text-right tabular-nums";
+const FIRST = "py-2 pr-2 text-left font-normal sm:pr-4";
+const REST = "py-2 pl-2 text-right tabular-nums sm:pl-4";
 
 export function PlainTable({
   head,

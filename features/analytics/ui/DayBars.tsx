@@ -4,7 +4,7 @@ const dayLabel = (day: string) => dayFormat.format(Date.parse(`${day}T12:00:00Z`
 export function DayBars({ title, bars }: { title: string; bars: { day: string; value: number; text: string }[] }) {
   const largest = Math.max(0, ...bars.map((b) => b.value));
   const top = bars.find((b) => b.value === largest);
-  const rest = largest > 0 && top ? ` · highest: ${top.text}` : " · nothing yet";
+  const rest = largest > 0 && top ? ` · highest: ${top.text}` : bars.every((b) => b.value === 0) ? " · nothing yet" : "";
   return (
     <figure className="mt-6">
       <figcaption className="text-sm">

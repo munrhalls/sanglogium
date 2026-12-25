@@ -10,7 +10,7 @@ create table visits (
 -- A person has one source a day: the first.
 create unique index visits_one_source on visits (day, visitor) where did = 'visit';
 
--- Where a paid order's buyer came from. No visitor code here, so an order never leads to what its buyer looked at.
+-- Where a paid order's buyer came from. No visitor code here.
 create table order_sources (
   order_id  text primary key,
   source    text not null
