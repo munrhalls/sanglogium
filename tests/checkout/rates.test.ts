@@ -281,7 +281,7 @@ function carrier() {
 
 async function askRate(parcelData) {
   const stand = carrier()
-  const answer = await getCheapestShippingRate({ shipping: stand.port }, { parcelData, countryCode: 'PL' })
+  const answer = await getCheapestShippingRate({ shipping: stand.port }, { parcelData })
   return { answer, calls: stand.calls.length }
 }
 
@@ -356,7 +356,7 @@ const groups = [
       }],
       ['A carrier that does not answer gives no rate.', async () => {
         const silent = { fetchShippingOptions: async () => { throw new Error('no answer') } }
-        const result = await ask(() => getCheapestShippingRate({ shipping: silent }, { parcelData: [PLAIN_PARCEL], countryCode: 'PL' }))
+        const result = await ask(() => getCheapestShippingRate({ shipping: silent }, { parcelData: [PLAIN_PARCEL] }))
         return result.kind === 'done' && result.value === null ? null : seen(result)
       }],
     ],
@@ -406,7 +406,7 @@ const groups = [
       ['The basket\'s estimate asks the carrier for the same boxes as the checkout.', async () => {
         const asked = []
         const port = { fetchShippingOptions: async (input) => { asked.push(input.packages); return [option('cheap', 9)] } }
-        await getCheapestShippingRate({ shipping: port }, { parcelData: Array(6).fill(STREAMER.parcel), countryCode: 'PL' })
+        await getCheapestShippingRate({ shipping: port }, { parcelData: Array(6).fill(STREAMER.parcel) })
         return JSON.stringify(asked[0]) === JSON.stringify(boxes(['s', 6])) ? null : `asked for ${JSON.stringify(asked[0])}`
       }],
     ],
