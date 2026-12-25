@@ -30,6 +30,7 @@ solo over 18+ months.
 **State & Forms:** Zustand · Zod
 
 **Infrastructure:** Sentry (error monitoring & tracing)
+
 **Address Validation:** GUS Teryt
 
 **Styling:** Tailwind CSS
