@@ -14,6 +14,8 @@ interface AddressesClientProps {
 export default function Addresses({ addresses }: AddressesClientProps) {
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [addFormKey, setAddFormKey] = useState("add");
+  // The inputs hold the typed text. `sent` is what they fall back to if React resets the form.
+  const [sent, setSent] = useState<Partial<Address> | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
@@ -21,15 +23,18 @@ export default function Addresses({ addresses }: AddressesClientProps) {
   const [removeError, setRemoveError] = useState<string | null>(null);
 
   const editingAddress = addresses.find((a) => a._key === editingKey);
+  const start = sent ?? editingAddress;
 
   function edit(addressKey: string | null) {
     setEditingKey(addressKey);
+    setSent(null);
     setSaveError(null);
     setSaveSuccess(null);
   }
 
   async function save(formData: FormData) {
     setIsSaving(true);
+    setSent(Object.fromEntries(formData) as Partial<Address>);
     setSaveError(null);
     setSaveSuccess(null);
 
@@ -43,6 +48,7 @@ export default function Addresses({ addresses }: AddressesClientProps) {
       } else {
         setSaveSuccess(editingKey ? "Address updated." : "Address added.");
         setEditingKey(null);
+        setSent(null);
         setAddFormKey(`add-${Date.now()}`);
       }
     } catch {
@@ -76,7 +82,7 @@ export default function Addresses({ addresses }: AddressesClientProps) {
       name={name}
       {...ADDRESS_FIELDS[name]}
       required
-      defaultValue={editingAddress?.[name]}
+      defaultValue={start?.[name]}
       // Edit is pressed in the list below the form: the page moves to the form it filled.
       autoFocus={editingKey !== null && name === "firstName"}
     />
@@ -115,7 +121,7 @@ export default function Addresses({ addresses }: AddressesClientProps) {
               id="saved-regionCode"
               name="regionCode"
               autoComplete={ADDRESS_FIELDS.regionCode.autoComplete}
-              defaultValue={editingAddress?.regionCode}
+              defaultValue={start?.regionCode}
               required
               className="input-select w-full"
             >
@@ -143,15 +149,6 @@ export default function Addresses({ addresses }: AddressesClientProps) {
             </p>
           )}
 
-          {saveSuccess && (
-            <p
-              role="status"
-              className="rounded border border-success-500 bg-success-500/10 p-3 text-success-500 type-caption"
-            >
-              {saveSuccess}
-            </p>
-          )}
-
           <div className="flex gap-3">
             <button
               type="submit"
@@ -171,6 +168,7 @@ export default function Addresses({ addresses }: AddressesClientProps) {
               <button
                 type="button"
                 onClick={() => edit(null)}
+                disabled={isSaving}
                 className="btn-secondary py-3 px-4"
               >
                 Cancel
@@ -178,6 +176,15 @@ export default function Addresses({ addresses }: AddressesClientProps) {
             )}
           </div>
         </form>
+
+        {/* Always on the page: a screen reader reads out only text that arrives in a region it already knows. */}
+        <div role="status" className="max-w-[440px]">
+          {saveSuccess && (
+            <p className="mt-4 rounded border border-success-500 bg-success-500/10 p-3 text-success-500 type-caption">
+              {saveSuccess}
+            </p>
+          )}
+        </div>
       </section>
 
       <section>
@@ -217,6 +224,7 @@ export default function Addresses({ addresses }: AddressesClientProps) {
                   <button
                     type="button"
                     onClick={() => edit(address._key)}
+                    disabled={isSaving}
                     className="btn-secondary py-2 px-4"
                   >
                     Edit
