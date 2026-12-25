@@ -10,6 +10,7 @@ import { createSalesReader } from "@/features/analytics/adapters/turso/salesRead
 import { createVisitStore } from "@/features/analytics/adapters/turso/visitStore";
 import { getReport } from "@/features/analytics/queries/getReport";
 import type { AnalyticsReport, FactKind } from "@/features/analytics/core/types/analyticsTypes";
+import { formatPrice } from "@/platform/utils/price";
 import { startShop } from "./shop.mjs";
 
 const NOW = "2026-12-20T15:00:00+01:00";
@@ -167,6 +168,11 @@ test("1. visitors of the period before show once all its days were counted, quie
   const late = await openShop(NOW);
   await late.people(2, "2026-06-25", "visit", "direct"); // counting began one day into them
   assert.equal((await late.report()).periods[2].before.visitors, null);
+});
+
+test("1. money is written with both digits of its grosze, or with none", () => {
+  const written = [90530, 90505, 90500, 0, 123450, -5010].map((grosze) => formatPrice(grosze).replace("\u00a0", " "));
+  assert.deepEqual(written, ["PLN 905.30", "PLN 905.05", "PLN 905", "PLN 0", "PLN 1,234.50", "-PLN 50.10"]);
 });
 
 test("2. the sources add up to all visitors, all orders and all sales", async () => {
