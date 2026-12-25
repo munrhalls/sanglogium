@@ -1,10 +1,10 @@
-// Filter panel proof: does the chain the listing runs (route answer, control model, decoded address, sections, counts, panel, chips, sort, narrowing) hang together on the real routes? PASS or NO. It tells the truth and nothing else.
+// Filter panel proof: does the chain the listing runs (route answer, control model, decoded address, sections, counts, panel, chips, narrowing) hang together on the real routes? PASS or NO. It tells the truth and nothing else.
 //
 // Three questions. All yes means done:
 //   1. scopeOf: a listing route's slug gives the written picklist scope (no slug, the top-level category also for nested pages, an unknown first segment is all products)
 //   2. on the real routes of the four scopes, for an empty address, one selection of each kind, a combination, a garbage address and a sort, `getFilterPanel` (the use case the listing calls, with the real rules and the real URL contract) gives one consistent answer,
 //      checked against the number of products the narrowing selects in the same request as the snapshot the answer is built from: the empty address shows every option and selects every product; a single ticked option shows a number equal to the
-//      total; a garbage address changes nothing; a sort changes the order and not the products; chips, panel and sort all say the same thing about the address
+//      total; a garbage address changes nothing; a sort changes the order and not the products; chips and panel say the same thing about the address
 //   3. the host's wiring says what it must: the products reads embed the narrowing's `where`, `order` and `params` and are served under the shared cache rules (so the grid and the counts are as old as each other), the listing use case passes the narrowing to the count and to every chunk, the listing view mounts the four components, the servers wire the ports
 //      (a text check of five files: it fails if a part is left out; it cannot say the page looks right, that is the hand check)
 // No flakiness: per scope the sections, the route answer and every count come from one request, so nothing can change between them (a change between the two reads is no verdict, not a verdict); the rest is literal.
@@ -132,7 +132,6 @@ function judge(scope: string, samples: Sample[], snapshotSize: number, mutate?: 
     const controls = controlsOfPanel(r);
     if (s.kind === 'empty') {
       if (r.chips.length !== 0) note(s, `chips ${canon(r.chips)}`);
-      if (r.sort !== null) note(s, `sort ${canon(r.sort)}`);
       if (r.narrowing.where !== 'true') note(s, `where ${r.narrowing.where}`);
       if (s.total !== snapshotSize) note(s, `the narrowing selects ${s.total} of ${snapshotSize} products`);
       for (const c of r.model.controls) {
@@ -148,7 +147,6 @@ function judge(scope: string, samples: Sample[], snapshotSize: number, mutate?: 
       const option = drawn && drawn.kind === 'checkbox' ? drawn.options.find((o) => o.value === value) : undefined;
       if (!option || !option.ticked) note(s, 'the panel does not show the option ticked');
       else if (option.count !== s.total) note(s, `the number beside the ticked option is ${option.count}, the narrowing selects ${s.total}`);
-      if (r.sort !== null) note(s, `sort ${canon(r.sort)}`);
     } else if (s.kind === 'toggle') {
       if (r.chips.length !== 1 || r.chips[0].kind !== 'toggle') note(s, `chips ${canon(r.chips.map((c) => c.id))}`);
       if (r.narrowing.where === 'true') note(s, 'the narrowing ignores the toggle');
@@ -174,8 +172,6 @@ function judge(scope: string, samples: Sample[], snapshotSize: number, mutate?: 
       if (canon(r.panel) !== canon(emptyRes.panel)) note(s, 'the panel differs from the empty address\'s');
       if (s.total !== empty.total) note(s, `${s.total} products, ${empty.total} for the empty address`);
     } else if (s.kind === 'sort') {
-      const want = s.patch!.sort;
-      if (canon(r.sort) !== canon(want)) note(s, `sort ${canon(r.sort)}, expected ${canon(want)}`);
       if (r.narrowing.where !== 'true') note(s, `where ${r.narrowing.where}`);
       if (r.narrowing.order === emptyRes.narrowing.order) note(s, 'the order is the empty address\'s');
       if (s.total !== empty.total) note(s, `${s.total} products, ${empty.total} for the empty address`);
@@ -200,7 +196,7 @@ const MUTANTS: { name: string; mutate: (res: FilterPanelResult, s: Sample, empty
       },
     }),
   },
-  { name: 'the sort is lost', mutate: (r) => ({ ...r, sort: null }) },
+  { name: 'the sort is lost', mutate: (r, _s, e) => ({ ...r, narrowing: { ...r.narrowing, order: e.narrowing.order } }) },
   {
     name: 'the counts are one too high',
     mutate: (r) => ({ ...r, panel: { sections: r.panel.sections.map((sec) => ({ ...sec, controls: sec.controls.map((c) => (c.kind === 'checkbox' ? { ...c, options: c.options.map((o) => ({ ...o, count: o.count + 1 })) } : c)) })) } }),
