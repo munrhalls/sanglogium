@@ -32,6 +32,7 @@ const replaced = {
   '@/features/products/server': `export { readStockCounts } from '${standins}'`,
   resend: `export { Resend } from '${standins}'`,
   'next/cache': `export { revalidatePath } from '${standins}'`,
+  '@/features/analytics/server': `export { analyticsReport } from '${standins}'`,
   stripe: `export { Stripe as default, Stripe } from '${standins}'`,
   '@next/bundle-analyzer': 'export default () => (config) => config',
   '@sentry/nextjs/config': 'export const withSentryConfig = (config) => config',

@@ -344,6 +344,11 @@ export class Resend {
 
 export function revalidatePath() {}
 
+export async function analyticsReport() {
+  calls.push({ system: 'store', method: 'analyticsReport' })
+  return null
+}
+
 // ---- Sanity -------------------------------------------------------------------
 
 export const ORDER_IDS_QUERY = '*[_type == "order" && paymentIntentId in $ids].paymentIntentId'

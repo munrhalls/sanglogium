@@ -43,6 +43,8 @@ export interface SearchResult {
   categoryCounts?: { id: RootCategory; label: string; count: number }[];
   /** Products matching the active filters across all categories. */
   allCategoriesCount?: number;
+  /** The search failed or was refused, so an empty result says nothing about the catalogue. */
+  failed?: true;
 }
 
 export type FeatureProduct = {

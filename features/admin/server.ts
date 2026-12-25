@@ -3,6 +3,8 @@ import { cache } from "react";
 import { notFound } from "next/navigation";
 import { getSignInFacts } from "@/features/auth/server";
 import type { PaidOrder } from "@/features/checkout";
+import { analyticsReport } from "@/features/analytics/server";
+import type { AnalyticsReport } from "@/features/analytics";
 import {
   buyers,
   confirmPayment,
@@ -53,6 +55,12 @@ export const getPaymentsWithoutOrder = async (): Promise<PaymentWithoutOrder[] |
 export const getOrders = async (): Promise<PaidOrder[]> => {
   await requireOwner();
   return paidOrders(Date.now() - 30 * 24 * 60 * 60 * 1000);
+};
+
+// null: the sales could not be read.
+export const getAnalyticsReport = async (): Promise<AnalyticsReport | null> => {
+  await requireOwner();
+  return analyticsReport();
 };
 
 export const findOrders = async (query: string): Promise<PaidOrder[]> => {
