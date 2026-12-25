@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Drawer } from "vaul";
 import { FunnelSimple as FunnelIcon, X as XIcon } from "@phosphor-icons/react";
 import { FilterPanel } from "./FilterPanel";
@@ -11,7 +11,8 @@ import { cn } from "@/platform/utils/tailwind";
 
 // The mobile and tablet host of the panel (below the lg-touch and lg-desktop pair, where the sidebar is hidden): a trigger button and a bottom sheet around the same FilterPanel.
 // It owns its trigger and its open state; the host only places it. Each click writes the address as in the sidebar, so there is no "show results" button to press.
-// The open state survives the first choice, which builds the page anew (state/keptPlace.ts); `defaultOpen` then keeps the sheet from sliding in a second time.
+// The open state survives the first choice, which builds the page anew (state/keptPlace.ts). A sheet taken over like that is already on screen, so it does not slide in.
+// Never the library's `defaultOpen` for that: it lets go at the next touch, the slide starts then, and the library reads it as a swipe that closes the sheet.
 // The focus goes into the sheet when it opens (`autoFocus`), stays in it, and returns to the button when it closes.
 // The button is never the library's Drawer.Trigger: a sheet opened by that one freezes the body on an iPhone, and as this shop's body is one screen high, the sheet lands off screen.
 
@@ -20,6 +21,8 @@ type CloseWatcherClass = new () => { onclose: (() => void) | null; destroy: () =
 export function FilterSheet({ model, panel }: { model: ControlModel; panel: Panel }) {
   const [open, setOpen] = useKeptFlag("sheet");
   const button = useRef<HTMLButtonElement>(null);
+  const [takenOver, setTakenOver] = useState(open);
+  if (takenOver && !open) setTakenOver(false);
 
   // Android's Back closes the open sheet instead of leaving the list. A browser without CloseWatcher keeps its own Back.
   useEffect(() => {
@@ -48,9 +51,9 @@ export function FilterSheet({ model, panel }: { model: ControlModel; panel: Pane
         Filters
       </button>
 
-      <Drawer.Root open={open} defaultOpen={open} onOpenChange={setOpen} autoFocus direction="bottom">
+      <Drawer.Root open={open} onOpenChange={setOpen} autoFocus direction="bottom">
         <Drawer.Portal>
-          <Drawer.Overlay className="fixed inset-0 z-50 bg-black/40" />
+          <Drawer.Overlay className={cn("fixed inset-0 z-50 bg-black/40", takenOver && "!animate-none")} />
           <Drawer.Content
             onCloseAutoFocus={(event) => {
               event.preventDefault();
@@ -60,6 +63,7 @@ export function FilterSheet({ model, panel }: { model: ControlModel; panel: Pane
               "fixed inset-x-0 bottom-0 z-50 flex flex-col outline-none relative",
               "max-h-[85dvh] rounded-t-lg border-t border-border-secondary bg-surface-elevated",
               "bottom-[var(--mobile-menu-h)]",
+              takenOver && "!animate-none",
             )}
           >
             <div className="mx-auto mt-3 h-1.5 w-10 shrink-0 rounded-full bg-border-secondary" aria-hidden="true" />
