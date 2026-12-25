@@ -8,6 +8,29 @@ const SETTLE_MS = 2000;
 
 const addressNow = () => window.location.pathname + window.location.search;
 
+/** Scrolls to the spot, and again on every frame while the page is still too short for it. The shopper's own scrolling always wins. */
+function scrollToSpot(main: HTMLElement, spot: number) {
+  const until = performance.now() + SETTLE_MS;
+  const listeners = new AbortController();
+  let frame = 0;
+
+  const stop = () => {
+    cancelAnimationFrame(frame);
+    listeners.abort();
+  };
+  const aim = () => {
+    main.scrollTop = spot;
+    if (main.scrollTop < spot - 1 && performance.now() < until) frame = requestAnimationFrame(aim);
+    else stop();
+  };
+
+  for (const type of ["wheel", "touchstart", "keydown"]) {
+    window.addEventListener(type, stop, { passive: true, signal: listeners.signal });
+  }
+  aim();
+  return stop;
+}
+
 /**
  * The store scrolls inside <main>, not in the window, so the browser cannot do its usual part on Back.
  * Back and Forward return to the spot where a page was left, and a new page opens at its top.
@@ -17,8 +40,10 @@ export default function ScrollMemory() {
   const pathname = usePathname();
   const query = useSearchParams().toString();
   const spots = useRef(new Map<string, number>());
-  const shown = useRef<{ address: string; pathname: string } | null>(null);
+  /** The page on screen: when it appeared, and the spot where it was left the time before. */
+  const shown = useRef<{ address: string; pathname: string; since: number; leftAt: number } | null>(null);
   const returningTo = useRef<string | null>(null);
+  const stopAiming = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const main = document.querySelector("main");
@@ -27,8 +52,15 @@ export default function ScrollMemory() {
     const remember = () => {
       if (shown.current) spots.current.set(shown.current.address, main.scrollTop);
     };
-    const onPopState = () => {
-      returningTo.current = addressNow();
+    // React usually shows the page during this very event, before this listener has its turn: then the return
+    // is made here. If the page needs longer, the layout effect below makes it as soon as the page shows.
+    const onPopState = (event: PopStateEvent) => {
+      const page = shown.current;
+      if (page && page.address === addressNow() && page.since >= event.timeStamp) {
+        stopAiming.current = scrollToSpot(main, page.leftAt);
+      } else {
+        returningTo.current = addressNow();
+      }
     };
 
     main.addEventListener("scroll", remember, { passive: true });
@@ -36,6 +68,7 @@ export default function ScrollMemory() {
     return () => {
       main.removeEventListener("scroll", remember);
       window.removeEventListener("popstate", onPopState);
+      stopAiming.current?.();
     };
   }, []);
 
@@ -44,36 +77,20 @@ export default function ScrollMemory() {
     const address = addressNow();
     const previous = shown.current;
     const isReturn = returningTo.current === address;
-    shown.current = { address, pathname };
     returningTo.current = null;
-    if (!main || !previous || previous.address === address) return;
+    if (!main || previous?.address === address) return;
 
-    if (!isReturn) {
-      if (previous.pathname !== pathname) main.scrollTop = 0;
-      spots.current.set(address, main.scrollTop);
+    const leftAt = spots.current.get(address) ?? 0;
+    shown.current = { address, pathname, since: performance.now(), leftAt };
+    if (!previous) return;
+
+    stopAiming.current?.();
+    if (isReturn) {
+      stopAiming.current = scrollToSpot(main, leftAt);
       return;
     }
-
-    const spot = spots.current.get(address) ?? 0;
-    const until = performance.now() + SETTLE_MS;
-    let frame = 0;
-    const aim = () => {
-      main.scrollTop = spot;
-      if (main.scrollTop < spot - 1 && performance.now() < until) frame = requestAnimationFrame(aim);
-    };
-    const stop = () => cancelAnimationFrame(frame);
-
-    // The shopper's own scrolling always wins.
-    const listeners = new AbortController();
-    for (const type of ["wheel", "touchstart", "keydown"]) {
-      window.addEventListener(type, stop, { passive: true, signal: listeners.signal });
-    }
-    aim();
-
-    return () => {
-      stop();
-      listeners.abort();
-    };
+    if (previous.pathname !== pathname) main.scrollTop = 0;
+    spots.current.set(address, main.scrollTop);
   }, [pathname, query]);
 
   return null;

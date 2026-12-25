@@ -54,7 +54,6 @@ export default function CatalogueCarousel({ catalogueDataRaw }: CatalogueCarouse
         className="flex h-full w-full flex-col"
       >
         <Carousel itemsCount={catalogueData.length}>
-          {/* No touch-pan-x or overflow-x-auto here: CarouselTrack turns its own swipe off when it sees them. */}
           <CarouselTrack className="landscape:h-full rounded-none">
             <CategorySlides items={catalogueData} />
           </CarouselTrack>

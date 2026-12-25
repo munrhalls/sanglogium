@@ -27,11 +27,24 @@ export default function StoreShellView({ children, catalogueDataRaw }: StoreShel
           "shadow-[0_0_40px_rgba(246,227,213,0.015)]"
         )}
       >
+        {/* The first Tab stop, seen only while it has the focus: it jumps over the header. */}
+        <a
+          href="#main"
+          className={cn(
+            "sr-only focus:not-sr-only",
+            "focus:absolute focus:left-4 focus:top-2 focus:z-[60] focus:px-4 focus:py-3",
+            "focus:bg-secondary-100 focus:text-sm focus:text-brand-400 focus:shadow-lg"
+          )}
+        >
+          Skip to content
+        </a>
         <HeaderView />
         <CatalogueNavbarView catalogueDataRaw={catalogueDataRaw} />
         <main
+          id="main"
+          tabIndex={-1}
           className={cn(
-            "relative flex h-full w-full flex-1 flex-col",
+            "relative flex h-full w-full flex-1 flex-col focus:outline-none",
             "overflow-y-auto overflow-x-hidden",
             "scrollbar-none",
             "pb-[var(--mobile-menu-h)]",
