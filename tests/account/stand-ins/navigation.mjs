@@ -18,6 +18,11 @@ export function notFound() {
   throw error
 }
 
+// Throws on what redirect() and notFound() threw, as Next's does; any other error is left to the caller.
+export function unstable_rethrow(error) {
+  if (error?.redirectTo !== undefined || error?.notFound) throw error
+}
+
 let page = null
 
 // The browser stand-in sets the page before it renders a screen.
