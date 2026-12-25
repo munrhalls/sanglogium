@@ -18,25 +18,26 @@ Scope: what the shop owner sees about sales and visitors at `/manager/analytics`
 - **Orders**: orders paid in those days, refunded ones included.
 - **Visitor**: one device on one day. The same person on another day counts again; two people on one network with the same browser count as one.
 - **From visit to order**: people, not clicks. Its last step is paid orders. Only days since counting began are used.
-- **Source**: where the visitor's first page of the day was opened from: the link's `utm_source`, else the site that linked, else `direct` (typed in, or from an app or e-mail). `not known`: the first page was opened from inside the shop, or no visit stands behind the order. The sources add up to all visitors, all orders and all sales.
+- **Source**: where the visitor's first page of the day was opened from: the link's `utm_source`, else the site that linked, else `direct` (typed in, or from an app or e-mail). `not known`: the first page was opened from inside the shop or its checkout, or no visit stands behind the order. The sources add up to all visitors, all orders and all sales. The eight busiest are named, and every one that brought an order; the rest is `everything else`.
 - **Best sellers**: units and goods money, without shipping, refunds not taken off.
 - **Looked at, not bought**: products opened in those days with no unit sold in them.
 
 ## How a visit is counted
 1. The browser sends one small report to `POST /api/visits` when a page opens, a product is put in the basket, a search finds nothing, or a receipt is shown. The answer is always 204: counting never disturbs a shopper.
 2. The server keeps one row per person, day and thing done (`adapters/turso/schema.sql`), so reloads and repeats change nothing.
-3. A receipt copies the visitor's source of that day to the order (`order_sources`). No visitor code is stored with an order, so an order never leads to what its buyer looked at.
+3. A receipt copies the visitor's source of that day to the order (`order_sources`). No visitor code is stored with an order.
 
-Not counted: bots, reports that make no sense, more than 60 a minute from one address, a shop running on someone's own computer against the live database, and the browser that opened `/manager/analytics` (the owner's; it keeps a mark in its own storage).
+Not counted: bots, reports that make no sense, more than 60 a minute from one address (a whole IPv6 network is one address), a shop running on someone's own computer against the live database, and the browser that opened `/manager/analytics` (the owner's; it keeps a mark in its own storage).
 
 ## Privacy
 - No cookie, and nothing stored on a shopper's device.
 - The network address and browser name are never stored. The visitor code is a keyed hash of them and the day (`CHECKOUT_SECRET`), so it changes every day.
 - Searches that look like an e-mail or a phone number are dropped.
 - Visits older than 200 days are deleted when a new one arrives.
+- What this does not promise: whoever holds the secret, an address and a browser name could work out a past code again, and on a quiet day an order can be matched to the only visitor who checked out.
 
 ## When something is down
-- Visits unreadable (or the tables not created yet): sales still show, and the page says visitors are not being counted.
+- Visits unreadable (or the tables not created yet): sales still show, and the page says visitor numbers cannot be read.
 - Product names unreadable: only "Looked at, not bought" is missing, and it says so.
 - Sales unreadable: the page says so.
 
@@ -51,6 +52,6 @@ Run `features/analytics/adapters/turso/schema.sql` once on the database `DATABAS
 4. Is a person one visitor a day, however many pages they open, and a new one the next day?
 5. Does the first source of the day win?
 6. Are bots, nonsense, floods and the shop on someone's own computer left out?
-7. Is nothing personal stored, and can an order not be followed to what its buyer looked at?
+7. Is nothing personal stored, and does no order hold a visitor code?
 8. Do sales stay on the page when visits or product names cannot be read?
 9. Are visits older than 200 days gone after the next visit?

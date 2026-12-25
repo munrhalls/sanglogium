@@ -43,7 +43,7 @@ export default function PrivacyPolicyPage() {
             visit came from, products put in the basket, and searches that found
             nothing. We count this ourselves, without cookies. Your network
             address and browser type are turned into a code that changes every
-            day; neither is stored.
+            day; neither is stored. If you buy, we keep the site your visit came from with your order.
           </li>
         </ul>
       </ContentSection>

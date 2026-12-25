@@ -9,7 +9,7 @@ export default async function Analytics() {
     <>
       {/* Not `metadata`: a stranger's "page not found" must not carry this title. */}
       <title>Analytics</title>
-      <p className="px-6 pt-6">
+      <p className="px-4 pt-4 sm:px-6 sm:pt-6">
         <Link className="underline" href="/manager">
           Admin
         </Link>

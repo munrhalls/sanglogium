@@ -10,7 +10,7 @@ const count = (x: number) => x.toLocaleString("en-US");
 export default function AnalyticsView({ report }: { report: AnalyticsReport | null }) {
   const visitorsCounted = Boolean(report?.periods[0]?.visits);
   return (
-    <div className="p-6">
+    <div className="max-w-5xl p-4 sm:p-6">
       <OwnVisitsOff />
       <h1 className="text-2xl font-bold">Analytics</h1>
       {report === null ? (
