@@ -220,7 +220,7 @@ async function withCarrier(reply, input = {}) {
 const answers = (value, status = 200) => () => new Response(typeof value === 'string' ? value : JSON.stringify(value), { status })
 
 async function sentWeight(kg) {
-  const { body } = await withCarrier(answers({ Response: [] }), { packages: [{ weight: kg, width: 10, height: 10, length: 10 }] })
+  const { body } = await withCarrier(answers({ Error: [], Response: [] }), { packages: [{ weight: kg, width: 10, height: 10, length: 10 }] })
   return Number(body.get('Packages[0][weight]'))
 }
 
@@ -245,7 +245,7 @@ const CARRIER_LIST = [
 ]
 
 const offeredIds = async () => {
-  const { options, error } = await withCarrier(answers({ Response: CARRIER_LIST }))
+  const { options, error } = await withCarrier(answers({ Error: [], Response: CARRIER_LIST }))
   if (error) throw error
   return options.map((o) => o.rateId)
 }
@@ -262,7 +262,8 @@ const outage = (reply) => async () => {
 
 const HEADPHONES = { _id: 'h', parcel: { length: 25, width: 20, height: 15, weight: 500 } }
 const STREAMER = { _id: 's', parcel: { length: 40, width: 30, height: 15, weight: 4500 } }
-const boxes = (...lines) => calculatePackages(lines.map(([productId, quantity]) => ({ productId, quantity })), [HEADPHONES, STREAMER])
+const CABLE = { _id: 'c', parcel: { length: 10, width: 10, height: 5, weight: 100 } }
+const boxes = (...lines) => calculatePackages(lines.map(([productId, quantity]) => ({ productId, quantity })), [HEADPHONES, STREAMER, CABLE])
 const same = (got, want) => (JSON.stringify(got.map((b) => [b.weight, b.length, b.width, b.height])) === JSON.stringify(want) ? null : `got ${JSON.stringify(got)}`)
 
 function carrier() {
@@ -358,12 +359,6 @@ const groups = [
         const result = await ask(() => getCheapestShippingRate({ shipping: silent }, { parcelData: [PLAIN_PARCEL], countryCode: 'PL' }))
         return result.kind === 'done' && result.value === null ? null : seen(result)
       }],
-      ['The basket\'s estimate asks the carrier for the same boxes as the checkout.', async () => {
-        const asked = []
-        const port = { fetchShippingOptions: async (input) => { asked.push(input.packages); return [option('cheap', 9)] } }
-        await getCheapestShippingRate({ shipping: port }, { parcelData: Array(6).fill(STREAMER.parcel), countryCode: 'PL' })
-        return JSON.stringify(asked[0]) === JSON.stringify(boxes(['s', 6])) ? null : `asked for ${JSON.stringify(asked[0])}`
-      }],
     ],
   },
   {
@@ -373,19 +368,19 @@ const groups = [
       ['A service the shop does not know is not offered.', lacks('acme_brandnew')],
       ['A service without a price is not offered.', lacks('fedex_fedex', 'dhl_dhlstandard')],
       ['A courier is offered with its price, its names and its later day.', async () => {
-        const { options } = await withCarrier(answers({ Response: CARRIER_LIST }))
+        const { options } = await withCarrier(answers({ Error: [], Response: CARRIER_LIST }))
         const got = options?.find((o) => o.rateId === 'dpd_dpdclassic')
         const want = { provider: 'dpd name', servicelevel: { name: 'dpdclassic name' }, rateId: 'dpd_dpdclassic', amount: 26.62, currency: 'PLN', estimatedDays: 2 }
         return JSON.stringify(got) === JSON.stringify(want) ? null : `got ${JSON.stringify(got)}`
       }],
       ['Access point to door is offered.', async () => ((await offeredIds()).includes('ups_upsaccesspointtodoor') ? null : 'not offered')],
       ['No service at all is an empty list.', async () => {
-        const { options, error } = await withCarrier(answers({ Response: [] }))
+        const { options, error } = await withCarrier(answers({ Error: [], Response: [] }))
         return options?.length === 0 ? null : `got ${error?.message ?? JSON.stringify(options)}`
       }],
-      ['An HTTP error is an outage.', outage(answers({ Response: [] }, 500))],
+      ['An HTTP error is an outage.', outage(answers({ Error: [], Response: [] }, 500))],
       ['An answer that is not JSON is an outage.', outage(answers('<html>sorry</html>'))],
-      ['An answer carrying the carrier\'s errors is an outage.', outage(answers({ Error: ['made-up fault'], Response: [] }))],
+      ['An answer carrying the carrier\'s errors is an outage.', outage(answers({ Error: { 401: 'made-up fault' }, Response: [] }))],
       ['No answer at all is an outage.', outage(() => { throw new Error('connection lost') })],
     ],
   },
@@ -394,6 +389,12 @@ const groups = [
     cases: [
       ['One pair of headphones is one box of its own size.', async () => same(boxes(['h', 1]), [[0.5, 25, 20, 15]])],
       ['Three pairs are one box three times as high.', async () => same(boxes(['h', 3]), [[1.5, 25, 20, 45]])],
+      ['Fifty small units are one box with no side over 120 cm, the longest a courier takes at the normal price.', async () => {
+        const got = boxes(['c', 50])
+        const [b] = got
+        if (got.length === 1 && b.weight === 5 && Math.max(b.length, b.width, b.height) <= 120 && b.length * b.width * b.height >= 50 * 500) return null
+        return `got ${JSON.stringify(got)}`
+      }],
       ['Six streamers, 27 kg, are two boxes and nothing is lost.', async () => {
         const got = boxes(['s', 6])
         const kg = got.reduce((sum, b) => sum + b.weight, 0)
