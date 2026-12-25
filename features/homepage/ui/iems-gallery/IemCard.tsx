@@ -57,6 +57,8 @@ export default function IemCard({ product, badge }: IemCardProps) {
           <BasketControls
             productId={product._id}
             isBasketPage={false}
+            name={productName}
+            maxQuantity={product.stock}
             size="sm"
             fullWidth
             label="To cart"

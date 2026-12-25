@@ -44,13 +44,14 @@ export function BasketControls({
   const stepperCellClass = `btn-stepper${size === "sm" ? " btn-stepper-sm" : ""}${
     fullWidth ? " flex-1" : ""
   }`;
-  const { items, addProduct, removeProduct, incrementQuantity, decrementQuantity } = useBasketStore(
+  const { items, addProduct, removeProduct, incrementQuantity, decrementQuantity, setQuantity } = useBasketStore(
     useShallow((state) => ({
       items: state.items,
       addProduct: state.addProduct,
       removeProduct: state.removeProduct,
       incrementQuantity: state.incrementQuantity,
       decrementQuantity: state.decrementQuantity,
+      setQuantity: state.setQuantity,
     }))
   );
 
@@ -85,7 +86,8 @@ export function BasketControls({
     if (isBasketPage) {
       // On basket page, decrement capped at 1
       if (quantity > 1) {
-        decrementQuantity(productId);
+        // From the number shown: the basket may hold more than is left.
+        setQuantity(productId, quantity - 1);
       }
     } else {
       // On product page, decrement to 0 removes item

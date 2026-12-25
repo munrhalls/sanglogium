@@ -9,7 +9,7 @@ const SectionTitle = ({ title }: { title: string }) => (
 
 const BrandLink = ({ brand }: { brand: string }) => (
   <Link
-    href={`/products?f=brand:${encodeURIComponent(brand)}`}
+    href={`/products?brand=${encodeURIComponent(brand)}`}
     className={cn(
       "type-body",
       "transition-opacity duration-200 hover:opacity-70"

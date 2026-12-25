@@ -53,6 +53,8 @@ export const FeaturedCard = ({ product, idx }: FeaturedCardProps) => {
         <BasketControls
           productId={product._id}
           isBasketPage={false}
+          name={product.name}
+          maxQuantity={product.stock}
           label="Add"
           addClassName="btn-product-add"
           wrapperClassName="flex items-center gap-1"
