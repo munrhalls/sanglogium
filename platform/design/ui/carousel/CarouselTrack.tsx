@@ -16,7 +16,7 @@ export function CarouselTrack({
   className = "",
 }: CarouselTrackProps) {
   const context = useCarousel();
-  const touchStartRef = useRef<{ id: number; x: number } | null>(null);
+  const touchStartRef = useRef<{ id: number; x: number; y: number } | null>(null);
 
   if (!context) return <div className={className}>{children}</div>;
 
@@ -44,7 +44,7 @@ export function CarouselTrack({
     if (hasNativePan) return;
     const touch = e.touches[0];
     if (!touch) return;
-    touchStartRef.current = { id: touch.identifier, x: touch.clientX };
+    touchStartRef.current = { id: touch.identifier, x: touch.clientX, y: touch.clientY };
   };
 
   const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
@@ -54,6 +54,8 @@ export function CarouselTrack({
       const touch = e.changedTouches[i];
       if (touch.identifier === start.id) {
         const delta = touch.clientX - start.x;
+        // A mostly vertical move is the shopper scrolling, not a swipe.
+        if (Math.abs(delta) <= Math.abs(touch.clientY - start.y)) break;
         if (delta < -SWIPE_THRESHOLD) {
           context.scrollNext();
         } else if (delta > SWIPE_THRESHOLD) {
