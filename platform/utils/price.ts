@@ -21,27 +21,32 @@ export function centsToDisplay(cents: number): number {
 export const STORE_CURRENCY = "PLN";
 const STORE_LOCALE = "en-US";
 
-const priceFormatter = new Intl.NumberFormat(STORE_LOCALE, {
-  style: "currency",
-  currency: STORE_CURRENCY,
-  // Whole amounts hide the grosze. Fractional amounts show every grosz.
-  // No surface rounds a fractional price to whole units.
-  minimumFractionDigits: 0,
-  maximumFractionDigits: 2,
-});
+const priceFormatter = (digits: number) =>
+  new Intl.NumberFormat(STORE_LOCALE, {
+    style: "currency",
+    currency: STORE_CURRENCY,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
 
-/**
- * Format a price given in minor units (integer cents) — the shape stored in
- * Sanity `price_data.unit_amount` and in Stripe / order amounts.
- */
-export function formatPrice(cents: number): string {
-  return priceFormatter.format((cents ?? 0) / 100);
-}
+// Whole amounts hide the grosze. Fractional amounts show both digits.
+// No surface rounds a fractional price to whole units.
+const wholeAmount = priceFormatter(0);
+const amountWithGrosze = priceFormatter(2);
 
 /**
  * Format a price already expressed in major units (zloty) — e.g. the output
  * of `centsToDisplay`, or price-slider bound values.
  */
 export function formatPriceMajor(amount: number): string {
-  return priceFormatter.format(amount ?? 0);
+  const grosze = Math.round((amount ?? 0) * 100);
+  return (grosze % 100 === 0 ? wholeAmount : amountWithGrosze).format(grosze / 100);
+}
+
+/**
+ * Format a price given in minor units (integer cents) — the shape stored in
+ * Sanity `price_data.unit_amount` and in Stripe / order amounts.
+ */
+export function formatPrice(cents: number): string {
+  return formatPriceMajor((cents ?? 0) / 100);
 }
