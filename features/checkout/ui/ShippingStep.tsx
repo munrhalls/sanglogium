@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { unstable_rethrow } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import { saveShippingAction } from "@/features/checkout/actions/saveShippingAction";
 import { formatPriceMajor } from "@/platform/utils/price";
 import { cn } from "@/platform/utils/tailwind";
@@ -36,6 +36,7 @@ export default function ShippingStep({
   savedRateId,
   error: initialError,
 }: ShippingPageClientProps) {
+  const router = useRouter();
   const [selectedRateId, setSelectedRateId] = useState<string | null>(savedRateId ?? null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(initialError ?? null);
@@ -49,18 +50,17 @@ export default function ShippingStep({
     setError(null);
 
     try {
-      await saveShippingAction(
+      const refusal = await saveShippingAction(
         selectedOption.rateId,
-        Math.round(selectedOption.amount * 100),
-        selectedOption.servicelevel.name,
-        selectedOption.provider,
-        selectedOption.estimatedDays
+        Math.round(selectedOption.amount * 100)
       );
+      setError(refusal.error);
+      router.refresh(); // the list then shows what the carrier offers now
     } catch (err) {
-      unstable_rethrow(err);
-      setError(err instanceof Error ? err.message : "The shipping choice could not be saved.");
-      setIsSubmitting(false);
+      unstable_rethrow(err); // the redirect to payment
+      setError("Your choice could not be saved. Check your connection and try again.");
     }
+    setIsSubmitting(false);
   };
 
   const handleRetry = () => {
@@ -88,7 +88,7 @@ export default function ShippingStep({
 
         {/* Inline error banner with retry action */}
         {error && (
-          <div className="mb-6 rounded border border-error-500/30 bg-error-500/10 p-4">
+          <div role="alert" className="mb-6 rounded border border-error-500/30 bg-error-500/10 p-4">
             <p className="type-body text-error-500 mb-3">{error}</p>
             <button
               onClick={handleRetry}
@@ -104,7 +104,7 @@ export default function ShippingStep({
         {!hasOptions && !error && (
           <div className="mb-6 rounded border border-border-secondary bg-surface-subtle p-4">
             <p className="type-body text-text-secondary">
-              No shipping options are available.
+              No courier can take this order to your address. Check the address, or lower a quantity in your basket.
             </p>
           </div>
         )}
@@ -136,7 +136,10 @@ export default function ShippingStep({
                       name="shippingRate"
                       value={option.rateId}
                       checked={isSelected}
-                      onChange={() => setSelectedRateId(option.rateId)}
+                      onChange={() => {
+                        setSelectedRateId(option.rateId);
+                        setError(null);
+                      }}
                       className="sr-only"
                     />
 
@@ -230,6 +233,14 @@ export default function ShippingStep({
             "Continue to payment"
           )}
         </button>
+
+        <Link
+          href="/checkout/address"
+          className="mt-4 flex w-fit items-center gap-1 min-h-[44px] type-caption text-text-secondary hover:text-text-body transition-colors duration-200"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+          Back to address
+        </Link>
       </div>
 
       {/* Mobile sticky CTA — fixed viewport bottom with upward shadow */}
