@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { AddressBookPorts, OrderHistoryPorts, ProfilePorts, SignInPorts } from "./core/ports";
+import type { AddressBookPorts, OrderHistoryPorts, ProfilePorts } from "./core/ports";
 import { getAccountSummary } from "./adapters/sanity/getAccountSummary";
 import { getFullUserProfile } from "./adapters/sanity/getFullUserProfile";
 import { getUserAddresses } from "./adapters/sanity/getUserAddresses";
@@ -12,8 +12,6 @@ import { getAccountOverview as getAccountOverviewQ } from "./queries/getAccountO
 import { getOrderDetail as getOrderDetailQ } from "./queries/getOrderDetail";
 import { getAccountExport as getAccountExportQ } from "./queries/getAccountExport";
 import type { AccountOverviewParams } from "./queries/getAccountOverview";
-import { getCheckoutContact as getCheckoutContactQ } from "./queries/getCheckoutContact";
-import { getSession } from "@/features/auth/server";
 
 const profile: ProfilePorts = {
   getAccountSummary,
@@ -22,10 +20,6 @@ const profile: ProfilePorts = {
 
 const addressBook: AddressBookPorts = {
   getUserAddresses,
-};
-
-const signIn: SignInPorts = {
-  getSession,
 };
 
 const orderHistory: OrderHistoryPorts = {
@@ -43,9 +37,6 @@ export const getOrderDetail = (orderNumber: string, userId: string) =>
 
 export const getAccountExport = (userId: string) =>
   getAccountExportQ({ profile, orderHistory }, userId);
-
-export const getCheckoutContact = () =>
-  getCheckoutContactQ({ signIn, addressBook });
 
 export { default as AccountHomeView } from "./view/AccountHomeView";
 export { default as AddressesView } from "./view/AddressesView";
