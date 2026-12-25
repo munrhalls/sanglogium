@@ -10,6 +10,7 @@ export type PaymentWithoutOrder = {
   amount: number
   currency: string
   createdAt: string
+  orderWaits: boolean // its order exists, but confirming it failed just now
 }
 
 // Why the panel stays shut. "stranger": anyone whose confirmed email is not on the owner list; they are told nothing.

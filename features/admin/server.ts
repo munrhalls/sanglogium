@@ -6,6 +6,7 @@ import type { PaidOrder } from "@/features/checkout";
 import {
   buyers,
   confirmPayment,
+  markEmailed,
   markSent,
   ordersById,
   orderStates,
@@ -28,7 +29,7 @@ import { getPaymentsWithoutOrder as getPaymentsWithoutOrderQuery } from "./queri
 import { getStock as getStockQuery } from "./queries/getStock";
 
 const ledgers: AdminLedgers = { listSucceededPayments, findOrderedPaymentIds, orderStates, confirmPayment };
-const orderBook: OrderBook = { buyers, ordersById, markSent, emailBuyer: orderSentEmail };
+const orderBook: OrderBook = { buyers, ordersById, markSent, markEmailed, emailBuyer: orderSentEmail };
 const stockBook: StockBook = { products: readStockCounts, shelf };
 
 // Null: the owner. Anyone else: the one thing the closed door may tell them.
@@ -42,13 +43,13 @@ export const requireOwner = cache(async (): Promise<void> => {
   if (await getDoorFault()) notFound();
 });
 
-// Null: Stripe or Sanity did not answer, so nothing is known about payments just now.
+// Null: Stripe, Sanity or the database did not answer, so nothing is known about payments just now.
 export const getPaymentsWithoutOrder = async (): Promise<PaymentWithoutOrder[] | null> => {
   await requireOwner();
   return getPaymentsWithoutOrderQuery(ledgers, Date.now()).catch(() => null);
 };
 
-// Every order still to send, and those paid or sent in the last 30 days.
+// Every order still to send, and those paid, sent or refunded in the last 30 days.
 export const getOrders = async (): Promise<PaidOrder[]> => {
   await requireOwner();
   return paidOrders(Date.now() - 30 * 24 * 60 * 60 * 1000);
@@ -69,7 +70,7 @@ export const undoSent = async (orderId: string): Promise<boolean> => {
   return undoCheckoutSent(orderId);
 };
 
-// Null: Sanity, which holds the products' names, did not answer.
+// Null: the products' names (Sanity) or their counts (the database) did not load.
 export const getStock = async (): Promise<StockRow[] | null> => {
   await requireOwner();
   return getStockQuery(stockBook).catch(() => null);

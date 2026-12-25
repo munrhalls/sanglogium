@@ -7,17 +7,19 @@ import { removeGoogleSignIn } from "@/features/auth";
 export function RemoveGoogle() {
   const [failed, setFailed] = useState(false);
   const [busy, startRemoving] = useTransition();
-  const remove = () =>
+  const remove = () => {
+    if (busy) return;
     startRemoving(async () => {
       const removed = await removeGoogleSignIn().then(({ error }) => !error, () => false);
       if (removed) window.location.reload();
       else setFailed(true);
     });
+  };
 
   return (
     <>
       <p className="type-body mt-4">This account can also sign in with Google, which skips the two-factor code. Remove Google sign-in to open this page.</p>
-      <button type="button" onClick={remove} disabled={busy} className="btn-primary mt-6 px-6 py-3">
+      <button type="button" onClick={remove} aria-disabled={busy} className="btn-primary mt-6 px-6 py-3 aria-disabled:opacity-40">
         {busy ? "Removing…" : "Remove Google sign-in"}
       </button>
       {failed && (

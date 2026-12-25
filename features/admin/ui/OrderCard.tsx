@@ -20,8 +20,11 @@ export function OrderCard({ order, onAnswer }: { order: PaidOrder; onAnswer: (an
   const number = order.id.slice(0, 8);
   const courier = courierName(order.shipMethod);
   const parcelPage = sent && trackingUrl(order.shipMethod, sent.tracking);
-  const change = (action: () => Promise<Answer>) =>
+  // A second press while the first is under way does nothing. The buttons are not `disabled` meanwhile: that drops the keyboard's place.
+  const change = (action: () => Promise<Answer>) => {
+    if (busy) return;
     startAsking(async () => onAnswer((await ask(action)) ?? NO_ANSWER));
+  };
 
   return (
     <li className="card-base flex flex-col gap-5 p-4 sm:p-6">
@@ -75,8 +78,11 @@ export function OrderCard({ order, onAnswer }: { order: PaidOrder; onAnswer: (an
             ) : (
               sent.tracking
             )}
+            {!sent.emailed && (
+              <span className="mt-1 block text-warning-500">Its buyer may not have been emailed this number. Write to them yourself, or undo it and mark it again.</span>
+            )}
           </p>
-          <button type="button" disabled={busy} onClick={() => change(() => undoSentAction(order.id))} className="btn-secondary px-4 py-2 disabled:opacity-40">
+          <button type="button" aria-disabled={busy} onClick={() => change(() => undoSentAction(order.id))} className="btn-secondary px-4 py-2 aria-disabled:opacity-40">
             Undo<span className="sr-only"> sending order {number}</span>
           </button>
         </div>
@@ -98,13 +104,17 @@ export function OrderCard({ order, onAnswer }: { order: PaidOrder; onAnswer: (an
               className="input-field"
             />
           </label>
-          <button type="submit" disabled={busy} className="btn-primary px-6 py-3">
+          <button type="submit" aria-disabled={busy} className="btn-primary px-6 py-3 aria-disabled:opacity-40">
             {busy ? "Saving…" : "Mark as sent"}
             <span className="sr-only"> order {number}</span>
           </button>
         </form>
       ) : (
-        <p className="type-body border-t border-border-secondary pt-4 text-warning-500">All its money went back. Do not send it.</p>
+        <p className="type-body border-t border-border-secondary pt-4 text-warning-500">
+          {order.disputedGrosz > 0
+            ? "The buyer's bank took the money back. Do not send it yet: if the bank decides for you, it is to send again. Until then leave its units out of your stock count."
+            : "All its money went back. Do not send it. Its units are not for sale again by themselves: if they are on the shelf, count them on the Stock page."}
+        </p>
       )}
     </li>
   );

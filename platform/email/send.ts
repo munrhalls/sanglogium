@@ -10,25 +10,26 @@ function logDevEmail(type: string, to: string, url: string) {
   console.log(`  (Set RESEND_API_KEY env var to send real emails)\n`);
 }
 
-// True when the email service took the email. A refusal is logged without the address.
 export async function sendEmail(data: {
   type: string;
   to: string;
   devLabel: string;
   subject: string;
   html: string;
-}): Promise<boolean> {
+}): Promise<void> {
   if (!resend) {
+    // The printed link is a working key to the account, so it is printed on a developer's machine only.
+    if (process.env.NODE_ENV === "production") throw new Error(`[EMAIL] ${data.type} not sent: RESEND_API_KEY is not set`);
     logDevEmail(data.type, data.to, data.devLabel);
-    return true;
+    return;
   }
 
+  // Resend reports a refusal in its answer; it does not throw.
   const { error } = await resend.emails.send({
     from: resendFromEmail,
     to: data.to,
     subject: data.subject,
     html: data.html,
   });
-  if (error) console.error(`[EMAIL] not sent: ${data.type}: ${error.name}`);
-  return !error;
+  if (error) throw new Error(`[EMAIL] ${data.type} not sent: ${error.name}`);
 }

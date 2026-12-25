@@ -1,7 +1,7 @@
 import type { OrderBook } from '@/features/admin/core/ports'
 
 // Marks first, emails second: a failed email never hides a sent parcel, and a second click emails nobody.
-// not_to_send: it was sent already, or its money went back. not_emailed: it is marked, but its buyer got no email.
+// not_to_send: it was sent already, or its money went back. not_emailed: it is marked, but its buyer may not have the number.
 export async function sendOrder(
   ports: OrderBook,
   orderId: string,
@@ -10,7 +10,9 @@ export async function sendOrder(
   if (!(await ports.markSent(orderId, tracking))) return 'not_to_send'
   try {
     const [order] = await ports.ordersById([orderId])
-    return (await ports.emailBuyer(order, tracking)) ? 'sent' : 'not_emailed'
+    await ports.emailBuyer(order, tracking)
+    await ports.markEmailed(orderId, tracking)
+    return 'sent'
   } catch {
     return 'not_emailed'
   }

@@ -11,6 +11,6 @@ export async function setShelfAction(offerId: string, seen: number, count: strin
   const result = await setShelf(offerId, seen, Number(count));
   revalidatePath("/manager/stock");
   if (result === "changed") return { ok: false, text: "not saved, the stock changed since you opened this page. Check the new numbers and save again." };
-  if (result === "reserved") return { ok: false, text: "not saved, that is fewer than the units reserved for orders." };
+  if (result === "reserved") return { ok: false, text: "not saved, that is fewer than the units reserved for orders. To stop selling it, save the reserved number; then refund the orders you can not fill." };
   return { ok: true, text: `${Number(count)} on the shelf.` };
 }

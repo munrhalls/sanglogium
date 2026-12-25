@@ -12,16 +12,19 @@ const SHOWN = 50;
 export function StockBoard({ rows }: { rows: StockRow[] | null }) {
   const [query, setQuery] = useState("");
   const [answer, setAnswer] = useState<Answer | null>(null);
+  // A saved row stays where the owner is working; the next visit sorts again.
+  const [places] = useState(() => new Map(rows?.map((row, place) => [row.id, place] as const)));
 
   if (!rows) {
     return (
       <p role="alert" className="type-body mt-6 rounded-md border border-warning-500 p-4">
-        The product list did not load, because Sanity did not answer. Nothing is lost. Reload to try again.
+        The product list did not load. Nothing is lost. Reload to try again.
       </p>
     );
   }
 
-  const matching = rows.filter((row) => textHolds(row.name, query));
+  const placeOf = (row: StockRow) => places.get(row.id) ?? 0;
+  const matching = rows.filter((row) => textHolds(row.name, query)).sort((a, b) => placeOf(a) - placeOf(b));
   return (
     <>
       <p className="type-body mt-4 max-w-2xl">
