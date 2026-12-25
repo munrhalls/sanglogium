@@ -10,7 +10,7 @@ import type { SearchPage } from './queries/getSearchPage';
 import { createVisitorLimit } from '@/platform/utils/visitorLimit';
 import { visitorKey } from './adapters/next/visitorKey';
 import type { SearchSource } from './core/ports';
-import { wordsOf } from './core/rules/searchText';
+import { isTooShort, wordsOf } from './core/rules/searchText';
 import { emptyResult } from './core/rules/searchResults';
 import type { Suggestions } from './core/types/searchTypes';
 
@@ -27,14 +27,19 @@ const searchSource: SearchSource = {
 const SEARCHES_PER_MINUTE = 120;
 const visitorLimit = createVisitorLimit(SEARCHES_PER_MINUTE);
 
+// Words too short to search for never reach the catalogue, so they are not counted.
+const mayAsk = async (words: string) => isTooShort(words) || visitorLimit.allow(await visitorKey());
+
 export async function getSuggestions(q: string): Promise<Suggestions> {
-  if (!visitorLimit.allow(await visitorKey())) return { products: [], problem: 'limited' };
-  return getSearchSuggestions(searchSource, wordsOf(q));
+  const words = wordsOf(q);
+  if (!(await mayAsk(words))) return { products: [], problem: 'limited' };
+  return getSearchSuggestions(searchSource, words);
 }
 
 export async function getSearchPage(params: SearchParams): Promise<SearchPage> {
-  if (!visitorLimit.allow(await visitorKey())) {
-    return { kind: 'results', query: wordsOf(params.q), resultsPromise: Promise.resolve(emptyResult('limited')) };
+  const words = wordsOf(params.q);
+  if (!(await mayAsk(words))) {
+    return { kind: 'results', query: words, resultsPromise: Promise.resolve(emptyResult('limited')) };
   }
   return getSearchPageQuery(searchSource, params);
 }
