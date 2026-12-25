@@ -10,8 +10,8 @@ Read **before** exploring, not after — this answers "where does X live" and "w
 - `products`: PDP, listing grids, `productType`/`brandType` schemas.
 - `wishlist`: wishlist heart, its two Server Actions, page view, ids read.
 - `basket`: client store `state/basketStore.ts`, product hydration via `adapters/sanity/`.
-- `shipping`: courier rates, parcel rules, browser country detection.
-- `address`: address type, TERYT/Google checks and suggestions.
+- `shipping`: courier quotes to the door, the one packing rule.
+- `address`: the address type, its form fields, the one rule that reads an address.
 - `checkout`: checkout steps, session, vendor-neutral payments (`adapters/stripe/` maps Stripe).
 - `order`: order document (schema, ADR-002 placement transaction, guest-order merge, anonymisation).
 - `profile`: user profile document (schema and every write).

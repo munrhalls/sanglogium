@@ -279,7 +279,7 @@ Slice `features/checkout`, homes per `docs/organizational-pattern.md`:
 - `core/ports.ts`: the ports below, added beside today's. `core/types/order.ts`: the data types below.
 - `commands/`: `pay.ts`, `releaseOrder.ts`, `syncOrder.ts`, `handleStripeEvent.ts`, `runHousekeeping.ts`. Each takes its ports first (organizational pattern §2), then its input.
 - `server.ts` wires the real adapters, with `@libsql/client/web` as the `Db`. Its store writes the stock counts after a `markPaid` that answered `paid`, a `rebuildPaid` and an `addUnits`, through the products slice, which owns every write to a product (`features/products/server.ts`). Routes in `app/` only call `server.ts`.
-- The address step gains an email field, stored in the session's `email`, and refuses empty or overlong fields. The shipping step's page only reads; choosing a rate fetches the rates again, saves the quote only if it is among them, and records `shippingFor`.
+- The address step gains an email field, stored in the session's `email`, and refuses an address no courier can use, by the address slice's `readAddress`; Pay reads the address by the same rule. The shipping step's page only reads; choosing a rate fetches the rates again, saves the quote only if it is among them, with the carrier's own names, and records `shippingFor`.
 - The owner page, in the admin slice through `features/checkout/server.ts`: paid orders of the last 30 days, payments without an order (the old Sanity orders or the store), and an add-units form.
 - No new package.
 - The old flow (Sanity order write after payment, the old payment commands and return handling, the old proof book) is deleted.
