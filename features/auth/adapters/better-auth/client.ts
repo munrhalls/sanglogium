@@ -21,8 +21,8 @@ export const authClient = createAuthClient({
   fetchOptions: {
     customFetchImpl: fetchOrExplain,
     onError: ({ error }) => {
-      // The server alone decides whether a sign-in is recent enough for a risky change.
-      if (error.code === "SESSION_NOT_FRESH") window.location.href = "/sign-in?returnTo=%2Faccount&notice=recent";
+      // The server alone decides whether a sign-in is recent enough for a risky change, or has ended elsewhere.
+      if (error.code === "SESSION_NOT_FRESH" || error.code === "UNAUTHORIZED") window.location.href = "/sign-in?returnTo=%2Faccount&notice=recent";
     },
   },
   plugins: [twoFactorClient()],
