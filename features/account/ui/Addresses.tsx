@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { addAddressAction } from "@/features/account/actions/addAddressAction";
 import { updateAddressAction } from "@/features/account/actions/updateAddressAction";
 import { removeAddressAction } from "@/features/account/actions/removeAddressAction";
@@ -28,10 +28,7 @@ export default function Addresses({ addresses }: AddressesClientProps) {
     setSaveSuccess(null);
   }
 
-  // A submit handler, not a form action: React empties a form after its action, and a refused address must stay typed.
-  async function handleSave(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const formData = new FormData(event.currentTarget);
+  async function save(formData: FormData) {
     setIsSaving(true);
     setSaveError(null);
     setSaveSuccess(null);
@@ -92,9 +89,16 @@ export default function Addresses({ addresses }: AddressesClientProps) {
           {editingKey ? "Edit Address" : "Add New Address"}
         </h2>
 
+        {/* onSubmit, because React empties a form after its action, and a refused address must stay typed.
+            action, because React keeps a press that comes before this code has loaded and runs it then; without it
+            the browser would put the whole address into the page's URL. */}
         <form
           key={editingKey ?? addFormKey}
-          onSubmit={handleSave}
+          action={save}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save(new FormData(event.currentTarget));
+          }}
           className="space-y-4 max-w-[440px]"
         >
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { unstable_rethrow } from "next/navigation";
 import { saveAddressAction } from "@/features/checkout/actions/saveAddressAction";
 import CheckoutStepper from "./CheckoutStepper";
@@ -56,12 +56,9 @@ export default function AddressForm({ initialAddress, initialEmail }: AddressFor
     setFault(null);
   };
 
-  // A form action ends with React resetting the form. A submit handler keeps what the buyer typed, and the call
-  // stays inside a transition, so a redirect thrown by the action still reaches Next's redirect handling.
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const typed = Object.fromEntries(new FormData(event.currentTarget)) as unknown as Form;
-    const { email, ...address } = typed;
+  // The call stays inside a transition, so a redirect thrown by the action still reaches Next's redirect handling.
+  const save = (data: FormData) => {
+    const { email, ...address } = Object.fromEntries(data) as unknown as Form;
     setFault(null);
     startSaving(async () => {
       try {
@@ -90,7 +87,17 @@ export default function AddressForm({ initialAddress, initialEmail }: AddressFor
       <CheckoutStepper currentStep={1} />
       <h1 className="type-section-hed mb-10 text-center">Shipping Address</h1>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      {/* onSubmit, because React empties a form after its action, and a refused address must stay typed.
+          action, because React keeps a press that comes before this code has loaded and runs it then; without it
+          the browser would put the whole address into the page's URL. */}
+      <form
+        action={save}
+        onSubmit={(event) => {
+          event.preventDefault();
+          save(new FormData(event.currentTarget));
+        }}
+        className="space-y-4"
+      >
         <p className="type-overline section-header-anchor mb-6">
           Contact Information
         </p>
