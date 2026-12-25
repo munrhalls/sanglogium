@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { unstable_rethrow } from "next/navigation";
 import { saveAddressAction } from "@/features/checkout/actions/saveAddressAction";
 import CheckoutStepper from "./CheckoutStepper";
@@ -17,30 +17,13 @@ interface AddressFormProps {
   initialEmail?: string;
 }
 
-function formOf(address?: Partial<Address>, email?: string): Form {
-  return {
-    email: email ?? "",
-    firstName: address?.firstName ?? "",
-    lastName: address?.lastName ?? "",
-    phone: address?.phone ?? "",
-    regionCode: REGIONS.find((region) => region.code === address?.regionCode)?.code ?? REGIONS[0].code,
-    city: address?.city ?? "",
-    street: address?.street ?? "",
-    streetNumber: address?.streetNumber ?? "",
-    postalCode: address?.postalCode ?? "",
-  };
-}
-
 export default function AddressForm({ initialAddress, initialEmail }: AddressFormProps) {
-  const [form, setForm] = useState(() => formOf(initialAddress, initialEmail));
+  // The inputs hold the typed text, not this component, so text typed before this code has loaded stays.
+  // `sent` is what the inputs fall back to if React resets the form.
+  const [sent, setSent] = useState<Form | null>(null);
+  const start: Partial<Form> = sent ?? { ...initialAddress, email: initialEmail };
   const [fault, setFault] = useState<Fault | null>(null);
   const [isSaving, startSaving] = useTransition();
-  const isDirty = useRef(false);
-
-  // The saved address can arrive after the first render (browser Back). It never replaces what the buyer typed.
-  useEffect(() => {
-    if (!isDirty.current) setForm(formOf(initialAddress, initialEmail));
-  }, [initialAddress, initialEmail]);
 
   // On a phone the field at fault can be screens away from the button, so the page moves to it.
   useEffect(() => {
@@ -50,15 +33,11 @@ export default function AddressForm({ initialAddress, initialEmail }: AddressFor
     input?.focus({ preventScroll: true });
   }, [fault]);
 
-  const change = (field: keyof Form, value: string) => {
-    isDirty.current = true;
-    setForm((prev) => ({ ...prev, [field]: value }));
-    setFault(null);
-  };
-
   // The call stays inside a transition, so a redirect thrown by the action still reaches Next's redirect handling.
   const save = (data: FormData) => {
-    const { email, ...address } = Object.fromEntries(data) as unknown as Form;
+    const typed = Object.fromEntries(data) as unknown as Form;
+    const { email, ...address } = typed;
+    setSent(typed);
     setFault(null);
     startSaving(async () => {
       try {
@@ -76,8 +55,7 @@ export default function AddressForm({ initialAddress, initialEmail }: AddressFor
       name={name}
       {...(name === "email" ? EMAIL_FIELD : ADDRESS_FIELDS[name])}
       required
-      value={form[name]}
-      onChange={(event) => change(name, event.target.value)}
+      defaultValue={start[name]}
       fault={fault?.field === name ? fault.message : undefined}
     />
   );
@@ -96,6 +74,7 @@ export default function AddressForm({ initialAddress, initialEmail }: AddressFor
           event.preventDefault();
           save(new FormData(event.currentTarget));
         }}
+        onChange={() => setFault(null)}
         className="space-y-4"
       >
         <p className="type-overline section-header-anchor mb-6">
@@ -121,8 +100,7 @@ export default function AddressForm({ initialAddress, initialEmail }: AddressFor
             id="address-regionCode"
             name="regionCode"
             autoComplete={ADDRESS_FIELDS.regionCode.autoComplete}
-            value={form.regionCode}
-            onChange={(event) => change("regionCode", event.target.value)}
+            defaultValue={start.regionCode}
             required
             className="input-select w-full"
           >

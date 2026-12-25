@@ -25,7 +25,7 @@ export function Field({ id, label, hint, fault, ...input }: FieldProps) {
         {...input}
       />
       {fault && (
-        <p id={`${id}-fault`} className="mt-1.5 text-sm text-error-500">
+        <p id={`${id}-fault`} role="alert" className="mt-1.5 text-sm text-error-500">
           {fault}
         </p>
       )}
