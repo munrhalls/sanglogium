@@ -33,7 +33,7 @@ import { saveAddressAction } from '@/features/checkout/actions/saveAddressAction
 import { saveShippingAction } from '@/features/checkout/actions/saveShippingAction'
 import { beginSession, rateRequests, saveCount, savedSnapshot, scriptRates } from './save-stand.mjs'
 import { isDeepStrictEqual } from 'node:util'
-import { getCheckoutContact } from '@/features/account/queries/getCheckoutContact'
+import { getCheckoutContact } from '@/features/profile/queries/getCheckoutContact'
 
 const TYPED = {
   firstName: 'Ada',
@@ -356,17 +356,16 @@ async function unquotable() {
 const contactQuestion = 'A signed-in buyer starts the address step from the account, and nothing about the account can stop a purchase.'
 const ACCOUNT = { userId: 'user-1', user: { name: 'Ada Maria Lovelace', email: 'account@lovelace.invalid' } }
 
-async function contact({ session = ACCOUNT, addresses = null, outage = false }) {
+async function contact({ getSession = async () => ACCOUNT, addresses = [], outage = false }) {
   const asked = []
-  const signIn = { getSession: async () => session }
   const addressBook = {
-    getUserAddresses: async (userId) => {
+    getSavedAddresses: async (userId) => {
       asked.push(userId)
       if (outage) throw new Error('made-up outage')
-      return { _id: 'profile-1', addresses }
+      return addresses
     },
   }
-  return { value: await getCheckoutContact({ signIn, addressBook }), asked: asked.join() }
+  return { value: await getCheckoutContact({ addressBook }, getSession), asked: asked.join() }
 }
 
 function expectContact(got, want) {
@@ -383,15 +382,19 @@ const contactCases = [
     return expectContact(value, { email: 'account@lovelace.invalid', address: { ...TYPED, city: 'Łódź', postalCode: '90-001' } })
   }],
   ['An account without a usable address fills in its name and email', async () => {
-    const { value } = await contact({ addresses: null })
+    const { value } = await contact({})
     return expectContact(value, { email: 'account@lovelace.invalid', address: { firstName: 'Ada Maria', lastName: 'Lovelace' } })
   }],
   ['A guest gets nothing filled in, and no address book is read', async () => {
-    const { value, asked } = await contact({ session: null })
+    const { value, asked } = await contact({ getSession: async () => null })
     return asked ? `read the addresses of ${asked}` : expectContact(value, null)
   }],
   ['An address book that cannot be read fills in nothing and stops nothing', async () => {
     const { value } = await contact({ outage: true })
+    return expectContact(value, null)
+  }],
+  ['A sign-in that cannot be read fills in nothing and stops nothing', async () => {
+    const { value } = await contact({ getSession: async () => { throw new Error('made-up outage') } })
     return expectContact(value, null)
   }],
 ]

@@ -14,7 +14,7 @@ flowchart LR
 ```
 
 ## How it works
-- Pages `app/checkout/{address,shipping,payment,success}/page.tsx`; `app/checkout/page.tsx` redirects to `/checkout/address`. The address step saves the email too. For a signed-in buyer the route fills it in from the account (`getCheckoutContact` in the account slice).
+- Pages `app/checkout/{address,shipping,payment,success}/page.tsx`; `app/checkout/page.tsx` redirects to `/checkout/address`. The address step saves the email too. For a signed-in buyer the route fills it in from the account (`getCheckoutContact` in the profile slice).
 - State lives in the iron-session cookie `checkout_session` (httpOnly, 1 hour); it holds `orderId` and `completedOrderId`.
 - Payment page: Stripe's Payment Element (card, no PaymentIntent yet) and a Turnstile widget. Pay sends a token, the shown total and an `idemKey` kept in the tab.
 - Success page: reads Stripe and Sanity, never the database; then `finishCheckoutAction` empties the basket.
