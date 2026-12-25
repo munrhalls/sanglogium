@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { textHolds } from "@/features/admin/core/rules/textHolds";
 import type { Answer, StockRow } from "@/features/admin/core/types/adminTypes";
+import { NO_ANSWER } from "@/features/admin/state/ask";
 import { AnswerBar } from "./AnswerBar";
 import { StockItem } from "./StockItem";
 
@@ -12,10 +13,12 @@ const SHOWN = 50;
 export function StockBoard({ rows }: { rows: StockRow[] | null }) {
   const [query, setQuery] = useState("");
   const [answer, setAnswer] = useState<Answer | null>(null);
-  // A saved row stays where the owner is working; the next visit sorts again.
-  const [places] = useState(() => new Map(rows?.map((row, place) => [row.id, place] as const)));
+  // The rows as the page was opened, in their places. A save brings new numbers for every product, but only a product
+  // the shop has answered about shows them: a count is compared with the number on the page, so it must not move by itself.
+  const [opened] = useState(rows);
+  const [answered, setAnswered] = useState<string[]>([]);
 
-  if (!rows) {
+  if (!rows || !opened) {
     return (
       <p role="alert" className="type-body mt-6 rounded-md border border-warning-500 p-4">
         The product list did not load. Nothing is lost. Reload to try again.
@@ -23,8 +26,14 @@ export function StockBoard({ rows }: { rows: StockRow[] | null }) {
     );
   }
 
-  const placeOf = (row: StockRow) => places.get(row.id) ?? 0;
-  const matching = rows.filter((row) => textHolds(row.name, query)).sort((a, b) => placeOf(a) - placeOf(b));
+  const show = (row: StockRow, answer: Answer | null) => {
+    if (answer) setAnswered((before) => [...before, row.id]);
+    const { ok, text } = answer ?? NO_ANSWER;
+    setAnswer({ ok, text: `${row.name}: ${text}` });
+  };
+
+  const now = new Map(rows.map((row) => [row.id, row]));
+  const matching = opened.filter((row) => textHolds(row.name, query));
   return (
     <>
       <p className="type-body mt-4 max-w-2xl">
@@ -41,7 +50,7 @@ export function StockBoard({ rows }: { rows: StockRow[] | null }) {
       <AnswerBar answer={answer} onClose={() => setAnswer(null)} />
       <ul className="mt-2">
         {matching.slice(0, SHOWN).map((row) => (
-          <StockItem key={row.id} row={row} onAnswer={setAnswer} />
+          <StockItem key={row.id} row={(answered.includes(row.id) && now.get(row.id)) || row} onAnswer={(answer) => show(row, answer)} />
         ))}
       </ul>
     </>
