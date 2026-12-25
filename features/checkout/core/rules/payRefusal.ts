@@ -1,4 +1,5 @@
 import type { PayResponse } from "@/features/checkout/core/types/checkoutTypes";
+import { MAX_UNITS_PER_ORDER } from "@/features/checkout/core/definitions/orderLimits";
 import { formatPrice } from "@/platform/utils/price";
 
 type Refusal = Extract<PayResponse, { ok: false }>;
@@ -43,7 +44,7 @@ export function payRefusalSentence(refusal: Refusal): string {
     case "processing":
       return "Your last payment is still processing. Please wait a moment.";
     case "too_many_units":
-      return "At most 5 items per order.";
+      return `An order holds at most ${MAX_UNITS_PER_ORDER} items.`;
     case "too_many_holds":
       return "You have too many unfinished checkouts. Please finish one or wait 15 minutes.";
     case "bad_request":
