@@ -1,11 +1,14 @@
-// Analytics proof, part 2: who is counted and what is kept (questions 4, 5, 6, 7 and 9 of docs/features/analytics/README.md).
+// Analytics proof, part 2: who is counted and what is kept (questions 4 to 7, 9 and 10 of docs/features/analytics/README.md).
 // The shop's own recording code writes to a real libSQL database in memory. People are made up; their addresses are
 // from the ranges kept for examples.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { createStore } from "@/features/checkout/adapters/turso/store";
 import { createSalesReader } from "@/features/analytics/adapters/turso/salesReader";
+import { database } from "@/features/analytics/adapters/turso/database";
 import { createVisitStore } from "@/features/analytics/adapters/turso/visitStore";
 import { recordVisit } from "@/features/analytics/commands/recordVisit";
 import { getReport } from "@/features/analytics/queries/getReport";
@@ -276,4 +279,32 @@ test("9. visits older than 200 days are gone after the next visit", async () => 
   shop.setClock("2026-12-19T12:00:00+01:00"); // 2 June is exactly 200 days back
   await shop.send(BEN, page("/"));
   assert.deepEqual(await shop.sql("select distinct day from visits order by day"), [{ day: "2026-06-02" }, { day: "2026-12-19" }]);
+});
+
+test("10. thirty visitors at the same moment all reach the database, none waiting for another", async (t) => {
+  t.mock.method(console, "error", () => {}); // this database never answers, so every report ends in a logged failure
+  let asked = 0;
+  let everyoneAsked = () => {};
+  const together = new Promise<void>((resolve) => {
+    everyoneAsked = resolve;
+  });
+  const server = createServer(() => {
+    asked += 1;
+    if (asked === 30) everyoneAsked();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  process.env.DATABASE_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+  const shop = await openShop("2026-12-20T10:00:00+01:00");
+  const reports = Array.from({ length: 30 }, (_, i) =>
+    shop.send({ ip: `198.51.100.${i + 1}`, userAgent: FIREFOX }, page("/"), {
+      change: { visits: createVisitStore(database) },
+    }),
+  );
+  await Promise.race([together, new Promise((resolve) => setTimeout(resolve, 5000).unref())]);
+  const askedTogether = asked;
+  server.close();
+  server.closeAllConnections();
+  await Promise.all(reports);
+  assert.equal(askedTogether, 30);
 });
