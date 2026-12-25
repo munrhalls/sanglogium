@@ -28,6 +28,5 @@
 export const productGridClass =
   "grid gap-3 sm:gap-6 grid-cols-2 sm:grid-cols-products";
 
-// Products per streamed chunk on the listing routes — each chunk is fetched and
-// Suspense-streamed independently by ChunkedProductGrid.
+// Products per read on the listing routes: a page's products are read in chunks of this size, in parallel.
 export const CHUNK_SIZE = 6;

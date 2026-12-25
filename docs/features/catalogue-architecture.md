@@ -34,9 +34,10 @@ Sanity returns products with matching catalogueLocationKeys
 Render ProductGrid with products
 ```
 
-- A request without a query string, or with only Next's internal `_rsc` parameter, is served by the pre-rendered page `app/(store)/products/[...slug]/page.tsx`. `generateStaticParams` builds one path per catalogue node with a slug from `getAllCategoryPaths()` (`features/catalogue/server.ts`); other URLs that resolve today (leaf aliases) are rendered on first request. The page revalidates every 300 s (the literal in `export const revalidate = 300` equals `FACET_REVALIDATE_SECONDS` in `features/product-filtering/adapters/sanity/catalogueCache.ts`) and immediately on a publish, through the `catalogue-index` tag that `app/api/revalidate/route.ts` revalidates.
-- A request with any other query parameter (filters, sort, page) is rewritten by `middleware.ts` to `app/(store)/products-faceted/[...slug]/page.tsx`, which renders per request from the search params. The browser URL does not change.
+- A request without a query string, or with only Next's internal `_rsc` parameter, is served by the pre-rendered page `app/(store)/(lists)/products/[...slug]/page.tsx`. `generateStaticParams` builds one path per catalogue node with a slug from `getAllCategoryPaths()` (`features/catalogue/server.ts`); other URLs that resolve today (leaf aliases) are rendered on first request. The page revalidates every 300 s (the literal in `export const revalidate = 300` equals `FACET_REVALIDATE_SECONDS` in `features/product-filtering/adapters/sanity/catalogueCache.ts`) and immediately on a publish, through the `catalogue-index` tag that `app/api/revalidate/route.ts` revalidates.
+- A request with any other query parameter (filters, sort, page) is rewritten by `middleware.ts` to `app/(store)/(lists)/products-faceted/[...slug]/page.tsx`, which renders per request from the search params. The browser URL does not change.
 - A direct request to `/products-faceted/<path>` is redirected (308) to `/products/<path>`, query kept.
+- Both routes sit in `app/(store)/(lists)/`. A choice that moves the shopper from one route to the other builds a new page, so the group's `layout.tsx` holds one Suspense above both: the old list stays on screen until the new one is ready. A `loading.tsx` inside the group would undo that, because a new route shows its own at once.
 - The static page reads no cookies, headers or session: wishlist hearts are filled in the browser by a client store loaded once from `getWishlistIdsAction`, and the header's signed-in state comes from the sl_auth hint cookie: a blocking script in the layout's head sets html[data-auth] before first paint, both header variants are in the HTML and CSS shows one, and AuthHintSync corrects the hint from the resolved session (features/auth/state/authHint.ts). Middleware (middleware.ts) keeps the hint equal to the session cookie: a page navigation whose session cookie and sl_auth disagree gets one redirect to the same URL that sets or clears the hint, so a visitor who signed in before the hint existed never sees the wrong variant.
 
 ## Key Files
@@ -51,7 +52,7 @@ Render ProductGrid with products
 | File | Purpose |
 |------|---------|
 | `features/products/adapters/sanity/getProductsByVfsKeys.ts` | Fetch products by slot IDs |
-| `app/(store)/products/[...slug]/page.tsx` | Category listing page |
+| `app/(store)/(lists)/products/[...slug]/page.tsx` | Category listing page |
 | `features/products/ui/listing/ProductGrid.tsx` | Product grid presentation |
 
 ### Navigation Layer
@@ -145,7 +146,7 @@ export const getProductsByVfsKeys = cache(async (keys: string[]) => {
 
 ### Step 2: Create Category Page
 
-Create `app/(store)/products/[...slug]/page.tsx`:
+Create `app/(store)/(lists)/products/[...slug]/page.tsx`:
 
 ```typescript
 import { resolveSlugToId, unrollDescendantKeys } from "@/features/catalogue/server";
