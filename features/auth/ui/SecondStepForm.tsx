@@ -21,7 +21,7 @@ export default function SecondStepForm({ backup, onSwitch, onDone }: { backup: b
   return (
     <>
       {verify.error && <FormMessage kind="error">{verify.error}</FormMessage>}
-      <form onSubmit={verify.onSubmit} className="space-y-4">
+      <form {...verify.formProps} className="space-y-4">
         <div>
           <label htmlFor={backup ? "backupCode" : "code"} className="type-caption text-text-caption mb-1 block">
             {backup ? "Backup code" : "Authenticator code"}

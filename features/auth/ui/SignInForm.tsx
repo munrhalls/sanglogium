@@ -70,7 +70,7 @@ export default function SignInForm({ googleEnabled }: SignInFormProps) {
             </FormMessage>
           )}
 
-          <form onSubmit={signIn.onSubmit} className="space-y-4">
+          <form {...signIn.formProps} className="space-y-4">
             <div>
               <label htmlFor="email" className="type-caption text-text-caption mb-1 block">
                 Email

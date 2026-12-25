@@ -26,7 +26,7 @@ export default function ForgotPasswordForm() {
         </FormMessage>
       )}
 
-      <form onSubmit={ask.onSubmit} className="space-y-4">
+      <form {...ask.formProps} className="space-y-4">
         <div>
           <label htmlFor="email" className="type-caption text-text-caption mb-1 block">
             Email
