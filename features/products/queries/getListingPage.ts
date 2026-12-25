@@ -82,9 +82,7 @@ export async function getListingPage(ports: ListingPorts, input: {
 
     const { totalPages, effectivePage, chunkOffsets } = pageWindow(totalCount, page, PER_PAGE);
 
-    // Fire one chunk fetch per CHUNK_SIZE slice of the page, in parallel and
-    // unawaited — each is streamed in independently via ChunkedProductGrid's
-    // own Suspense boundaries.
+    // One read per CHUNK_SIZE slice of the page, in parallel; the view awaits them.
     const chunkPromises = chunkOffsets.map((offset) =>
       ports.catalog.getNarrowedChunk({ keys, narrowing, offset, limit: CHUNK_SIZE }),
     );

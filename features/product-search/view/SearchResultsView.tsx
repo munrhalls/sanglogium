@@ -43,7 +43,7 @@ export async function SearchResultsView({ resultsPromise, cardAction, query }: S
         )}
         {filtersActive && (
           <div className="mb-4">
-            <ActiveFilters key={filter.scope} model={filter.model} chips={filter.chips} />
+            <ActiveFilters key={filter.scope} model={filter.model} />
           </div>
         )}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-border-secondary pb-4">
