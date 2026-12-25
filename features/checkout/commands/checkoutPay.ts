@@ -2,7 +2,7 @@ import type { BotCheck, CheckoutSessions, Ports } from "@/features/checkout/core
 import type { PayResponse } from "@/features/checkout/core/types/checkoutTypes";
 import { pay } from "@/features/checkout/commands/pay";
 import { readPayRequest } from "@/features/checkout/core/rules/payRequest";
-import { hashIp } from "@/features/checkout/core/rules/ipHash";
+import { hashIp } from "@/platform/utils/ipHash";
 import { readCheckoutAddress, shipToOf } from "@/features/checkout/core/rules/address";
 import { isEmail } from "@/features/checkout/core/rules/email";
 import { goodsOf } from "@/features/checkout/core/rules/goods";
