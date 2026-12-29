@@ -218,6 +218,19 @@ const groups = [
         return first.clearBasket && again.idemKey === 'key' && !again.clearBasket && basketIs(row, BOTH)
           ? null : 'unsafe receipt replay'
       }],
+      ['Blocked or discarded storage cannot issue an unrecoverable payment key', () => {
+        const original = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+        try {
+          Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, get() { throw new Error('blocked') } })
+          if (idemKeyFor('blocked') !== null) return 'issued a key with storage blocked'
+          const discarded = { getItem: () => null, setItem: () => {} }
+          Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: discarded })
+          return idemKeyFor('discarded') === null ? null : 'issued a key that was not saved'
+        } finally {
+          if (original) Object.defineProperty(globalThis, 'sessionStorage', original)
+          else Reflect.deleteProperty(globalThis, 'sessionStorage')
+        }
+      }],
       ['A different purchase keeps its key even for the same basket', () => retryKeys('current', true)],
       ['Reopening an old receipt preserves the current retry key', () => retryKeys('previous')],
       ['Finishing the current order allows a repeat purchase and keeps newer keys', () => retryKeys('current')],

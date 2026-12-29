@@ -145,13 +145,19 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
         return;
       }
 
+      const idemKey = idemKeyFor(requestKey);
+      if (!idemKey) {
+        setRefusal({ text: "Allow site storage in this tab so we can safely retry a payment. Then try again here." });
+        return;
+      }
+
       tokenSent = true;
       const response = await fetch("/api/checkout/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           requestKey,
-          idemKey: idemKeyFor(requestKey),
+          idemKey,
           botToken: token,
           expectedTotal: grandTotal,
         }),
