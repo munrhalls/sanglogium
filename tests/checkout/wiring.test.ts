@@ -147,6 +147,8 @@ test('a receipt requires matching PLN amounts and readable order details', async
   w.bank.succeed(pi)
   const paid = w.bank.peek(pi)
   const ports = { sessions: { getCheckoutSession: async () => s }, bank: w.bank, catalog: w.catalog }
+  w.bank.seed({ ...paid, status: 'requires_capture', charge: null })
+  assert.deepEqual(await getReceipt(ports, pi), { kind: 'processing' })
   for (const change of [
     { currency: 'eur' }, { amount: 6500 }, { charge: null }, { charge: { ...paid.charge, amount: 6498 } },
     { metadata: { ...paid.metadata, lines: 'proof-fuse:1:3998' } },

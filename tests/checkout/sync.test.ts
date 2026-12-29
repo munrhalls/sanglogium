@@ -33,6 +33,21 @@ const money = (w: World) => w.sql(LEDGER_ROWS, [])
 
 // Proof 10: Does an order become paid only from the bank's read, exactly once?
 
+test('a successful payment after interrupted attachment is linked and settled once', async () => {
+  const w = await world(createStore)
+  const store = { ...w.store, attachPi: async () => { throw new Error('interrupted') } }
+  await assert.rejects(pay({ ...w.ports, store }, payInput(buyerOne, { 'proof-amp': 1 }, 102500)), /interrupted/)
+  const payment = w.bank.peek('pi_1')
+  const orderId = payment.metadata.order_id
+  assert.equal((await w.store.orderView(orderId))?.stripePi, null)
+  w.bank.succeed(payment.id)
+  await syncOrder(w.ports, payment.id)
+  await syncOrder(w.ports, payment.id)
+  assert.equal((await w.store.orderView(orderId))?.stripePi, payment.id)
+  assert.equal(await state(w, orderId), 'paid')
+  assert.deepEqual(await money(w), [{ kind: 'charge', amount_grosz: 102500, stripe_id: 'ch_1' }])
+})
+
 test('conflicting order and payment identifiers cannot settle a held order', async () => {
   const w = await world(createStore)
   const { orderId, P } = await payAmp(w)
