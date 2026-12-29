@@ -165,6 +165,22 @@ test('retry after session save fails reuses the order and payment without holdin
   assert.deepEqual(await w.sql('select id, stripe_pi from orders'), [{ id: first.orderId, stripe_pi: pi }])
 
   w.bank.succeed(pi)
+  // The redirect was lost. Pay again before the payment notification arrives.
+  assert.equal((await w.store.orderView(first.orderId))?.state, 'awaiting_payment')
+  const again = await checkout(w, session({ orderId: saved.orderId }), payRequest(await quote(saved)))
+  assert.equal(again.status, 200)
+  assert.ok(!again.body.ok && again.body.reason === 'paid_already')
+  assert.equal(again.body.paymentId, pi)
+  assert.equal((await w.store.orderView(first.orderId))?.state, 'paid')
+  assert.equal(w.bank.calls.filter(call => call.method === 'createPayment').length, 1)
+
+  // Follow the payment ID returned to the form, before the delayed notification.
+  const sessions = { getCheckoutSession: async () => saved }
+  const receipt = await getReceipt({ sessions, bank: w.bank, catalog: w.catalog }, again.body.paymentId)
+  assert.equal(receipt.kind, 'succeeded')
+  assert.deepEqual(receipt.receipt, receiptFor(first.orderId, 'Proof Fuse'))
+  assert.equal(receipt.receipt.totalGrosz, request.expectedTotal)
+
   await syncOrder(w.ports, pi)
   assert.deepEqual(await w.sql('select id, state, total_grosz from orders'), [
     { id: first.orderId, state: 'paid', total_grosz: request.expectedTotal },
@@ -174,12 +190,6 @@ test('retry after session save fails reuses the order and payment without holdin
   ])
   assert.deepEqual(await w.sql("select free from offers where id = 'proof-fuse'"), [{ free: 4 }])
 
-  // The receipt request sees only what the successful save persisted.
-  const sessions = { getCheckoutSession: async () => saved }
-  const receipt = await getReceipt({ sessions, bank: w.bank, catalog: w.catalog }, pi)
-  assert.equal(receipt.kind, 'succeeded')
-  assert.deepEqual(receipt.receipt, receiptFor(first.orderId, 'Proof Fuse'))
-  assert.equal(receipt.receipt.totalGrosz, request.expectedTotal)
 })
 
 const refusals: [string, Record<string, any>, Record<string, any>][] = [
