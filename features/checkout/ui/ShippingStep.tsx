@@ -53,10 +53,7 @@ export default function ShippingStep({
     try {
       await saveShippingAction(
         selectedOption.rateId,
-        Math.round(selectedOption.amount * 100),
-        selectedOption.servicelevel.name,
-        selectedOption.provider,
-        selectedOption.estimatedDays
+        Math.round(selectedOption.amount * 100)
       );
     } catch (err) {
       unstable_rethrow(err);

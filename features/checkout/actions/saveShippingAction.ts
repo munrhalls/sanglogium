@@ -2,15 +2,12 @@
 
 import { getCheckoutSession, getShippingRates } from "@/features/checkout/server";
 import { goodsOf } from "@/features/checkout/core/rules/goods";
-import { isOffered } from "@/features/checkout/core/rules/shippingRate";
+import { offeredRate } from "@/features/checkout/core/rules/shippingRate";
 import { redirect } from "next/navigation";
 
 export async function saveShippingAction(
   shippingCode: string,
-  priceInCents: number,
-  shippingMethodName?: string,
-  shippingCarrier?: string,
-  shippingEstimatedDays?: number
+  priceInCents: number
 ) {
   const session = await getCheckoutSession();
 
@@ -33,16 +30,17 @@ export async function saveShippingAction(
   // The browser's choice counts only if the carrier offers it now, for these goods and this address.
   const rates = await getShippingRates({ basket: session.basket, address: session.address });
   if (rates.kind === "error") throw new Error(rates.error);
-  if (!isOffered(rates.shippingOptions, shippingCode, priceInCents)) {
+  const rate = offeredRate(rates.shippingOptions, shippingCode, priceInCents);
+  if (!rate) {
     throw new Error("Invalid shipping price");
   }
 
   // Save shipping details to session
   session.shippingCode = shippingCode;
   session.shippingCost = priceInCents;
-  session.shippingMethodName = shippingMethodName;
-  session.shippingCarrier = shippingCarrier;
-  session.shippingEstimatedDays = shippingEstimatedDays;
+  session.shippingMethodName = rate.servicelevel.name;
+  session.shippingCarrier = rate.provider;
+  session.shippingEstimatedDays = rate.estimatedDays;
   session.shippingFor = goodsOf(session.basket);
 
   await session.save();

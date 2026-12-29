@@ -231,6 +231,16 @@ const priceCases = [
   ['A blank shipping price is not saved', () => refusePrice(Number.NaN)],
   ['One grosz of shipping is saved', () => savePrice(1)],
   ['The chosen shipping price is saved', () => savePrice(500)],
+  ['The service details come from the fresh quote even with stale browser fields', async () => {
+    beginSession({ address: OLD })
+    offering({ ...offer('dhl', 900), provider: 'DHL', servicelevel: { name: 'Parcel' }, estimatedDays: 3 })
+    const result = await ask(() => saveShippingAction('dhl', 900, 'Old service', 'Old carrier', 1))
+    const finding = expectGo(result, '/checkout/payment')
+    if (finding) return finding
+    const saved = savedSnapshot()
+    return saved?.shippingCarrier === 'DHL' && saved.shippingMethodName === 'Parcel' && saved.shippingEstimatedDays === 3
+      ? '' : 'saved stale service details'
+  }],
   ['The rates are asked for this basket and address, and the price records the goods', quotedGoods],
   ['A price that was not offered is not saved', () => refuseUnlisted('inpost', 1, [offer('inpost', 1550)])],
   ["Another rate's price is not saved", () => refuseUnlisted('dhl', 1550, [offer('inpost', 1550), offer('dhl', 900)])],
