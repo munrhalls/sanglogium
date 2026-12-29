@@ -1,7 +1,7 @@
 import type { Ports } from "@/features/checkout/core/ports";
 import { releaseOrder } from "@/features/checkout/commands/releaseOrder";
 import { syncOrder } from "@/features/checkout/commands/syncOrder";
-import { matchesOrder } from "@/features/checkout/core/rules/paymentMatch";
+import { hasMatchingCharge, matchesOrder } from "@/features/checkout/core/rules/paymentMatch";
 
 export async function runHousekeeping(
   ports: Ports & { cronSecret: string },
@@ -29,9 +29,9 @@ export async function runHousekeeping(
         (await ports.store.orderByPi(p.id)) ??
         (await ports.store.orderView(p.metadata.order_id));
       if (order && !matchesOrder(p, order)) throw new Error("payment and order disagree " + p.id);
+      if (!hasMatchingCharge(p, order?.totalGrosz ?? p.amount)) throw new Error("invalid charge " + p.id);
       if (!order) {
         if (
-          !p.charge ||
           !p.shipping ||
           !p.receiptEmail ||
           !p.metadata.lines ||

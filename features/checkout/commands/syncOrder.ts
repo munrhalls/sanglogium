@@ -1,5 +1,5 @@
 import type { Ports } from "@/features/checkout/core/ports";
-import { matchesOrder } from "@/features/checkout/core/rules/paymentMatch";
+import { hasMatchingCharge, matchesOrder } from "@/features/checkout/core/rules/paymentMatch";
 
 export async function syncOrder(ports: Ports, paymentId: string): Promise<void> {
   const p = await ports.bank.readPayment(paymentId);
@@ -11,8 +11,7 @@ export async function syncOrder(ports: Ports, paymentId: string): Promise<void> 
   if (p.id !== paymentId || !matchesOrder(p, order)) throw new Error("payment and order disagree " + p.id);
   const now = ports.clock.now();
   if (p.status === "succeeded") {
-    if (p.currency !== "pln") throw new Error("payment " + p.id + " is not PLN");
-    if (!p.charge) throw new Error("payment " + p.id + " has no charge");
+    if (!hasMatchingCharge(p, order.totalGrosz)) throw new Error("charge does not match order " + p.id);
     // A prior interruption may have left the order without a payment ID.
     // Claim it conditionally so a concurrent retry cannot attach a different one.
     if (order.stripePi === null && !(await ports.store.attachPi(order.id, p.id))) {

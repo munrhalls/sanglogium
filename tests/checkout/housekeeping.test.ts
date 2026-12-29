@@ -74,6 +74,18 @@ test('a payment that succeeded with no event and no sync is synced: the order is
   assert.deepEqual(await moneyRows(w.sql), [{ kind: 'charge', amount_grosz: 102500, stripe_id: 'ch_1' }])
 })
 
+test('a foreign currency or inconsistent payment cannot rebuild an order or deduct stock', async () => {
+  const payment = lost('proof-cable:1:25000', 27500)
+  for (const change of [{ currency: 'eur' }, { amount: 27499 }, { charge: null }]) {
+    const w = await world(createStore)
+    w.bank.seed({ ...payment, ...change })
+    assert.deepEqual(await runHousekeeping(w.ports, CRON_AUTH), { status: 500, findings: ['failed pi_lost'] })
+    assert.equal(await w.store.orderView(ORDER_L), null)
+    assert.deepEqual(await moneyRows(w.sql), [])
+    assert.equal(await freeOf(w.sql, 'proof-cable'), 2)
+  }
+})
+
 test('a lost order is rebuilt from Stripe as paid, with its line and charge row, and reported', async () => {
   const w = await world(createStore)
   w.bank.seed(lost('proof-cable:1:25000', 27500))
