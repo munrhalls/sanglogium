@@ -74,6 +74,18 @@ test('a payment that succeeded with no event and no sync is synced: the order is
   assert.deepEqual(await moneyRows(w.sql), [{ kind: 'charge', amount_grosz: 102500, stripe_id: 'ch_1' }])
 })
 
+test('a foreign currency or inconsistent payment cannot rebuild an order or deduct stock', async () => {
+  const payment = lost('proof-cable:1:25000', 27500)
+  for (const change of [{ currency: 'eur' }, { amount: 27499 }, { charge: null }]) {
+    const w = await world(createStore)
+    w.bank.seed({ ...payment, ...change })
+    assert.deepEqual(await runHousekeeping(w.ports, CRON_AUTH), { status: 500, findings: ['failed pi_lost'] })
+    assert.equal(await w.store.orderView(ORDER_L), null)
+    assert.deepEqual(await moneyRows(w.sql), [])
+    assert.equal(await freeOf(w.sql, 'proof-cable'), 2)
+  }
+})
+
 test('a lost order is rebuilt from Stripe as paid, with its line and charge row, and reported', async () => {
   const w = await world(createStore)
   w.bank.seed(lost('proof-cable:1:25000', 27500))
@@ -183,4 +195,19 @@ test('a second charge row for a paid order is reported', async () => {
   const r = await runHousekeeping(w.ports, CRON_AUTH)
   assert.equal(r.status, 500)
   assert.deepEqual(r.findings, [`charge ${a.orderId}`])
+})
+
+test('damaged order copies cannot create an order or consume inventory', async () => {
+  const payment = lost('proof-cable:1:25000', 27500)
+  for (const fields of [
+    { ship_to: '{' }, { ship_to: '{}' }, { ship: '2500' }, { lines: 'proof-cable:1:25e3' },
+    { lines: 'proof-cable:1:12500,proof-cable:1:12500' },
+  ]) {
+    const w = await world(createStore)
+    w.bank.seed({ ...payment, metadata: { ...payment.metadata, ...fields } })
+    assert.deepEqual(await runHousekeeping(w.ports, CRON_AUTH), { status: 500, findings: ['failed pi_lost'] })
+    assert.equal(await w.store.orderView(ORDER_L), null)
+    assert.equal(await freeOf(w.sql, 'proof-cable'), 2)
+    assert.deepEqual(await moneyRows(w.sql), [])
+  }
 })

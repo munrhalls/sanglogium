@@ -1,3 +1,5 @@
+import { readPaymentCopy } from "@/features/checkout/core/rules/paymentCopy";
+import { hasMatchingCharge } from "@/features/checkout/core/rules/paymentMatch";
 import type { Bank, Catalog, CheckoutSessions } from "@/features/checkout/core/ports";
 import type { ReceiptResult } from "@/features/checkout/core/types/checkoutTypes";
 import type { Payment } from "@/features/checkout/core/types/order";
@@ -24,38 +26,34 @@ export async function getReceipt(
     return { kind: "verificationFailed" };
   }
 
-  if (payment.status === "processing") return { kind: "processing" };
+  if (payment.status === "processing" || payment.status === "requires_capture") return { kind: "processing" };
   if (payment.status === "requires_payment_method") return { kind: "declined" };
   if (payment.status === "canceled") return { kind: "canceled" };
   if (payment.status !== "succeeded") return { kind: "unexpected" };
 
-  const parsed = payment.metadata.lines.split(",").map((part) => {
-    const [offerId, qty, unitGrosz] = part.split(":");
-    return { offerId, qty: Number(qty), unitGrosz: Number(unitGrosz) };
-  });
+  const copy = readPaymentCopy(payment.metadata);
+  if (!copy || !hasMatchingCharge(payment, copy.total)) return { kind: "unexpected" };
   // A catalog that is down costs the titles, never the receipt.
   const titles = new Map<string, string>();
   try {
-    for (const p of await ports.catalog.prices(parsed.map((l) => l.offerId))) titles.set(p.id, p.title);
+    for (const p of await ports.catalog.prices(copy.lines.map((l) => l.offerId))) titles.set(p.id, p.title);
   } catch (error) {
     console.error("receipt titles", error);
   }
-  const ship = payment.metadata.ship;
-  const colon = ship.lastIndexOf(":");
 
   return {
     kind: "succeeded",
     receipt: {
       testMode: payment.testMode,
       orderId,
-      lines: parsed.map((l) => ({ ...l, title: titles.get(l.offerId) ?? l.offerId })),
-      shipMethod: ship.slice(0, colon),
-      shipGrosz: Number(ship.slice(colon + 1)),
+      lines: copy.lines.map((l) => ({ ...l, title: titles.get(l.offerId) ?? l.offerId })),
+      shipMethod: copy.shipMethod,
+      shipGrosz: copy.shipGrosz,
       totalGrosz: payment.amount,
       name: payment.shipping?.name ?? "",
       phone: payment.shipping?.phone ?? "",
       email: payment.receiptEmail ?? "",
-      shipTo: JSON.parse(payment.metadata.ship_to),
+      shipTo: copy.shipTo,
     },
   };
 }

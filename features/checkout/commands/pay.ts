@@ -7,6 +7,7 @@ import type {
 } from "@/features/checkout/core/types/order";
 import { releaseOrder } from "@/features/checkout/commands/releaseOrder";
 import { syncOrder } from "@/features/checkout/commands/syncOrder";
+import { matchesOrder } from "@/features/checkout/core/rules/paymentMatch";
 
 export async function pay(
   ports: Ports & { botCheck: BotCheck },
@@ -151,6 +152,10 @@ export async function pay(
     }
     if (payment.status === "canceled") {
       await releaseOrder(ports, order.id);
+      return { ok: false, reason: "bank_unavailable" };
+    }
+    if (payment.status === "requires_capture") return { ok: false, reason: "processing" };
+    if (!matchesOrder(payment, order) || payment.currency !== "pln" || payment.amount !== order.totalGrosz) {
       return { ok: false, reason: "bank_unavailable" };
     }
     secret = payment.clientSecret;
