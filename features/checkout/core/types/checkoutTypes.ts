@@ -32,7 +32,7 @@ export type PayResponse =
   | { ok: true; total: number; clientSecret: string; holdUntil: number }
   | {
       ok: false;
-      reason: Extract<PayResult, { ok: false }>["reason"] | "bad_request" | "error";
+      reason: Extract<PayResult, { ok: false }>["reason"] | "checkout_changed" | "bad_request" | "error";
       total?: number;
       heldUntil?: number;
       paymentId?: string; // with paid_already, the paid payment

@@ -150,6 +150,7 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          requestKey,
           idemKey: idemKeyFor(requestKey),
           botToken: token,
           expectedTotal: grandTotal,
@@ -164,7 +165,7 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
           return;
         }
         setRefusal({ text: payRefusalSentence(answer), toBasket: startsFromBasket(answer) });
-        if (answer.reason === "total_changed") router.refresh();
+        if (answer.reason === "total_changed" || answer.reason === "checkout_changed") router.refresh();
         return;
       }
 

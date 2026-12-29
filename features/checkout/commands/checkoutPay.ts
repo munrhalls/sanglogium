@@ -1,3 +1,4 @@
+import { checkoutKey } from "@/features/checkout/core/rules/checkoutKey";
 import type { BotCheck, CheckoutSessions, Ports } from "@/features/checkout/core/ports";
 import type { PayResponse } from "@/features/checkout/core/types/checkoutTypes";
 import { pay } from "@/features/checkout/commands/pay";
@@ -40,6 +41,9 @@ export async function checkoutPay(
       shippingFor !== goodsOf(basket)
     ) {
       return BAD_REQUEST;
+    }
+    if (request.requestKey !== await checkoutKey(session, request.expectedTotal)) {
+      return { status: 409, body: { ok: false, reason: "checkout_changed" } };
     }
     if (!ports.ipSecret) return FAILED;
 

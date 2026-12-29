@@ -1,3 +1,4 @@
+import { checkoutKey } from '@/features/checkout/core/rules/checkoutKey'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -53,10 +54,10 @@ const body = (change: Record<string, any> = {}): any => ({
   ...change,
 })
 
-function checkout(w: any, s: any, b: any, ipSecret = 'proof-ip') {
+async function checkout(w: any, s: any, b: any, ipSecret = 'proof-ip') {
   return checkoutPay(
     { ...w.ports, botCheck: w.botCheck, sessions: { getCheckoutSession: async () => s }, ipSecret },
-    { body: b, ip: IP },
+    { body: { requestKey: await checkoutKey(s, b.expectedTotal), ...b }, ip: IP },
   )
 }
 
@@ -118,7 +119,7 @@ test('retry after session save fails reuses the order and payment without holdin
     else Reflect.deleteProperty(globalThis, 'sessionStorage')
   })
   const payRequest = ({ requestKey, grandTotal }: Awaited<ReturnType<typeof getPaymentPageData>>) =>
-    body({ idemKey: idemKeyFor(requestKey), expectedTotal: grandTotal })
+    body({ requestKey, idemKey: idemKeyFor(requestKey), expectedTotal: grandTotal })
   const quote = (s: ReturnType<typeof session>, stock = 5) => getPaymentPageData({
     store: w.store,
     sessions: { getCheckoutSession: async () => s },
@@ -520,7 +521,7 @@ test('Eris demo: interrupted checkout totals PLN 282.10 with one receipt, paid o
     catalog, store: w.store,
   })
   assert.deepEqual([page.subtotal, page.shippingCost, page.grandTotal], [25900, 2310, 28210])
-  const request = body({ expectedTotal: page.grandTotal })
+  const request = body({ requestKey: page.requestKey, expectedTotal: page.grandTotal })
   const first = session(original)
   first.save = async () => { throw new Error('simulated lost session') }
   assert.equal((await checkout(w, first, request)).status, 500)
@@ -542,4 +543,21 @@ test('Eris demo: interrupted checkout totals PLN 282.10 with one receipt, paid o
   assert.deepEqual(await w.sql('select id, state, total_grosz from orders'), [{ id: retry.orderId, state: 'paid', total_grosz: 28210 }])
   assert.deepEqual(await w.sql('select order_id, kind, amount_grosz from money'), [{ order_id: retry.orderId, kind: 'charge', amount_grosz: 28210 }])
   assert.deepEqual(await w.sql('select free from offers where id = ?', [id]), [{ free: 40 }])
+})
+
+test('another tab cannot silently replace the reviewed checkout at the same price', async () => {
+  const w = await world(createStore)
+  const request = body({ requestKey: await checkoutKey(session(), 6499) })
+  const before = w.statements()
+  for (const change of [
+    { address: { ...address, streetNumber: '22' } }, { email: 'other@example.com' },
+    { shippingCode: 'another-service' }, { basket: [{ productId: 'other', quantity: 1 }], shippingFor: 'other:1' },
+  ]) {
+    assert.deepEqual(await checkout(w, session(change), request), {
+      status: 409, body: { ok: false, reason: 'checkout_changed' },
+    })
+  }
+  assert.equal(w.statements(), before)
+  assert.equal(w.bank.calls.length, 0)
+  assert.equal(w.botCheck.calls.length, 0)
 })

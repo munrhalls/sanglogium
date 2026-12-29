@@ -37,6 +37,8 @@ export function payRefusalSentence(refusal: Refusal): string {
     }
     case "sold":
       return "An item in your basket has just sold out.";
+    case "checkout_changed":
+      return "Checkout changed in another tab. Review the refreshed items and delivery details before paying.";
     case "total_changed":
       return `The price changed. The new total is ${formatPrice(refusal.total ?? 0)}. Please review it and pay again.`;
     case "paid_already":
