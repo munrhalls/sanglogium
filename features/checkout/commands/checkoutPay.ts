@@ -1,3 +1,4 @@
+import { validShippingCost } from "@/features/checkout/core/rules/shippingRate";
 import { checkoutKey } from "@/features/checkout/core/rules/checkoutKey";
 import type { BotCheck, CheckoutSessions, Ports } from "@/features/checkout/core/ports";
 import type { PayResponse } from "@/features/checkout/core/types/checkoutTypes";
@@ -31,10 +32,8 @@ export async function checkoutPay(
       !address ||
       !readCheckoutAddress(address).ok ||
       !isEmail(email) ||
-      !shippingCode ||
-      typeof shippingCost !== "number" ||
-      !Number.isInteger(shippingCost) ||
-      shippingCost < 0 ||
+      !shippingCode?.trim() ||
+      !validShippingCost(shippingCost) ||
       shippingFor !== goodsOf(basket)
     ) {
       return BAD_REQUEST;

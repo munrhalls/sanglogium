@@ -204,6 +204,8 @@ test('retry after session save fails reuses the order and payment without holdin
     assert.equal(error.digest.split(';')[2], url)
     return true
   }
+  await assert.rejects(quote(session({ shippingCost: 0 })), redirectsTo('/checkout/shipping'))
+  await assert.rejects(quote(session({ shippingCode: '' })), redirectsTo('/checkout/shipping'))
   await assert.rejects(quote(session(), 0), redirectsTo('/basket?error=out_of_stock&id=proof-fuse'))
   const changed = session({
     orderId: saved.orderId, basket: [{ productId: 'proof-fuse', quantity: 2 }], shippingFor: 'proof-fuse:2',
@@ -214,6 +216,9 @@ test('retry after session save fails reuses the order and payment without holdin
 
 const refusals: [string, Record<string, any>, Record<string, any>][] = [
   ['an empty basket', { basket: [] }, {}],
+  ['a free quote when shipping requires a price', { shippingCost: 0 }, {}],
+  ['a fractional grosz', { shippingCost: 100.5 }, {}],
+  ['a blank shipping service', { shippingCode: ' ' }, {}],
   ['no email', { email: '' }, {}],
   ['no address', { address: null }, {}],
   ['shippingFor proof-fuse:2', { shippingFor: 'proof-fuse:2' }, {}],

@@ -1,3 +1,4 @@
+import { validShippingCost } from "@/features/checkout/core/rules/shippingRate";
 import { checkoutKey } from "@/features/checkout/core/rules/checkoutKey";
 import "server-only";
 import { redirect } from "next/navigation";
@@ -57,7 +58,7 @@ export async function getPaymentPageData(ports: {
   }
 
   // No quote, or a quote for other goods.
-  if (session.shippingCost === undefined || session.shippingCost === null || session.shippingFor !== goodsOf(session.basket)) {
+  if (!session.shippingCode?.trim() || !validShippingCost(session.shippingCost) || session.shippingFor !== goodsOf(session.basket)) {
     redirect("/checkout/shipping");
   }
 
@@ -106,9 +107,6 @@ export async function getPaymentPageData(ports: {
       redirect('/basket?error=invalid_total')
     }
     exact += line
-  }
-  if (!Number.isSafeInteger(session.shippingCost) || session.shippingCost < 0) {
-    redirect('/basket?error=invalid_total')
   }
   exact += session.shippingCost
   if (!Number.isSafeInteger(exact) || exact < 1 || grandTotal !== exact) {

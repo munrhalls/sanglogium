@@ -1,9 +1,13 @@
 import type { ShippingOption } from "@/features/shipping";
 
+export function validShippingCost(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
 export function usableRate(option: ShippingOption): boolean {
   const grosz = Math.round(option.amount * 100);
   return option.currency === "PLN" && Boolean(option.rateId.trim()) &&
-    Number.isSafeInteger(grosz) && grosz > 0;
+    validShippingCost(grosz);
 }
 
 // Match the rate and price against the carrier's options. The price is in grosz:
@@ -13,6 +17,6 @@ export function findOffered(
   rateId: string | undefined,
   grosz: number | undefined
 ): ShippingOption | undefined {
-  if (!rateId || grosz === undefined || !Number.isSafeInteger(grosz) || grosz < 1) return undefined;
+  if (!rateId || !validShippingCost(grosz)) return undefined;
   return options.find((option) => usableRate(option) && option.rateId === rateId && Math.round(option.amount * 100) === grosz);
 }
