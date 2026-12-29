@@ -20,6 +20,7 @@
 // node --experimental-strip-types --import ./tools/alias-loader.mjs --import ./tests/checkout/load.mjs --import ./tests/checkout/save-load.mjs tests/checkout/basket.test.ts
 
 import { initCheckoutSessionAction } from '@/features/checkout/actions/initCheckoutSessionAction'
+import { finishOpenCheckout, idemKeyFor } from '@/features/checkout/state/idemKey'
 import { beginSession } from './save-stand.mjs'
 
 const ONE = [{ productId: 'a', quantity: 1 }]
@@ -162,7 +163,38 @@ function receipt(paid, current, saved, shouldClear) {
   }
 }
 
+async function retryKeys(receiptId) {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+  const storage = {
+    getItem(name) { return this[name] ?? null },
+    setItem(name, value) { this[name] = value },
+    removeItem(name) { delete this[name] },
+  }
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: storage })
+  try {
+    beginSession({ orderId: 'current', completedOrderId: 'previous' })
+    const before = idemKeyFor('basket')
+    const finishing = finishOpenCheckout(receiptId)
+    const later = idemKeyFor('later')
+    const done = await finishing
+    if (done !== (receiptId === 'current')) return 'finished the wrong order'
+    if (idemKeyFor('later') !== later) return 'lost the key created during confirmation'
+    if ((idemKeyFor('basket') === before) === done) return 'unexpected retry key after receipt'
+    return null
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'sessionStorage', original)
+    else Reflect.deleteProperty(globalThis, 'sessionStorage')
+  }
+}
+
 const groups = [
+  {
+    question: 'Only the open receipt resets payment retries.',
+    cases: [
+      ['Reopening an old receipt preserves the current retry key', () => retryKeys('previous')],
+      ['Finishing the current order allows a repeat purchase and keeps newer keys', () => retryKeys('current')],
+    ],
+  },
   {
     question: 'A paid receipt clears only the basket it bought.',
     cases: [
