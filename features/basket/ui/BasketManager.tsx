@@ -47,11 +47,12 @@ async function fetchBasketProducts(productIds: string[]) {
 }
 
 export default function BasketManager({ renderCheckout }: { renderCheckout: RenderCheckout }) {
-  const { items: basket, _hasHydrated, removeProduct } = useBasketStore(
+  const { items: basket, _hasHydrated, removeProduct, setQuantity } = useBasketStore(
     useShallow((state) => ({
       items: state.items,
       _hasHydrated: state._hasHydrated,
       removeProduct: state.removeProduct,
+      setQuantity: state.setQuantity,
     }))
   );
 
@@ -208,7 +209,29 @@ export default function BasketManager({ renderCheckout }: { renderCheckout: Rend
       </div>
     );
   }
-  if (!data) return <BasketSkeleton />;
+  if (!data || currentProductIds.some(id => !trackedIds.includes(id))) return <BasketSkeleton />;
+
+  const adjustments = enrichedItems.filter(item => item.quantity !== item.originalQuantity);
+  const reviewCheckout: RenderCheckout = (items, disabled) => {
+    if (!goneIds.length && !adjustments.length) return renderCheckout(items, disabled);
+    return (
+      <div className="space-y-2">
+        <p role="status" className="type-caption">
+          Stock changed. The summary includes only available quantities.
+        </p>
+        <button
+          type="button"
+          className="btn-secondary w-full py-3"
+          onClick={() => {
+            goneIds.forEach(id => removeProduct(id));
+            adjustments.forEach(item => setQuantity(item.productId, item.quantity));
+          }}
+        >
+          {itemCount ? "Update basket to available quantities" : "Remove unavailable items"}
+        </button>
+      </div>
+    );
+  };
 
   return (
     <div className="grid grid-cols-1 gap-8 lg-touch:grid-cols-[65%_1fr] lg-desktop:grid-cols-[65%_1fr]">
@@ -267,7 +290,7 @@ export default function BasketManager({ renderCheckout }: { renderCheckout: Rend
             subtotal={subtotal}
             basketData={checkoutData}
             shippingCost={shippingCost}
-            renderCheckout={renderCheckout}
+            renderCheckout={reviewCheckout}
           />
         </div>
       </div>
@@ -279,7 +302,7 @@ export default function BasketManager({ renderCheckout }: { renderCheckout: Rend
           subtotal={subtotal}
           basketData={checkoutData}
           shippingCost={shippingCost}
-          renderCheckout={renderCheckout}
+          renderCheckout={reviewCheckout}
         />
       </div>
     </div>
