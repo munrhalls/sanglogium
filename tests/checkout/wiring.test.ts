@@ -165,6 +165,11 @@ test('retry after session save fails reuses the order and payment without holdin
   assert.equal(w.bank.calls.filter(call => call.method === 'createPayment').length, 1)
   assert.deepEqual(await w.sql('select id, stripe_pi from orders'), [{ id: first.orderId, stripe_pi: pi }])
 
+  w.bank.process(pi)
+  const pending = await checkout(w, session({ orderId: saved.orderId }), payRequest(await quote(saved)))
+  assert.deepEqual(pending, { status: 200, body: { ok: false, reason: 'processing' } })
+  assert.equal(w.bank.peek(pi).status, 'processing')
+
   w.bank.succeed(pi)
   // The redirect was lost. Pay again before the payment notification arrives.
   assert.equal((await w.store.orderView(first.orderId))?.state, 'awaiting_payment')
