@@ -236,6 +236,7 @@ const priceCases = [
   ["Another rate's price is not saved", () => refuseUnlisted('dhl', 1550, [offer('inpost', 1550), offer('dhl', 900)])],
   ['Rates that cannot be calculated mean nothing is saved', unquotable],
   ['An empty rate list means nothing is saved', () => refuseUnlisted('inpost', 500, [])],
+  ['A EUR amount cannot be saved as PLN', () => refuseUnlisted('inpost', 500, [{ ...offer('inpost', 500), currency: 'EUR' }])],
   ['The other offered price is saved', () => saveOffered('dhl', 900, [offer('inpost', 1550), offer('dhl', 900)])],
 ]
 

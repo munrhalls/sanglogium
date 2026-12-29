@@ -3,6 +3,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { saveShippingAction } from "@/features/checkout/actions/saveShippingAction";
+import { usableRate } from "@/features/checkout/core/rules/shippingRate";
 import { formatPriceMajor } from "@/platform/utils/price";
 import { cn } from "@/platform/utils/tailwind";
 import CheckoutStepper from "./CheckoutStepper";
@@ -32,7 +33,7 @@ interface ShippingPageClientProps {
 }
 
 export default function ShippingStep({
-  shippingOptions,
+  shippingOptions: quotes,
   savedRateId,
   error: initialError,
 }: ShippingPageClientProps) {
@@ -40,6 +41,7 @@ export default function ShippingStep({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(initialError ?? null);
 
+  const shippingOptions = quotes.filter(usableRate);
   const selectedOption = shippingOptions.find((o) => o.rateId === selectedRateId) ?? null;
 
   const handleContinue = async () => {

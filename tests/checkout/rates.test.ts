@@ -245,6 +245,7 @@ const groups = [
       ['A missing rate drops the saved choice', () => drop({}, [DHL])],
       ['Another rate at the same grosze drops the saved choice', () => drop({}, [option('dhl', 15.5)])],
       ['A price of 0 is dropped', () => drop({ shippingCost: 0 }, BOTH)],
+      ['A different currency drops the saved choice', () => drop({}, [{ ...INPOST, currency: 'EUR' }])],
       ['No saved price stays unsaved', () => drop({
         shippingCode: undefined,
         shippingCost: undefined,
