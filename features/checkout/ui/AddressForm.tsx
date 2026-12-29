@@ -111,22 +111,10 @@ export default function AddressForm({
       city: formData.get("city") as string,
     };
 
-    // CLICK TRACE — log exactly what happens when the user clicks the submit button
-    console.log("[ADDRESS FORM] Continue to Shipping clicked", {
-      skipValidation,
-      addressData,
-      initialAddressInSession: initialAddress,
-    });
-
     try {
       const email = formData.get("email") as string;
       const result = await saveAddressAction(addressData, email, { skipValidation });
-      console.log("[ADDRESS FORM] saveAddress resolved", result);
       if (result && result.status === "FIX") {
-        console.log(
-          "[ADDRESS FORM] Address REJECTED by validation",
-          result.errors,
-        );
         setError(
           result.errors?.message ??
             "Address could not be verified. Please check your details and try again.",
@@ -134,9 +122,8 @@ export default function AddressForm({
       }
     } catch (err) {
       // NEVER intercept Next.js redirect errors — let the framework handle navigation
-      console.log("[ADDRESS FORM] saveAddress threw", err);
       unstable_rethrow(err);
-      setError(err instanceof Error ? err.message : "Failed to save address");
+      setError("We couldn’t save your address. Check your connection and try again.");
     } finally {
       setIsLoading(false);
     }
