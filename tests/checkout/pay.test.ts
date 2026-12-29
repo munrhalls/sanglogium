@@ -121,6 +121,25 @@ test('after the first order expired, the same key and the same Pay make a new or
   assert.equal(await freeOf(w, 'proof-amp'), 0)
 })
 
+test('a retry cannot reconfirm an authorized payment or expose a mismatched payment', async () => {
+  const w = await world(createStore)
+  const input = payInput(buyerOne, { 'proof-amp': 1 }, 102500)
+  const first = await pay(w.ports, input)
+  assert.ok(first.ok)
+  const pi = await stripePiOf(w, first.orderId)
+  const payment = w.bank.peek(pi)
+  w.bank.seed({ ...payment, status: 'requires_capture' })
+  assert.deepEqual(await pay(w.ports, input), { ok: false, reason: 'processing' })
+  for (const change of [{ currency: 'eur' }, { amount: 102501 }, { metadata: { order_id: 'other' } }]) {
+    w.bank.seed({ ...payment, ...change })
+    assert.deepEqual(await pay(w.ports, input), { ok: false, reason: 'bank_unavailable' })
+  }
+  assert.equal(await stateOf(w, first.orderId), 'awaiting_payment')
+  assert.equal(countCalls(w, 'createPayment'), 1)
+  assert.equal(countCalls(w, 'cancelPayment'), 0)
+  assert.equal(await freeOf(w, 'proof-amp'), 0)
+})
+
 test('a Pay after the payment succeeded, with no event and no sync, is refused paid_already with its payment; the order is paid', async () => {
   const w = await world(createStore)
   const input = payInput(buyerOne, { 'proof-amp': 1 }, 102500)

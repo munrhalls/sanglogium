@@ -26,7 +26,7 @@ export async function getReceipt(
     return { kind: "verificationFailed" };
   }
 
-  if (payment.status === "processing") return { kind: "processing" };
+  if (payment.status === "processing" || payment.status === "requires_capture") return { kind: "processing" };
   if (payment.status === "requires_payment_method") return { kind: "declined" };
   if (payment.status === "canceled") return { kind: "canceled" };
   if (payment.status !== "succeeded") return { kind: "unexpected" };

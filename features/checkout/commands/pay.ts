@@ -7,6 +7,7 @@ import type {
 } from "@/features/checkout/core/types/order";
 import { releaseOrder } from "@/features/checkout/commands/releaseOrder";
 import { syncOrder } from "@/features/checkout/commands/syncOrder";
+import { matchesOrder } from "@/features/checkout/core/rules/paymentMatch";
 
 export async function pay(
   ports: Ports & { botCheck: BotCheck },
@@ -144,12 +145,17 @@ export async function pay(
   } else {
     const payment = await ports.bank.readPayment(order.stripePi).catch(() => null);
     if (!payment) return { ok: false, reason: "bank_unavailable" };
+    if (payment.status === "processing") return { ok: false, reason: "processing" };
     if (payment.status === "succeeded") {
       await syncOrder(ports, order.stripePi);
       return { ok: false, reason: "paid_already", paymentId: order.stripePi };
     }
     if (payment.status === "canceled") {
       await releaseOrder(ports, order.id);
+      return { ok: false, reason: "bank_unavailable" };
+    }
+    if (payment.status === "requires_capture") return { ok: false, reason: "processing" };
+    if (!matchesOrder(payment, order) || payment.currency !== "pln" || payment.amount !== order.totalGrosz) {
       return { ok: false, reason: "bank_unavailable" };
     }
     secret = payment.clientSecret;
