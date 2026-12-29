@@ -139,6 +139,30 @@ test('getReceipt with a session holding neither orderId nor completedOrderId is 
   assert.equal(w.bank.calls.length, 0)
 })
 
+test('a receipt requires matching PLN amounts and readable order details', async () => {
+  const w = await world(createStore)
+  const s = session()
+  assert.equal((await checkout(w, s, body())).body.ok, true)
+  const pi = await piOf(w, s.orderId)
+  w.bank.succeed(pi)
+  const paid = w.bank.peek(pi)
+  const ports = { sessions: { getCheckoutSession: async () => s }, bank: w.bank, catalog: w.catalog }
+  for (const change of [
+    { currency: 'eur' }, { amount: 6500 }, { charge: null }, { charge: { ...paid.charge, amount: 6498 } },
+    { metadata: { ...paid.metadata, lines: 'proof-fuse:1:3998' } },
+    { metadata: { ...paid.metadata, ship: 'courier:2499' } },
+    { metadata: { ...paid.metadata, ship_to: '{' } },
+    { metadata: { order_id: s.orderId } },
+  ]) {
+    w.bank.seed({ ...paid, ...change })
+    assert.deepEqual(await getReceipt(ports, pi), { kind: 'unexpected' })
+  }
+  w.bank.seed(paid)
+  const result = await getReceipt(ports, pi)
+  assert.equal(result.kind, 'succeeded')
+  assert.deepEqual(result.receipt, receiptFor(s.orderId, 'Proof Fuse'))
+})
+
 test('getReceipt for a succeeded payment whose order_id is not the session’s is verificationFailed', async () => {
   const w: any = await world(createStore)
   const paid = session()
@@ -225,28 +249,4 @@ test('hashIp: the same IPv6 /64 hashes alike, another /64 differs, and two IPv4 
   assert.equal(await h('2001:db8:1:2:aaaa::1'), await h('2001:db8:1:2:bbbb:cccc:dddd:9'))
   assert.notEqual(await h('2001:db8:1:2:aaaa::1'), await h('2001:db8:1:3::1'))
   assert.notEqual(await h('203.0.113.7'), await h('203.0.113.8'))
-})
-
-test('a receipt requires matching PLN amounts and readable order details', async () => {
-  const w = await world(createStore)
-  const s = session()
-  assert.equal((await checkout(w, s, body())).body.ok, true)
-  const pi = await piOf(w, s.orderId)
-  w.bank.succeed(pi)
-  const paid = w.bank.peek(pi)
-  const ports = { sessions: { getCheckoutSession: async () => s }, bank: w.bank, catalog: w.catalog }
-  for (const change of [
-    { currency: 'eur' }, { amount: 6500 }, { charge: null }, { charge: { ...paid.charge, amount: 6498 } },
-    { metadata: { ...paid.metadata, lines: 'proof-fuse:1:3998' } },
-    { metadata: { ...paid.metadata, ship: 'courier:2499' } },
-    { metadata: { ...paid.metadata, ship_to: '{' } },
-    { metadata: { order_id: s.orderId } },
-  ]) {
-    w.bank.seed({ ...paid, ...change })
-    assert.deepEqual(await getReceipt(ports, pi), { kind: 'unexpected' })
-  }
-  w.bank.seed(paid)
-  const result = await getReceipt(ports, pi)
-  assert.equal(result.kind, 'succeeded')
-  assert.deepEqual(result.receipt, receiptFor(s.orderId, 'Proof Fuse'))
 })
