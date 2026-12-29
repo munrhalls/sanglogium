@@ -72,7 +72,8 @@ export type ReceiptResult =
 
 // The products slice's stock count writes, as the checkout needs them.
 export type StockCounts = {
-  set: (counts: { id: string; stock: number }[]) => Promise<void>;
+  revisions?: (ids: string[]) => Promise<Map<string, string>>;
+  set: (counts: { id: string; stock: number }[], revisions?: Map<string, string>) => Promise<void>;
   read: () => Promise<{ id: string; stock: number | null; reservedStock: number | null }[]>;
 };
 

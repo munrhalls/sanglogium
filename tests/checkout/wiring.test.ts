@@ -192,9 +192,11 @@ test('withStockCounts writes the unsold count after addUnits', async () => {
 
 test('withStockCounts: a board whose set throws still lets addUnits answer', async () => {
   const w: any = await world(createStore)
-  const board = { set: async () => { throw new Error('sanity down') }, read: async () => [] }
+  let attempts = 0
+  const board = { set: async () => { attempts++; throw new Error('sanity down') }, read: async () => [] }
   const store = withStockCounts({ stockCounts: board }, w.store)
   assert.equal(await store.addUnits('proof-amp', 2), 3)
+  assert.equal(attempts, 2)
 })
 
 test('paidOrders lists the synced paid order with its details, and not the awaiting one', async () => {
@@ -257,4 +259,40 @@ test('A failed stock sweep reports failure and a later sweep repairs the last sa
   assert.deepEqual(await sweep(), { status: 200, findings: [] })
   assert.equal(displayed, 0)
   assert.deepEqual(await w.store.paidOrders(START), orders)
+})
+
+test('A competing sale invalidates the first write and the retry publishes the fresh count', async () => {
+  const w: any = await world(createStore)
+  const cable = () => session({ basket: [{ productId: 'proof-cable', quantity: 1 }], shippingFor: 'proof-cable:1' })
+  const first = cable()
+  const second = cable()
+  for (const s of [first, second]) {
+    const result = await checkout(w, s, body({ expectedTotal: 27500 }))
+    assert.equal(result.body.ok, true)
+  }
+  const firstPi = await piOf(w, first.orderId)
+  const secondPi = await piOf(w, second.orderId)
+  let revision = 'before'
+  let displayed = 2
+  const attempts: unknown[] = []
+  const stockCounts = {
+    read: async () => [],
+    revisions: async (ids: string[]) => new Map(ids.map(id => [id, revision])),
+    set: async (counts: { id: string; stock: number }[], revisions?: Map<string, string>) => {
+      const [{ id, stock }] = counts
+      attempts.push([id, stock, revisions?.get(id)])
+      if (attempts.length === 1) {
+        w.bank.succeed(secondPi)
+        await syncOrder(w.ports, secondPi)
+        revision = 'after'
+      }
+      if (revisions?.get(id) !== revision) throw new Error('revision conflict')
+      displayed = stock
+    },
+  }
+  w.bank.succeed(firstPi)
+  await syncOrder({ ...w.ports, store: withStockCounts({ stockCounts }, w.store) }, firstPi)
+  assert.deepEqual(attempts, [['proof-cable', 1, 'before'], ['proof-cable', 0, 'after']])
+  assert.equal(displayed, 0)
+  assert.equal((await w.store.paidOrders(START)).length, 2)
 })

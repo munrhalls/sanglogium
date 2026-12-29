@@ -2,7 +2,7 @@ import 'server-only';
 // Server-only entry: checkout session, payments, order placement and the step pages' data. Never import from client components or Node .mjs scripts.
 // Design: docs/features/checkout/design.md.
 import { createClient, type Client } from '@libsql/client/web';
-import { setStockCounts, readStockCounts } from '@/features/products/server';
+import { setStockCounts, readStockCounts, readStockRevisions } from '@/features/products/server';
 import { fetchShippingOptions } from '@/features/shipping/server';
 import { getCheckoutSession } from './adapters/iron-session/checkoutSession';
 import { getPaymentProducts } from './adapters/sanity/getPaymentProducts';
@@ -35,7 +35,7 @@ const db: Db = {
   batch: (statements, mode) => database().batch(statements, mode),
 };
 
-const stockCounts: StockCounts = { set: setStockCounts, read: readStockCounts };
+const stockCounts: StockCounts = { set: setStockCounts, read: readStockCounts, revisions: readStockRevisions };
 
 const ports: Ports = {
   store: withStockCounts({ stockCounts }, createStore(db)),
