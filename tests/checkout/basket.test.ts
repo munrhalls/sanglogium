@@ -176,16 +176,19 @@ async function retryKeys(receiptId, replace = false) {
   try {
     const before = idemKeyFor('basket')
     const unrelated = idemKeyFor('other-basket')
-    beginSession({ orderId: 'current', completedOrderId: 'previous', orderRequestKey: 'basket', orderIdemKey: before })
+    const row = beginSession({ orderId: 'current', completedOrderId: 'previous', orderTotal: 6499, orderIdemKey: before })
+    row.orderRequestKey = await checkoutKey(row, row.orderTotal)
+    storage.setItem('checkout-idem:' + row.orderRequestKey, before)
+    const request = row.orderRequestKey
     const finishing = finishOpenCheckout(receiptId)
-    if (replace) storage.setItem('checkout-idem:basket', 'replacement')
+    if (replace) storage.setItem('checkout-idem:' + request, 'replacement')
     const later = idemKeyFor('later')
     const done = await finishing
     if (done !== (receiptId === 'current')) return 'finished the wrong order'
     if (idemKeyFor('later') !== later) return 'lost the key created during confirmation'
     if (idemKeyFor('other-basket') !== unrelated) return 'lost another open purchase'
-    if (replace && idemKeyFor('basket') !== 'replacement') return 'removed a replacement key'
-    if ((idemKeyFor('basket') === before) === done) return 'unexpected retry key after receipt'
+    if (replace && idemKeyFor(request) !== 'replacement') return 'removed a replacement key'
+    if ((idemKeyFor(request) === before) === done) return 'unexpected retry key after receipt'
     return null
   } finally {
     if (original) Object.defineProperty(globalThis, 'sessionStorage', original)
@@ -206,6 +209,15 @@ const groups = [
   {
     question: 'Only the open receipt resets payment retries.',
     cases: [
+      ['Replaying a lost receipt response never clears a later basket', async () => {
+        const row = beginSession({ basket: ONE, orderId: 'paid', orderIdemKey: 'key', orderTotal: 6499 })
+        row.orderRequestKey = await checkoutKey(row, 6499)
+        const first = await finishCheckoutAction('paid')
+        row.basket = BOTH
+        const again = await finishCheckoutAction('paid')
+        return first.clearBasket && again.idemKey === 'key' && !again.clearBasket && basketIs(row, BOTH)
+          ? null : 'unsafe receipt replay'
+      }],
       ['A different purchase keeps its key even for the same basket', () => retryKeys('current', true)],
       ['Reopening an old receipt preserves the current retry key', () => retryKeys('previous')],
       ['Finishing the current order allows a repeat purchase and keeps newer keys', () => retryKeys('current')],

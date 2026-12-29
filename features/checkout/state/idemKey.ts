@@ -22,5 +22,5 @@ export async function finishOpenCheckout(orderId: string): Promise<boolean> {
     const key = PREFIX + completed.requestKey;
     if (sessionStorage.getItem(key) === completed.idemKey) sessionStorage.removeItem(key);
   }
-  return true;
+  return completed.clearBasket;
 }
