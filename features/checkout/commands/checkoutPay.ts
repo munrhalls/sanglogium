@@ -61,6 +61,7 @@ export async function checkoutPay(
     session.orderId = result.orderId;
     session.orderRequestKey = request.requestKey;
     session.orderTotal = result.total;
+    session.orderIdemKey = request.idemKey;
     await session.save();
     const { total, clientSecret, holdUntil } = result;
     return { status: 200, body: { ok: true, total, clientSecret, holdUntil } };

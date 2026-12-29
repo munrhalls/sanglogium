@@ -26,6 +26,7 @@ export interface CheckoutSession {
   orderId?: string; // the order the last Pay made or found
   orderRequestKey?: string; // checkout reviewed when orderId was created
   orderTotal?: number;
+  orderIdemKey?: string;
   completedOrderId?: string; // the last order whose payment succeeded
 }
 

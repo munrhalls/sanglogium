@@ -165,7 +165,7 @@ function receipt(paid, current, saved, shouldClear) {
   }
 }
 
-async function retryKeys(receiptId) {
+async function retryKeys(receiptId, replace = false) {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
   const storage = {
     getItem(name) { return this[name] ?? null },
@@ -174,13 +174,17 @@ async function retryKeys(receiptId) {
   }
   Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: storage })
   try {
-    beginSession({ orderId: 'current', completedOrderId: 'previous' })
     const before = idemKeyFor('basket')
+    const unrelated = idemKeyFor('other-basket')
+    beginSession({ orderId: 'current', completedOrderId: 'previous', orderRequestKey: 'basket', orderIdemKey: before })
     const finishing = finishOpenCheckout(receiptId)
+    if (replace) storage.setItem('checkout-idem:basket', 'replacement')
     const later = idemKeyFor('later')
     const done = await finishing
     if (done !== (receiptId === 'current')) return 'finished the wrong order'
     if (idemKeyFor('later') !== later) return 'lost the key created during confirmation'
+    if (idemKeyFor('other-basket') !== unrelated) return 'lost another open purchase'
+    if (replace && idemKeyFor('basket') !== 'replacement') return 'removed a replacement key'
     if ((idemKeyFor('basket') === before) === done) return 'unexpected retry key after receipt'
     return null
   } finally {
@@ -202,6 +206,7 @@ const groups = [
   {
     question: 'Only the open receipt resets payment retries.',
     cases: [
+      ['A different purchase keeps its key even for the same basket', () => retryKeys('current', true)],
       ['Reopening an old receipt preserves the current retry key', () => retryKeys('previous')],
       ['Finishing the current order allows a repeat purchase and keeps newer keys', () => retryKeys('current')],
     ],

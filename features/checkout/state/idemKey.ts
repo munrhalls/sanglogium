@@ -14,16 +14,13 @@ export function idemKeyFor(requestKey: string): string {
   return key;
 }
 
-// An old receipt must not reset a newer purchase's retry key. Keep keys
-// created or replaced while the server was confirming this receipt, too.
+// A different purchase can already have a retry key, even for the same basket.
 export async function finishOpenCheckout(orderId: string): Promise<boolean> {
-  const keys = Object.keys(sessionStorage)
-    .filter((name) => name.startsWith(PREFIX))
-    .map((name) => [name, sessionStorage.getItem(name)] as const);
-
-  if (!(await finishCheckoutAction(orderId))) return false;
-  for (const [name, value] of keys) {
-    if (sessionStorage.getItem(name) === value) sessionStorage.removeItem(name);
+  const completed = await finishCheckoutAction(orderId);
+  if (!completed) return false;
+  if (completed.requestKey && completed.idemKey) {
+    const key = PREFIX + completed.requestKey;
+    if (sessionStorage.getItem(key) === completed.idemKey) sessionStorage.removeItem(key);
   }
   return true;
 }
