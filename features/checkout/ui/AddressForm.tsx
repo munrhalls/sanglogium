@@ -66,6 +66,22 @@ export default function AddressForm({
     setError(null);
   };
 
+  const fillTestDetails = () => {
+    isDirty.current = true;
+    setError(null);
+    setForm((current) => ({
+      firstName: current.firstName || "Alex",
+      lastName: current.lastName || "Test",
+      email: current.email || "alex@example.com",
+      phone: current.phone || "+48 000 000 000",
+      regionCode: current.regionCode || "PL",
+      city: current.city || "Warszawa",
+      street: current.street || "Grzybowska",
+      streetNumber: current.streetNumber || "79",
+      postalCode: current.postalCode || "00-844",
+    }));
+  };
+
   const handleSubmit = async (formData: FormData, skip = false) => {
     setIsLoading(true);
     setError(null);
@@ -152,7 +168,15 @@ export default function AddressForm({
         {isTestMode && (
           <aside className="rounded border border-white/20 p-4 text-sm">
             <strong>Test checkout · No real charge</strong>
-            <p>Use sample contact details and a Polish address. We’ll show you a test card at payment.</p>
+            <p>Try a sample contact and Warsaw address. We’ll show you a test card at payment.</p>
+            <button
+              type="button"
+              onClick={fillTestDetails}
+              disabled={isLoading}
+              className="mt-2 py-2 font-semibold underline underline-offset-4"
+            >
+              Fill empty fields with test details
+            </button>
           </aside>
         )}
 
