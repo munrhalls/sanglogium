@@ -96,10 +96,27 @@ test('the complete session and body are paid: 200 ok, the session holds the orde
   assert.ok(s.saves >= 1)
 })
 
-test('retry after session save fails reuses the order and payment without holding stock twice', async () => {
+test('retry after session save fails reuses the order and payment without holding stock twice', async (t) => {
   const w = await world(createStore)
   await import('./load.mjs')
+  await import('./save-load.mjs')
   const { getPaymentPageData } = await import('@/features/checkout/queries/getPaymentPageData')
+  const { idemKeyFor } = await import('@/features/checkout/state/idemKey')
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+  const tab = new Map<string, string>()
+  Object.defineProperty(globalThis, 'sessionStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => tab.get(key) ?? null,
+      setItem: (key: string, value: string) => tab.set(key, value),
+    },
+  })
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'sessionStorage', original)
+    else Reflect.deleteProperty(globalThis, 'sessionStorage')
+  })
+  const payRequest = ({ requestKey, grandTotal }: Awaited<ReturnType<typeof getPaymentPageData>>) =>
+    body({ idemKey: idemKeyFor(requestKey), expectedTotal: grandTotal })
   const quote = (s: ReturnType<typeof session>) => getPaymentPageData({
     sessions: { getCheckoutSession: async () => s },
     catalogue: {
@@ -113,7 +130,8 @@ test('retry after session save fails reuses the order and payment without holdin
   assert.equal(page.subtotal, 3999)
   assert.equal(page.shippingCost, 2500)
   assert.equal(page.grandTotal, 6499)
-  const request = body({ expectedTotal: page.grandTotal })
+  const request = payRequest(page)
+  assert.deepEqual([...tab.values()], [request.idemKey])
   first.save = async () => {
     throw new Error('simulated session save failure')
   }
@@ -134,7 +152,9 @@ test('retry after session save fails reuses the order and payment without holdin
     retry.saves += 1
     saved.orderId = retry.orderId
   }
-  const result = await checkout(w, retry, request)
+  const retryRequest = payRequest(reloaded)
+  assert.equal(retryRequest.idemKey, request.idemKey)
+  const result = await checkout(w, retry, retryRequest)
   assert.equal(result.status, 200)
   assert.ok(result.body.ok)
   assert.equal(result.body.clientSecret, w.bank.peek(pi).clientSecret)
