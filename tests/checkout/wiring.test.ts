@@ -7,7 +7,8 @@ import { getReceipt } from '@/features/checkout/queries/getReceipt'
 import { withStockCounts } from '@/features/checkout/commands/withStockCounts'
 import { hashIp } from '@/platform/utils/ipHash'
 import { syncOrder } from '@/features/checkout/commands/syncOrder'
-import { world, START } from './fixture.mjs'
+import { sweepCheckout } from '@/features/checkout/commands/sweepCheckout'
+import { world, START, CRON } from './fixture.mjs'
 
 // Proof 18: Do the request gate, the receipt and the stock counts hold? Cannot lie: every refusal is one change away from the complete call that succeeds; the stand-ins only record and answer.
 
@@ -196,9 +197,11 @@ test('withStockCounts writes the unsold count after addUnits', async () => {
 
 test('withStockCounts: a board whose set throws still lets addUnits answer', async () => {
   const w: any = await world(createStore)
-  const board = { set: async () => { throw new Error('sanity down') }, read: async () => [] }
+  let attempts = 0
+  const board = { set: async () => { attempts++; throw new Error('sanity down') }, read: async () => [] }
   const store = withStockCounts({ stockCounts: board }, w.store)
   assert.equal(await store.addUnits('proof-amp', 2), 3)
+  assert.equal(attempts, 2)
 })
 
 test('paidOrders lists the synced paid order with its details, and not the awaiting one', async () => {
@@ -230,4 +233,103 @@ test('hashIp: the same IPv6 /64 hashes alike, another /64 differs, and two IPv4 
   assert.equal(await h('2001:db8:1:2:aaaa::1'), await h('2001:db8:1:2:bbbb:cccc:dddd:9'))
   assert.notEqual(await h('2001:db8:1:2:aaaa::1'), await h('2001:db8:1:3::1'))
   assert.notEqual(await h('203.0.113.7'), await h('203.0.113.8'))
+})
+
+test('A failed stock sweep reports failure and a later sweep repairs the last sale without repeating it', async () => {
+  const w: any = await world(createStore)
+  const s = session({ basket: [{ productId: 'proof-amp', quantity: 1 }], shippingFor: 'proof-amp:1' })
+  const result = await checkout(w, s, body({ expectedTotal: 102500 }))
+  assert.equal(result.body.ok, true)
+  const pi = await piOf(w, s.orderId)
+  w.bank.succeed(pi)
+
+  let offline = true
+  let displayed = 1
+  const stockCounts = {
+    read: async () => [{ id: 'proof-amp', stock: displayed, reservedStock: 0 }],
+    set: async (counts: { id: string; stock: number }[]) => {
+      if (offline) throw new Error('stock write unavailable')
+      for (const row of counts) if (row.id === 'proof-amp') displayed = row.stock
+    },
+  }
+  const ports = { ...w.ports, stockCounts, store: withStockCounts({ stockCounts }, w.store) }
+  await syncOrder(ports, pi)
+  const orders = await w.store.paidOrders(START)
+  assert.equal(orders.length, 1)
+  assert.equal(displayed, 1)
+
+  const sweep = () => sweepCheckout(ports, `Bearer ${CRON}`)
+  assert.deepEqual(await sweep(), { status: 500, findings: ['storefront stock reconciliation failed'] })
+  offline = false
+  assert.deepEqual(await sweep(), { status: 200, findings: [] })
+  assert.equal(displayed, 0)
+  assert.deepEqual(await w.store.paidOrders(START), orders)
+})
+
+test('A competing sale invalidates the first write and the retry publishes the fresh count', async () => {
+  const w: any = await world(createStore)
+  const cable = () => session({ basket: [{ productId: 'proof-cable', quantity: 1 }], shippingFor: 'proof-cable:1' })
+  const first = cable()
+  const second = cable()
+  for (const s of [first, second]) {
+    const result = await checkout(w, s, body({ expectedTotal: 27500 }))
+    assert.equal(result.body.ok, true)
+  }
+  const firstPi = await piOf(w, first.orderId)
+  const secondPi = await piOf(w, second.orderId)
+  let revision = 'before'
+  let displayed = 2
+  const attempts: unknown[] = []
+  const stockCounts = {
+    read: async () => [],
+    revisions: async (ids: string[]) => new Map(ids.map(id => [id, revision])),
+    set: async (counts: { id: string; stock: number }[], revisions?: Map<string, string>) => {
+      const [{ id, stock }] = counts
+      attempts.push([id, stock, revisions?.get(id)])
+      if (attempts.length === 1) {
+        w.bank.succeed(secondPi)
+        await syncOrder(w.ports, secondPi)
+        revision = 'after'
+      }
+      if (revisions?.get(id) !== revision) throw new Error('revision conflict')
+      displayed = stock
+    },
+  }
+  w.bank.succeed(firstPi)
+  await syncOrder({ ...w.ports, store: withStockCounts({ stockCounts }, w.store) }, firstPi)
+  assert.deepEqual(attempts, [['proof-cable', 1, 'before'], ['proof-cable', 0, 'after']])
+  assert.equal(displayed, 0)
+  assert.equal((await w.store.paidOrders(START)).length, 2)
+})
+
+test('A sale between the daily scan and repair cannot put a sold-out item back on display', async () => {
+  const w: any = await world(createStore)
+  const s = session({ basket: [{ productId: 'proof-amp', quantity: 1 }], shippingFor: 'proof-amp:1' })
+  const result = await checkout(w, s, body({ expectedTotal: 102500 }))
+  assert.equal(result.body.ok, true)
+  const pi = await piOf(w, s.orderId)
+  let displayed = 2
+  const writes: unknown[] = []
+  const stockCounts = {
+    read: async () => {
+      // The sweep has read one unsold unit. A concurrent sale publishes zero.
+      const snapshot = [{ id: 'proof-amp', stock: displayed, reservedStock: 0 }]
+      w.bank.succeed(pi)
+      await syncOrder(w.ports, pi)
+      displayed = 0
+      return snapshot
+    },
+    revisions: async () => new Map([['proof-amp', 'sold']]),
+    set: async (counts: { id: string; stock: number }[], revisions?: Map<string, string>) => {
+      for (const { id, stock } of counts) {
+        writes.push([id, stock, revisions?.get(id)])
+        displayed = stock
+      }
+    },
+  }
+  const answer = await sweepCheckout({ ...w.ports, stockCounts }, `Bearer ${CRON}`)
+  assert.deepEqual(answer, { status: 200, findings: [] })
+  assert.deepEqual(writes, [['proof-amp', 0, 'sold']])
+  assert.equal(displayed, 0)
+  assert.equal((await w.store.paidOrders(START)).length, 1)
 })
