@@ -19,10 +19,12 @@ export default function PaymentConfirmedView({ receipt }: Props) {
         <div className="flex flex-col gap-3">
           <div className="flex items-center gap-3">
             <CheckCircle size={28} className="text-success-500 flex-shrink-0" aria-hidden="true" />
-            <h1 className="type-section-hed">Payment confirmed</h1>
+            <h1 className="type-section-hed">{receipt.testMode ? 'Test payment confirmed' : 'Payment confirmed'}</h1>
           </div>
           <p className="type-section-sub tabular-nums">{formatPrice(receipt.totalGrosz)}</p>
-          <p className="type-section-caption">We have received your payment.</p>
+          <p className="type-section-caption">
+            {receipt.testMode ? 'Stripe simulated this payment. No money was charged.' : 'We have received your payment.'}
+          </p>
           <div className="flex items-center gap-1.5">
             <Lock size={12} className="text-text-caption flex-shrink-0" aria-hidden="true" />
             <span className="type-section-caption">Secured by Stripe</span>
@@ -34,7 +36,7 @@ export default function PaymentConfirmedView({ receipt }: Props) {
         <div>
           <ConfirmedOrderDetailsView receipt={receipt} />
         </div>
-        <OrderNextSteps />
+        <OrderNextSteps testMode={receipt.testMode} />
       </div>
     </section>
   )
