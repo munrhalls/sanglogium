@@ -7,7 +7,8 @@ import { getReceipt } from '@/features/checkout/queries/getReceipt'
 import { withStockCounts } from '@/features/checkout/commands/withStockCounts'
 import { hashIp } from '@/platform/utils/ipHash'
 import { syncOrder } from '@/features/checkout/commands/syncOrder'
-import { world, START } from './fixture.mjs'
+import { sweepCheckout } from '@/features/checkout/commands/sweepCheckout'
+import { world, START, CRON } from './fixture.mjs'
 
 // Proof 18: Do the request gate, the receipt and the stock counts hold? Cannot lie: every refusal is one change away from the complete call that succeeds; the stand-ins only record and answer.
 
@@ -225,4 +226,35 @@ test('hashIp: the same IPv6 /64 hashes alike, another /64 differs, and two IPv4 
   assert.equal(await h('2001:db8:1:2:aaaa::1'), await h('2001:db8:1:2:bbbb:cccc:dddd:9'))
   assert.notEqual(await h('2001:db8:1:2:aaaa::1'), await h('2001:db8:1:3::1'))
   assert.notEqual(await h('203.0.113.7'), await h('203.0.113.8'))
+})
+
+test('A failed stock sweep reports failure and a later sweep repairs the last sale without repeating it', async () => {
+  const w: any = await world(createStore)
+  const s = session({ basket: [{ productId: 'proof-amp', quantity: 1 }], shippingFor: 'proof-amp:1' })
+  const result = await checkout(w, s, body({ expectedTotal: 102500 }))
+  assert.equal(result.body.ok, true)
+  const pi = await piOf(w, s.orderId)
+  w.bank.succeed(pi)
+
+  let offline = true
+  let displayed = 1
+  const stockCounts = {
+    read: async () => [{ id: 'proof-amp', stock: displayed, reservedStock: 0 }],
+    set: async (counts: { id: string; stock: number }[]) => {
+      if (offline) throw new Error('stock write unavailable')
+      for (const row of counts) if (row.id === 'proof-amp') displayed = row.stock
+    },
+  }
+  const ports = { ...w.ports, stockCounts, store: withStockCounts({ stockCounts }, w.store) }
+  await syncOrder(ports, pi)
+  const orders = await w.store.paidOrders(START)
+  assert.equal(orders.length, 1)
+  assert.equal(displayed, 1)
+
+  const sweep = () => sweepCheckout(ports, `Bearer ${CRON}`)
+  assert.deepEqual(await sweep(), { status: 500, findings: ['storefront stock reconciliation failed'] })
+  offline = false
+  assert.deepEqual(await sweep(), { status: 200, findings: [] })
+  assert.equal(displayed, 0)
+  assert.deepEqual(await w.store.paidOrders(START), orders)
 })

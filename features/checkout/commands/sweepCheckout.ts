@@ -22,6 +22,7 @@ export async function sweepCheckout(
     await ports.stockCounts.set(wrong);
   } catch (error) {
     console.error("stock count sweep", error);
+    return { status: 500, findings: [...findings, "storefront stock reconciliation failed"] };
   }
 
   console.log("checkout sweep findings", findings);
