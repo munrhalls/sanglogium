@@ -144,6 +144,7 @@ export async function pay(
   } else {
     const payment = await ports.bank.readPayment(order.stripePi).catch(() => null);
     if (!payment) return { ok: false, reason: "bank_unavailable" };
+    if (payment.status === "processing") return { ok: false, reason: "processing" };
     if (payment.status === "succeeded") {
       await syncOrder(ports, order.stripePi);
       return { ok: false, reason: "paid_already", paymentId: order.stripePi };

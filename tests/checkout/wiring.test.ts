@@ -98,6 +98,119 @@ test('the complete session and body are paid: 200 ok, the session holds the orde
   assert.ok(s.saves >= 1)
 })
 
+test('retry after session save fails reuses the order and payment without holding stock twice', async (t) => {
+  const w = await world(createStore)
+  await import('./load.mjs')
+  await import('./save-load.mjs')
+  const { getPaymentPageData } = await import('@/features/checkout/queries/getPaymentPageData')
+  const { idemKeyFor } = await import('@/features/checkout/state/idemKey')
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+  const tab = new Map<string, string>()
+  Object.defineProperty(globalThis, 'sessionStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => tab.get(key) ?? null,
+      setItem: (key: string, value: string) => tab.set(key, value),
+    },
+  })
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'sessionStorage', original)
+    else Reflect.deleteProperty(globalThis, 'sessionStorage')
+  })
+  const payRequest = ({ requestKey, grandTotal }: Awaited<ReturnType<typeof getPaymentPageData>>) =>
+    body({ idemKey: idemKeyFor(requestKey), expectedTotal: grandTotal })
+  const quote = (s: ReturnType<typeof session>, stock = 5) => getPaymentPageData({
+    store: w.store,
+    sessions: { getCheckoutSession: async () => s },
+    catalogue: {
+      getPaymentProducts: async () => [{ _id: 'proof-fuse', name: 'Proof Fuse', imageUrl: null, stock }],
+      getProductsByIds: async () => { throw new Error('unexpected catalogue lookup') },
+    },
+    catalog: w.catalog,
+  })
+  const first = session()
+  const page = await quote(first)
+  assert.equal(page.subtotal, 3999)
+  assert.equal(page.shippingCost, 2500)
+  assert.equal(page.grandTotal, 6499)
+  const request = payRequest(page)
+  assert.deepEqual([...tab.values()], [request.idemKey])
+  first.save = async () => {
+    throw new Error('simulated session save failure')
+  }
+  assert.deepEqual(await checkout(w, first, request), {
+    status: 500, body: { ok: false, reason: 'error' },
+  })
+  assert.ok(first.orderId)
+  const pi = await piOf(w, first.orderId)
+  assert.ok(pi)
+
+  // The browser still has the original cookie, without the unsaved order ID.
+  const retry = session()
+  const reloaded = await quote(retry)
+  assert.equal(reloaded.requestKey, page.requestKey)
+  assert.equal(reloaded.grandTotal, page.grandTotal)
+  const saved = session()
+  retry.save = async () => {
+    retry.saves += 1
+    saved.orderId = retry.orderId
+  }
+  const retryRequest = payRequest(reloaded)
+  assert.equal(retryRequest.idemKey, request.idemKey)
+  const result = await checkout(w, retry, retryRequest)
+  assert.equal(result.status, 200)
+  assert.ok(result.body.ok)
+  assert.equal(result.body.clientSecret, w.bank.peek(pi).clientSecret)
+  assert.equal(result.body.total, request.expectedTotal)
+  assert.equal(retry.orderId, first.orderId)
+  assert.equal(retry.saves, 1)
+  assert.equal(w.bank.calls.filter(call => call.method === 'createPayment').length, 1)
+  assert.deepEqual(await w.sql('select id, stripe_pi from orders'), [{ id: first.orderId, stripe_pi: pi }])
+
+  w.bank.process(pi)
+  const pending = await checkout(w, session({ orderId: saved.orderId }), payRequest(await quote(saved)))
+  assert.deepEqual(pending, { status: 200, body: { ok: false, reason: 'processing' } })
+  assert.equal(w.bank.peek(pi).status, 'processing')
+
+  w.bank.succeed(pi)
+  // The redirect was lost. Pay again before the payment notification arrives.
+  assert.equal((await w.store.orderView(first.orderId))?.state, 'awaiting_payment')
+  const again = await checkout(w, session({ orderId: saved.orderId }), payRequest(await quote(saved)))
+  assert.equal(again.status, 200)
+  assert.ok(!again.body.ok && again.body.reason === 'paid_already')
+  assert.equal(again.body.paymentId, pi)
+  assert.equal((await w.store.orderView(first.orderId))?.state, 'paid')
+  assert.equal(w.bank.calls.filter(call => call.method === 'createPayment').length, 1)
+
+  // Follow the payment ID returned to the form, before the delayed notification.
+  const sessions = { getCheckoutSession: async () => saved }
+  const receipt = await getReceipt({ sessions, bank: w.bank, catalog: w.catalog }, again.body.paymentId)
+  assert.equal(receipt.kind, 'succeeded')
+  assert.deepEqual(receipt.receipt, receiptFor(first.orderId, 'Proof Fuse'))
+  assert.equal(receipt.receipt.totalGrosz, request.expectedTotal)
+
+  await syncOrder(w.ports, pi)
+  assert.deepEqual(await w.sql('select id, state, total_grosz from orders'), [
+    { id: first.orderId, state: 'paid', total_grosz: request.expectedTotal },
+  ])
+  assert.deepEqual(await w.sql('select order_id, kind, amount_grosz from money'), [
+    { order_id: first.orderId, kind: 'charge', amount_grosz: request.expectedTotal },
+  ])
+  assert.deepEqual(await w.sql("select free from offers where id = 'proof-fuse'"), [{ free: 4 }])
+
+  // The storefront has sold out by the time the buyer reloads the payment page.
+  const redirectsTo = (url: string) => (error: any) => {
+    assert.equal(error.digest.split(';')[2], url)
+    return true
+  }
+  await assert.rejects(quote(session(), 0), redirectsTo('/basket?error=out_of_stock&id=proof-fuse'))
+  const changed = session({
+    orderId: saved.orderId, basket: [{ productId: 'proof-fuse', quantity: 2 }], shippingFor: 'proof-fuse:2',
+  })
+  await assert.rejects(quote(changed, 0), redirectsTo('/basket?error=out_of_stock&id=proof-fuse'))
+  await assert.rejects(quote(saved, 0), redirectsTo(`/checkout/success?payment_intent=${pi}`))
+})
+
 const refusals: [string, Record<string, any>, Record<string, any>][] = [
   ['an empty basket', { basket: [] }, {}],
   ['no email', { email: '' }, {}],

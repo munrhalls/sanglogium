@@ -4,6 +4,7 @@ import type {
   Catalog,
   CheckoutSessions,
   CheckoutCatalog,
+  Store,
 } from "@/features/checkout/core/ports";
 import { goodsOf } from "@/features/checkout/core/rules/goods";
 import type { CheckoutSession } from "@/features/checkout/core/types/checkoutTypes";
@@ -26,6 +27,7 @@ type PaymentPageData = {
 
 export async function getPaymentPageData(ports: {
   sessions: CheckoutSessions;
+  store: Pick<Store, "orderView">;
   catalogue: CheckoutCatalog;
   catalog: Catalog; // prices: the same fresh reader Pay uses
 }): Promise<PaymentPageData> {
@@ -33,6 +35,17 @@ export async function getPaymentPageData(ports: {
 
   if (!session.basket?.length) {
     redirect("/basket");
+  }
+
+  // A lost redirect can bring the buyer back after their purchase sold out.
+  if (session.orderId) {
+    const order = await ports.store.orderView(session.orderId);
+    if (order?.state === "paid" && order.stripePi) {
+      const bought = order.lines.map(({ offerId, qty }) => ({ productId: offerId, quantity: qty }));
+      if (goodsOf(bought) === goodsOf(session.basket)) {
+        redirect(`/checkout/success?payment_intent=${encodeURIComponent(order.stripePi)}`);
+      }
+    }
   }
 
   if (session.basket.some((i) => !Number.isInteger(i.quantity) || i.quantity < 1)) {

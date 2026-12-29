@@ -52,7 +52,7 @@ const sessions: CheckoutSessions = { getCheckoutSession };
 
 export const getAddressPageData = () => getAddressPageDataQuery({ sessions });
 export const getShippingPageData = () => getShippingPageDataQuery({ sessions, catalogue, shipping });
-export const getPaymentPageData = () => getPaymentPageDataQuery({ sessions, catalogue, catalog });
+export const getPaymentPageData = () => getPaymentPageDataQuery({ sessions, catalogue, catalog, store: ports.store });
 export const getShippingRates = (input: { basket: CheckoutSession['basket']; address: NonNullable<CheckoutSession['address']> }) =>
   getShippingRatesQuery({ catalogue, shipping }, input);
 
