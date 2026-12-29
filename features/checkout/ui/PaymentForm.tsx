@@ -11,6 +11,8 @@ import { idemKeyFor } from "@/features/checkout/state/idemKey";
 import { payRefusalSentence } from "@/features/checkout/core/rules/payRefusal";
 import type { CheckoutSession, PayResponse } from "@/features/checkout/core/types/checkoutTypes";
 
+const isTestMode = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.startsWith("pk_test_");
+
 let stripePromise: ReturnType<typeof loadStripe> | null = null;
 function getStripePromise() {
   if (!stripePromise) {
@@ -170,7 +172,7 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
         Processing…
       </span>
     )
-    : `Pay · ${formatPrice(grandTotal)}`;
+    : `${isTestMode ? "Test payment" : "Pay"} · ${formatPrice(grandTotal)}`;
 
   return (
     <>
@@ -225,6 +227,14 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
 export default function PaymentForm(props: PaymentFormProps) {
   return (
     <div className="space-y-6">
+      {isTestMode && (
+        <aside className="card-base space-y-2" aria-label="Stripe test payment">
+          <p className="font-semibold">Test checkout · No real charge</p>
+          <p>Use this Stripe test card. Never enter your own card details.</p>
+          <p className="select-all font-mono">4242 4242 4242 4242</p>
+          <p>Enter any future expiry date and any three digits for the CVC.</p>
+        </aside>
+      )}
       <Elements
         stripe={getStripePromise()}
         options={{
