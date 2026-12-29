@@ -1,3 +1,4 @@
+import { readPaymentCopy } from "@/features/checkout/core/rules/paymentCopy";
 import type { Ports } from "@/features/checkout/core/ports";
 import { releaseOrder } from "@/features/checkout/commands/releaseOrder";
 import { syncOrder } from "@/features/checkout/commands/syncOrder";
@@ -31,32 +32,19 @@ export async function runHousekeeping(
       if (order && !matchesOrder(p, order)) throw new Error("payment and order disagree " + p.id);
       if (!hasMatchingCharge(p, order?.totalGrosz ?? p.amount)) throw new Error("invalid charge " + p.id);
       if (!order) {
-        if (
-          !p.shipping ||
-          !p.receiptEmail ||
-          !p.metadata.lines ||
-          !p.metadata.ship ||
-          !p.metadata.ship_to
-        ) {
-          throw new Error("incomplete copy of " + p.id);
+        const copy = readPaymentCopy(p.metadata);
+        if (!p.shipping || !p.receiptEmail || !copy || copy.total !== p.amount) {
+          throw new Error("invalid copy of " + p.id);
         }
-        const parsed = p.metadata.lines.split(",").map((part) => {
-          const f = part.split(":");
-          const unitGrosz = Number(f.pop());
-          const qty = Number(f.pop());
-          return { offerId: f.join(":"), qty, unitGrosz };
-        });
         const titles = new Map(
-          (await ports.catalog.prices(parsed.map((l) => l.offerId))).map(
+          (await ports.catalog.prices(copy.lines.map((l) => l.offerId))).map(
             (x): [string, string] => [x.id, x.title]
           )
         );
-        const lines = parsed.map((l) => ({
+        const lines = copy.lines.map((l) => ({
           ...l,
           title: titles.get(l.offerId) ?? l.offerId,
         }));
-        const ship = p.metadata.ship;
-        const i = ship.lastIndexOf(":");
         const { short } = await ports.store.rebuildPaid({
           orderId: p.metadata.order_id,
           stripePi: p.id,
@@ -66,9 +54,9 @@ export async function runHousekeeping(
           email: p.receiptEmail,
           name: p.shipping.name,
           phone: p.shipping.phone,
-          shipTo: JSON.parse(p.metadata.ship_to),
-          shipMethod: ship.slice(0, i),
-          shipGrosz: Number(ship.slice(i + 1)),
+          shipTo: copy.shipTo,
+          shipMethod: copy.shipMethod,
+          shipGrosz: copy.shipGrosz,
           created: p.created * 1000,
           now,
         });

@@ -196,3 +196,18 @@ test('a second charge row for a paid order is reported', async () => {
   assert.equal(r.status, 500)
   assert.deepEqual(r.findings, [`charge ${a.orderId}`])
 })
+
+test('damaged order copies cannot create an order or consume inventory', async () => {
+  const payment = lost('proof-cable:1:25000', 27500)
+  for (const fields of [
+    { ship_to: '{' }, { ship_to: '{}' }, { ship: '2500' }, { lines: 'proof-cable:1:25e3' },
+    { lines: 'proof-cable:1:12500,proof-cable:1:12500' },
+  ]) {
+    const w = await world(createStore)
+    w.bank.seed({ ...payment, metadata: { ...payment.metadata, ...fields } })
+    assert.deepEqual(await runHousekeeping(w.ports, CRON_AUTH), { status: 500, findings: ['failed pi_lost'] })
+    assert.equal(await w.store.orderView(ORDER_L), null)
+    assert.equal(await freeOf(w.sql, 'proof-cable'), 2)
+    assert.deepEqual(await moneyRows(w.sql), [])
+  }
+})
