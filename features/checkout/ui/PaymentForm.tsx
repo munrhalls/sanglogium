@@ -6,12 +6,11 @@ import { loadStripe } from "@stripe/stripe-js";
 import { Elements, PaymentElement, useStripe, useElements } from "@stripe/react-stripe-js";
 
 import { formatPrice } from "@/platform/utils/price";
+import { isTestMode } from "@/features/checkout/core/definitions/stripeMode";
 import { useTurnstile } from "@/features/checkout/state/useTurnstile";
 import { idemKeyFor } from "@/features/checkout/state/idemKey";
 import { payRefusalSentence } from "@/features/checkout/core/rules/payRefusal";
 import type { CheckoutSession, PayResponse } from "@/features/checkout/core/types/checkoutTypes";
-
-const isTestMode = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.startsWith("pk_test_");
 
 let stripePromise: ReturnType<typeof loadStripe> | null = null;
 function getStripePromise() {

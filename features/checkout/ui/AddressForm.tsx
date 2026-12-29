@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useTransition, type FormEvent } from "react";
 import { unstable_rethrow } from "next/navigation";
 import { saveAddressAction } from "@/features/checkout/actions/saveAddressAction";
+import { isTestMode } from "@/features/checkout/core/definitions/stripeMode";
 import CheckoutStepper from "./CheckoutStepper";
 import { FIELD_MAX, PHONE_MAX } from "@/features/checkout/core/definitions/addressCaps";
 import type { Address } from "@/features/address";
@@ -148,6 +149,12 @@ export default function AddressForm({
         <p className="type-overline section-header-anchor mb-6">
           Contact Information
         </p>
+        {isTestMode && (
+          <aside className="rounded border border-white/20 p-4 text-sm">
+            <strong>Test checkout · No real charge</strong>
+            <p>Use sample contact details and a Polish address. We’ll show you a test card at payment.</p>
+          </aside>
+        )}
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div>
