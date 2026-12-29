@@ -322,6 +322,12 @@ const groups = [
         if (result.kind !== 'done' || result.value?.kind !== 'error') return seen(result)
         return typeof result.value.error === 'string' && result.value.error !== '' && result.value.error !== 'no answer' ? null : `said ${JSON.stringify(result.value.error)}`
       }],
+      ['Six units in two lines are refused before looking up products or rates', async () => {
+        const basket = [{ productId: 'a', quantity: 3 }, { productId: 'b', quantity: 3 }]
+        const { calls, result } = await load({ basket }, BOTH)
+        if (calls.products || calls.rates) return 'requested a quote'
+        return result.kind === 'done' && result.value?.kind === 'error' ? null : seen(result)
+      }],
       ['Fifty-one units in one line are refused before the carrier is asked', async () => {
         const { calls, result } = await load({ basket: [{ productId: 'a', quantity: 51 }] }, BOTH)
         if (calls.rates !== 0) return 'asked the carrier'

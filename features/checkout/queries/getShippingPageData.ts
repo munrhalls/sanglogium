@@ -1,5 +1,6 @@
 import "server-only";
 import { basketFault } from "@/features/checkout/core/rules/goods";
+import { MAX_UNITS_PER_ORDER } from "@/features/checkout/core/definitions/orderLimits";
 import { redirect } from "next/navigation";
 import type {
   CheckoutSessions,
@@ -35,6 +36,9 @@ export async function getShippingPageData(ports: {
   }
 
   const fault = basketFault(session.basket);
+  if (fault === "excessive_quantity") {
+    return { kind: "error", error: `An order holds at most ${MAX_UNITS_PER_ORDER} items. Reduce the quantity in your basket.` };
+  }
   if (fault) redirect(`/basket?error=${fault}`);
 
   const rates = await getShippingRates(ports, { basket: session.basket, address: session.address });
