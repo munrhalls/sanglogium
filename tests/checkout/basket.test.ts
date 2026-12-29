@@ -1,6 +1,7 @@
 // The basket the rate was for.
 //
-// One question. A shipping price stays only for the goods it was offered for.
+// A delayed receipt clears only the purchased basket in both memory and storage.
+// A shipping price stays only for the goods it was offered for.
 // The parcel is the sum of quantities of each product. The same goods, in any
 // line order, or split across lines, are the same parcel. A different quantity
 // or a different product is a different parcel, and the old price is then gone.
@@ -139,7 +140,41 @@ async function drop(from, items) {
   return null
 }
 
+let stored
+const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true,
+  value: {
+    getItem: () => stored ?? null,
+    setItem: (_, value) => { stored = value },
+  },
+})
+const { default: basket } = await import('@/features/basket/state/basketStore')
+
+function receipt(paid, current, saved, shouldClear) {
+  return () => {
+    basket.setState({ items: current })
+    stored = JSON.stringify({ state: { items: saved }, version: 0 })
+    basket.getState().clearIfPurchased(paid)
+    const actual = [basket.getState().items, JSON.parse(stored).state.items]
+    const expected = shouldClear ? [[], []] : [current, saved]
+    return JSON.stringify(actual) === JSON.stringify(expected) ? null : `got ${JSON.stringify(actual)}`
+  }
+}
+
 const groups = [
+  {
+    question: 'A paid receipt clears only the basket it bought.',
+    cases: [
+      ['The purchased items clear even in a different order', receipt(BOTH, SWAPPED, SWAPPED, true)],
+      ['Split quantities clear together', receipt(SPLIT, TWO, TWO, true)],
+      ['An added item stays', receipt(ONE, BOTH, BOTH, false)],
+      ['An increased quantity stays', receipt(ONE, TWO, TWO, false)],
+      ['A different product stays', receipt(ONE, OTHER, OTHER, false)],
+      ['Another tab added an item while payment finished', receipt(ONE, ONE, BOTH, false)],
+      ['An edit in memory also prevents clearing', receipt(ONE, TWO, ONE, false)],
+    ],
+  },
   {
     question: 'A shipping price stays only for the goods it was offered for.',
     cases: [
@@ -205,7 +240,10 @@ async function main() {
   return 0
 }
 
-main().then(
+main().finally(() => {
+  if (originalStorage) Object.defineProperty(globalThis, 'localStorage', originalStorage)
+  else Reflect.deleteProperty(globalThis, 'localStorage')
+}).then(
   (code) => process.exit(code),
   (error) => {
     console.error(error)
