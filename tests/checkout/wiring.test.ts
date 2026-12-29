@@ -98,8 +98,22 @@ test('the complete session and body are paid: 200 ok, the session holds the orde
 
 test('retry after session save fails reuses the order and payment without holding stock twice', async () => {
   const w = await world(createStore)
-  const request = body()
+  await import('./load.mjs')
+  const { getPaymentPageData } = await import('@/features/checkout/queries/getPaymentPageData')
+  const quote = (s: ReturnType<typeof session>) => getPaymentPageData({
+    sessions: { getCheckoutSession: async () => s },
+    catalogue: {
+      getPaymentProducts: async () => [{ _id: 'proof-fuse', name: 'Proof Fuse', imageUrl: null, stock: 5 }],
+      getProductsByIds: async () => { throw new Error('unexpected catalogue lookup') },
+    },
+    catalog: w.catalog,
+  })
   const first = session()
+  const page = await quote(first)
+  assert.equal(page.subtotal, 3999)
+  assert.equal(page.shippingCost, 2500)
+  assert.equal(page.grandTotal, 6499)
+  const request = body({ expectedTotal: page.grandTotal })
   first.save = async () => {
     throw new Error('simulated session save failure')
   }
@@ -112,6 +126,9 @@ test('retry after session save fails reuses the order and payment without holdin
 
   // The browser still has the original cookie, without the unsaved order ID.
   const retry = session()
+  const reloaded = await quote(retry)
+  assert.equal(reloaded.requestKey, page.requestKey)
+  assert.equal(reloaded.grandTotal, page.grandTotal)
   const saved = session()
   retry.save = async () => {
     retry.saves += 1
