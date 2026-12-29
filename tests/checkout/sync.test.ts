@@ -33,6 +33,20 @@ const money = (w: World) => w.sql(LEDGER_ROWS, [])
 
 // Proof 10: Does an order become paid only from the bank's read, exactly once?
 
+test('conflicting order and payment identifiers cannot settle a held order', async () => {
+  const w = await world(createStore)
+  const { orderId, P } = await payAmp(w)
+  w.bank.succeed(P)
+  const paid = w.bank.peek(P)
+  w.bank.seed({ ...paid, id: 'pi_other' })
+  await assert.rejects(syncOrder(w.ports, 'pi_other'), /payment and order disagree/)
+  w.bank.seed({ ...paid, metadata: { ...paid.metadata, order_id: 'another-order' } })
+  await assert.rejects(syncOrder(w.ports, P), /payment and order disagree/)
+  assert.equal(await state(w, orderId), 'awaiting_payment')
+  assert.deepEqual(await money(w), [])
+  assert.equal(await freeOf(w, 'proof-amp'), 0)
+})
+
 test('an event that says succeeded before the bank did is answered 200 and pays nothing; after the bank succeeds it pays once, however often it repeats', async () => {
   const w = await world(createStore)
   const { orderId, P } = await payAmp(w)
