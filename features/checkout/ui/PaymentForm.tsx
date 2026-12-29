@@ -97,6 +97,7 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
   const router = useRouter();
   const { containerRef, getToken, reset } = useTurnstile(turnstileSiteKey);
   const [isLoading, setIsLoading] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<{ text: string; toBasket?: boolean } | null>(null);
 
   useEffect(() => {
@@ -110,8 +111,28 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
     setRefusal(null);
     let leaving = false;
     let tokenSent = false;
+    let confirming = unconfirmed;
 
     try {
+      // A lost response can hide a successful charge. This click only reads Stripe.
+      if (unconfirmed) {
+        const { paymentIntent } = await stripe.retrievePaymentIntent(unconfirmed);
+        if (!paymentIntent) {
+          setRefusal({ text: "Payment status is still unknown. Check your connection and check again." });
+          return;
+        }
+        if (paymentIntent.status === "requires_payment_method" ||
+            paymentIntent.status === "requires_action" ||
+            paymentIntent.status === "requires_confirmation") {
+          setUnconfirmed(null);
+          setRefusal({ text: "Payment is incomplete. Review your card details and continue in this tab." });
+          return;
+        }
+        window.location.assign(`/checkout/success?payment_intent=${paymentIntent.id}`);
+        leaving = true;
+        return;
+      }
+
       const { error: submitError } = await elements.submit();
       if (submitError) {
         setRefusal({ text: submitError.message ?? "Please check your payment details." });
@@ -151,6 +172,7 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
       }
 
       const returnUrl = `${window.location.origin}/checkout/success`;
+      confirming = answer.clientSecret;
       const { error: confirmError, paymentIntent } = await stripe.confirmPayment({
         elements,
         clientSecret: answer.clientSecret,
@@ -173,15 +195,24 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
         redirect: "if_required",
       });
       if (confirmError) {
+        if (confirmError.type === "api_connection_error" || confirmError.type === "api_error") {
+          setUnconfirmed(confirming);
+          setRefusal({ text: "We lost the payment response. Check its status before paying again." });
+          return;
+        }
         setRefusal({ text: confirmError.message ?? "A payment system error occurred. Please try again later." });
         return;
       }
 
-      leaving = true;
       window.location.assign(`/checkout/success?payment_intent=${paymentIntent.id}`);
-    } catch (err) {
-      console.error("[PaymentForm] pay failed", err);
-      setRefusal({ text: "Payment could not start. Please try again." });
+      leaving = true;
+    } catch {
+      if (confirming) {
+        setUnconfirmed(confirming);
+        setRefusal({ text: "We couldn't confirm the payment status. Check your connection and check again." });
+      } else {
+        setRefusal({ text: "We couldn't reach checkout. Please try again in this tab." });
+      }
     } finally {
       if (tokenSent) reset();
       if (!leaving) setIsLoading(false);
@@ -233,7 +264,7 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
           disabled={isLoading || !stripe || !elements}
           className="btn-cart-large w-full justify-center py-4 hidden lg-touch:block lg-desktop:block"
         >
-          {payButtonLabel}
+          {unconfirmed && !isLoading ? "Check payment status" : payButtonLabel}
         </button>
         <div className="flex items-center justify-center gap-2 type-caption text-text-secondary pt-2">
           <span className="font-medium">Visa</span>
@@ -253,7 +284,7 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
           disabled={isLoading || !stripe || !elements}
           className="btn-cart-large w-full justify-center py-4"
         >
-          {payButtonLabel}
+          {unconfirmed && !isLoading ? "Check payment status" : payButtonLabel}
         </button>
       </div>
     </>
