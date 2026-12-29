@@ -14,7 +14,7 @@ export default function PaymentConfirmedView({ receipt }: Props) {
   return (
     <section aria-label="Order confirmation" className="flex flex-col gap-6">
       <CountOnce report={{ did: 'paid', orderId: receipt.orderId }} />
-      <FinishCheckout orderId={receipt.orderId} />
+      <FinishCheckout orderId={receipt.orderId} lines={receipt.lines} />
       <div className="card-base">
         <div className="flex flex-col gap-3">
           <div className="flex items-center gap-3">

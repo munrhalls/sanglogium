@@ -1,3 +1,5 @@
+import { finishCheckoutAction } from "@/features/checkout/actions/finishCheckoutAction";
+
 const PREFIX = "checkout-idem:";
 
 // The Pay request's key, kept in the tab under the page's request key:
@@ -12,9 +14,16 @@ export function idemKeyFor(requestKey: string): string {
   return key;
 }
 
-// After a paid order, so the same basket can be bought again.
-export function forgetIdemKeys(): void {
-  for (const storageKey of Object.keys(sessionStorage)) {
-    if (storageKey.startsWith(PREFIX)) sessionStorage.removeItem(storageKey);
+// An old receipt must not reset a newer purchase's retry key. Keep keys
+// created or replaced while the server was confirming this receipt, too.
+export async function finishOpenCheckout(orderId: string): Promise<boolean> {
+  const keys = Object.keys(sessionStorage)
+    .filter((name) => name.startsWith(PREFIX))
+    .map((name) => [name, sessionStorage.getItem(name)] as const);
+
+  if (!(await finishCheckoutAction(orderId))) return false;
+  for (const [name, value] of keys) {
+    if (sessionStorage.getItem(name) === value) sessionStorage.removeItem(name);
   }
+  return true;
 }

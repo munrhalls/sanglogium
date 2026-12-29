@@ -1,6 +1,7 @@
 // The basket the rate was for.
 //
-// One question. A shipping price stays only for the goods it was offered for.
+// A delayed receipt clears only the purchased basket in both memory and storage.
+// A shipping price stays only for the goods it was offered for.
 // The parcel is the sum of quantities of each product. The same goods, in any
 // line order, or split across lines, are the same parcel. A different quantity
 // or a different product is a different parcel, and the old price is then gone.
@@ -19,6 +20,7 @@
 // node --experimental-strip-types --import ./tools/alias-loader.mjs --import ./tests/checkout/load.mjs --import ./tests/checkout/save-load.mjs tests/checkout/basket.test.ts
 
 import { initCheckoutSessionAction } from '@/features/checkout/actions/initCheckoutSessionAction'
+import { finishOpenCheckout, idemKeyFor } from '@/features/checkout/state/idemKey'
 import { beginSession } from './save-stand.mjs'
 
 const ONE = [{ productId: 'a', quantity: 1 }]
@@ -139,7 +141,72 @@ async function drop(from, items) {
   return null
 }
 
+let stored
+const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true,
+  value: {
+    getItem: () => stored ?? null,
+    setItem: (_, value) => { stored = value },
+  },
+})
+const { default: basket } = await import('@/features/basket/state/basketStore')
+
+function receipt(paid, current, saved, shouldClear) {
+  return () => {
+    basket.setState({ items: current })
+    stored = JSON.stringify({ state: { items: saved }, version: 0 })
+    basket.getState().clearIfPurchased(paid)
+    const actual = [basket.getState().items, JSON.parse(stored).state.items]
+    const expected = shouldClear ? [[], []] : [current, saved]
+    return JSON.stringify(actual) === JSON.stringify(expected) ? null : `got ${JSON.stringify(actual)}`
+  }
+}
+
+async function retryKeys(receiptId) {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+  const storage = {
+    getItem(name) { return this[name] ?? null },
+    setItem(name, value) { this[name] = value },
+    removeItem(name) { delete this[name] },
+  }
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: storage })
+  try {
+    beginSession({ orderId: 'current', completedOrderId: 'previous' })
+    const before = idemKeyFor('basket')
+    const finishing = finishOpenCheckout(receiptId)
+    const later = idemKeyFor('later')
+    const done = await finishing
+    if (done !== (receiptId === 'current')) return 'finished the wrong order'
+    if (idemKeyFor('later') !== later) return 'lost the key created during confirmation'
+    if ((idemKeyFor('basket') === before) === done) return 'unexpected retry key after receipt'
+    return null
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'sessionStorage', original)
+    else Reflect.deleteProperty(globalThis, 'sessionStorage')
+  }
+}
+
 const groups = [
+  {
+    question: 'Only the open receipt resets payment retries.',
+    cases: [
+      ['Reopening an old receipt preserves the current retry key', () => retryKeys('previous')],
+      ['Finishing the current order allows a repeat purchase and keeps newer keys', () => retryKeys('current')],
+    ],
+  },
+  {
+    question: 'A paid receipt clears only the basket it bought.',
+    cases: [
+      ['The purchased items clear even in a different order', receipt(BOTH, SWAPPED, SWAPPED, true)],
+      ['Split quantities clear together', receipt(SPLIT, TWO, TWO, true)],
+      ['An added item stays', receipt(ONE, BOTH, BOTH, false)],
+      ['An increased quantity stays', receipt(ONE, TWO, TWO, false)],
+      ['A different product stays', receipt(ONE, OTHER, OTHER, false)],
+      ['Another tab added an item while payment finished', receipt(ONE, ONE, BOTH, false)],
+      ['An edit in memory also prevents clearing', receipt(ONE, TWO, ONE, false)],
+    ],
+  },
   {
     question: 'A shipping price stays only for the goods it was offered for.',
     cases: [
@@ -205,7 +272,10 @@ async function main() {
   return 0
 }
 
-main().then(
+main().finally(() => {
+  if (originalStorage) Object.defineProperty(globalThis, 'localStorage', originalStorage)
+  else Reflect.deleteProperty(globalThis, 'localStorage')
+}).then(
   (code) => process.exit(code),
   (error) => {
     console.error(error)
