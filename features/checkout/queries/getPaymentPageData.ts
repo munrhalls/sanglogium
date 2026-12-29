@@ -7,7 +7,7 @@ import type {
   CheckoutCatalog,
   Store,
 } from "@/features/checkout/core/ports";
-import { goodsOf } from "@/features/checkout/core/rules/goods";
+import { basketFault, goodsOf } from "@/features/checkout/core/rules/goods";
 import type { CheckoutSession } from "@/features/checkout/core/types/checkoutTypes";
 import { buildPaymentLineItems, computePaymentTotals } from "@/features/checkout/core/rules/paymentSummary";
 import type { PaymentLineItem } from "@/features/checkout/core/rules/paymentSummary";
@@ -49,9 +49,8 @@ export async function getPaymentPageData(ports: {
     }
   }
 
-  if (session.basket.some((i) => !Number.isInteger(i.quantity) || i.quantity < 1)) {
-    redirect("/basket?error=invalid_basket");
-  }
+  const fault = basketFault(session.basket);
+  if (fault) redirect(`/basket?error=${fault}`);
 
   if (!session.address) {
     redirect("/checkout/address");
@@ -60,14 +59,6 @@ export async function getPaymentPageData(ports: {
   // No quote, or a quote for other goods.
   if (session.shippingCost === undefined || session.shippingCost === null || session.shippingFor !== goodsOf(session.basket)) {
     redirect("/checkout/shipping");
-  }
-
-  // Quantity sanity check — prevent unreasonably high orders
-  const MAX_QUANTITY_PER_ITEM = 10;
-  for (const item of session.basket) {
-    if (item.quantity > MAX_QUANTITY_PER_ITEM) {
-      redirect(`/basket?error=excessive_quantity&id=${item.productId}`);
-    }
   }
 
   const ids = session.basket.map((i) => i.productId);

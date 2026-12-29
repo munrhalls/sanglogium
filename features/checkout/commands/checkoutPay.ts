@@ -6,7 +6,7 @@ import { readPayRequest } from "@/features/checkout/core/rules/payRequest";
 import { hashIp } from "@/platform/utils/ipHash";
 import { readCheckoutAddress, shipToOf } from "@/features/checkout/core/rules/address";
 import { isEmail } from "@/features/checkout/core/rules/email";
-import { goodsOf } from "@/features/checkout/core/rules/goods";
+import { basketFault, goodsOf } from "@/features/checkout/core/rules/goods";
 
 type Answer = { status: number; body: PayResponse };
 
@@ -27,10 +27,7 @@ export async function checkoutPay(
     const { basket, address, email, shippingCode, shippingCost, shippingFor } = session;
     if (
       !basket?.length ||
-      basket.some(
-        ({ productId, quantity }) =>
-          typeof productId !== "string" || !productId || !Number.isInteger(quantity) || quantity < 1
-      ) ||
+      basketFault(basket) ||
       !address ||
       !readCheckoutAddress(address).ok ||
       !isEmail(email) ||

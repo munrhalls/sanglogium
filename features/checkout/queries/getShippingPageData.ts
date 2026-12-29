@@ -1,4 +1,5 @@
 import "server-only";
+import { basketFault } from "@/features/checkout/core/rules/goods";
 import { redirect } from "next/navigation";
 import type {
   CheckoutSessions,
@@ -32,6 +33,9 @@ export async function getShippingPageData(ports: {
     console.log("[SHIPPING PAGE] No basket in session, redirecting to basket");
     redirect("/basket");
   }
+
+  const fault = basketFault(session.basket);
+  if (fault) redirect(`/basket?error=${fault}`);
 
   const rates = await getShippingRates(ports, { basket: session.basket, address: session.address });
   if (rates.kind === "error") return rates;

@@ -210,6 +210,12 @@ const groups = [
   {
     question: 'A shipping price stays only for the goods it was offered for.',
     cases: [
+      ['Six units across two lines are refused before saving', async () => {
+        const { row, result } = await start(ONE, BOTH.map(item => ({ ...item, quantity: 3 })))
+        return result.kind === 'go' && result.url === '/basket?error=excessive_quantity' && basketIs(row, ONE)
+          ? null : 'oversize checkout changed the session'
+      }],
+      ['Five units are allowed', () => drop(ONE, [{ productId: 'a', quantity: 5 }])],
       ['The same goods keep the price', () => stay(ONE, ONE)],
       ['The same goods in another order keep the price', () => stay(BOTH, SWAPPED)],
       ['The same goods split across lines keep the price', () => stay(TWO, SPLIT)],
