@@ -1,5 +1,6 @@
 'use client'
 
+import { isTestMode } from '@/features/checkout/core/definitions/stripeMode'
 import { useState } from 'react'
 import { unstable_rethrow } from 'next/navigation'
 import { initCheckoutSessionAction } from '@/features/checkout/actions/initCheckoutSessionAction'
@@ -78,7 +79,7 @@ export function CheckoutButton({
             Processing...
           </span>
         ) : (
-          'Checkout'
+          isTestMode ? 'Test checkout' : 'Checkout'
         )}
       </button>
 

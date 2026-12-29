@@ -46,6 +46,7 @@ export async function getReceipt(
   return {
     kind: "succeeded",
     receipt: {
+      testMode: payment.testMode,
       orderId,
       lines: parsed.map((l) => ({ ...l, title: titles.get(l.offerId) ?? l.offerId })),
       shipMethod: ship.slice(0, colon),

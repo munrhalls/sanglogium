@@ -40,6 +40,7 @@ export type PayResponse =
 
 // The paid order as the success page shows it. Money in grosz.
 export type Receipt = {
+  testMode: boolean;
   orderId: string;
   lines: Line[];
   shipMethod: string;

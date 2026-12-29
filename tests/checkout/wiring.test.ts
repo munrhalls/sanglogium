@@ -62,6 +62,7 @@ function checkout(w: any, s: any, b: any, ipSecret = 'proof-ip') {
 const piOf = async (w: any, orderId: string) => (await w.store.orderView(orderId)).stripePi
 
 const receiptFor = (orderId: string, title: string) => ({
+  testMode: true,
   orderId,
   lines: [{ offerId: 'proof-fuse', qty: 1, unitGrosz: 3999, title }],
   shipMethod: 'proof-courier',

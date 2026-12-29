@@ -13,7 +13,7 @@ export default function ConfirmedOrderDetailsView({ receipt }: { receipt: Receip
           <span className="type-overline">Order</span>
           <span className="type-caption font-mono text-brand-400">{receipt.orderId.slice(0, 8)}</span>
         </div>
-        <p className="type-section-caption">Payment received</p>
+        <p className="type-section-caption">{receipt.testMode ? 'Stripe test receipt' : 'Payment received'}</p>
         <p className="type-section-caption">
           Email: <span className="text-brand-400">{receipt.email}</span>
         </p>

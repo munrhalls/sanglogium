@@ -3,6 +3,8 @@
 import { useEffect, useState, useTransition } from "react";
 import { unstable_rethrow } from "next/navigation";
 import { saveAddressAction } from "@/features/checkout/actions/saveAddressAction";
+import { isTestMode } from "@/features/checkout/core/definitions/stripeMode";
+import { missingTestDetails } from "@/features/checkout/core/rules/testDetails";
 import CheckoutStepper from "./CheckoutStepper";
 import { ADDRESS_FIELDS, REGIONS, type Address } from "@/features/address";
 import { Field } from "@/platform/design/ui/Field";
@@ -80,6 +82,29 @@ export default function AddressForm({ initialAddress, initialEmail }: AddressFor
         <p className="type-overline section-header-anchor mb-6">
           Contact Information
         </p>
+
+        {isTestMode && (
+          <aside className="rounded border border-white/20 p-4 text-sm">
+            <strong>Test checkout · No real charge</strong>
+            <p>We’ll show you a test card at payment. Leave all address fields blank to use the Warsaw example.</p>
+            <button
+              type="button"
+              disabled={isSaving}
+              className="mt-2 py-2 font-semibold underline underline-offset-4"
+              onClick={(event) => {
+                const form = event.currentTarget.form;
+                if (!form) return;
+                for (const [name, value] of missingTestDetails(new FormData(form))) {
+                  const input = form.elements.namedItem(name);
+                  if (input instanceof HTMLInputElement) input.value = value;
+                }
+                setFault(null);
+              }}
+            >
+              Fill empty fields with test details
+            </button>
+          </aside>
+        )}
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {field("firstName")}

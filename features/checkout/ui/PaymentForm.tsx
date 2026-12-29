@@ -6,6 +6,7 @@ import { loadStripe } from "@stripe/stripe-js";
 import { Elements, PaymentElement, useStripe, useElements } from "@stripe/react-stripe-js";
 
 import { formatPrice } from "@/platform/utils/price";
+import { isTestMode } from "@/features/checkout/core/definitions/stripeMode";
 import { useTurnstile } from "@/features/checkout/state/useTurnstile";
 import { idemKeyFor } from "@/features/checkout/state/idemKey";
 import { payRefusalSentence } from "@/features/checkout/core/rules/payRefusal";
@@ -170,7 +171,7 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
         Processing…
       </span>
     )
-    : `Pay · ${formatPrice(grandTotal)}`;
+    : `${isTestMode ? "Test payment" : "Pay"} · ${formatPrice(grandTotal)}`;
 
   return (
     <>
@@ -225,6 +226,14 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
 export default function PaymentForm(props: PaymentFormProps) {
   return (
     <div className="space-y-6">
+      {isTestMode && (
+        <aside className="card-base space-y-2" aria-label="Stripe test payment">
+          <p className="font-semibold">Test checkout · No real charge</p>
+          <p>Use this Stripe test card. Never enter your own card details.</p>
+          <p className="select-all font-mono">4242 4242 4242 4242</p>
+          <p>Enter any future expiry date and any three digits for the CVC.</p>
+        </aside>
+      )}
       <Elements
         stripe={getStripePromise()}
         options={{
