@@ -66,19 +66,23 @@ export default function AddressForm({
     setError(null);
   };
 
+  const hasAddress = Boolean(form.city || form.street || form.streetNumber || form.postalCode);
   const fillTestDetails = () => {
     isDirty.current = true;
     setError(null);
     setForm((current) => ({
+      ...current,
       firstName: current.firstName || "Alex",
       lastName: current.lastName || "Test",
       email: current.email || "alex@example.com",
       phone: current.phone || "+48 000 000 000",
       regionCode: current.regionCode || "PL",
-      city: current.city || "Warszawa",
-      street: current.street || "Grzybowska",
-      streetNumber: current.streetNumber || "79",
-      postalCode: current.postalCode || "00-844",
+      ...(hasAddress ? {} : {
+        city: "Warszawa",
+        street: "Grzybowska",
+        streetNumber: "79",
+        postalCode: "00-844",
+      }),
     }));
   };
 
@@ -168,14 +172,16 @@ export default function AddressForm({
         {isTestMode && (
           <aside className="rounded border border-white/20 p-4 text-sm">
             <strong>Test checkout · No real charge</strong>
-            <p>Try a sample contact and Warsaw address. We’ll show you a test card at payment.</p>
+            <p>We’ll show you a test card at payment. {hasAddress
+              ? "Clear the city, street, number and postal code to use the Warsaw example."
+              : "You can use sample contact details and a Warsaw address."}</p>
             <button
               type="button"
               onClick={fillTestDetails}
               disabled={isLoading}
               className="mt-2 py-2 font-semibold underline underline-offset-4"
             >
-              Fill empty fields with test details
+              {hasAddress ? "Fill empty contact fields" : "Fill test details and address"}
             </button>
           </aside>
         )}
