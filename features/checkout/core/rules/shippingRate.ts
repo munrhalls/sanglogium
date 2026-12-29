@@ -1,6 +1,12 @@
 import type { ShippingOption } from "@/features/shipping";
 
-// The carrier's option with this code at this price, if it is offered. The price is in grosz:
+export function usableRate(option: ShippingOption): boolean {
+  const grosz = Math.round(option.amount * 100);
+  return option.currency === "PLN" && Boolean(option.rateId.trim()) &&
+    Number.isSafeInteger(grosz) && grosz > 0;
+}
+
+// Match the rate and price against the carrier's options. The price is in grosz:
 // the carrier's zloty amount × 100, rounded.
 export function findOffered(
   options: ShippingOption[],
@@ -8,5 +14,5 @@ export function findOffered(
   grosz: number | undefined
 ): ShippingOption | undefined {
   if (!rateId || grosz === undefined || !Number.isSafeInteger(grosz) || grosz < 1) return undefined;
-  return options.find((option) => option.rateId === rateId && Math.round(option.amount * 100) === grosz);
+  return options.find((option) => usableRate(option) && option.rateId === rateId && Math.round(option.amount * 100) === grosz);
 }

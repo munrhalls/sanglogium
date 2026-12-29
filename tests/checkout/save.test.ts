@@ -269,12 +269,23 @@ const priceCases = [
     const saved = savedSnapshot()
     if (saved?.shippingMethodName !== 'Locker' || saved?.shippingCarrier !== 'InPost' || saved?.shippingEstimatedDays !== 2) return `stored ${saved?.shippingMethodName} by ${saved?.shippingCarrier}, ${saved?.shippingEstimatedDays} days`
     return ''
+  }], 
+  ['The service details come from the fresh quote even with stale browser fields', async () => {
+    beginSession({ address: OLD })
+    offering({ ...offer('dhl', 900), provider: 'DHL', servicelevel: { name: 'Parcel' }, estimatedDays: 3 })
+    const result = await ask(() => saveShippingAction('dhl', 900, 'Old service', 'Old carrier', 1))
+    const finding = expectGo(result, '/checkout/payment')
+    if (finding) return finding
+    const saved = savedSnapshot()
+    return saved?.shippingCarrier === 'DHL' && saved.shippingMethodName === 'Parcel' && saved.shippingEstimatedDays === 3
+      ? '' : 'saved stale service details'
   }],
   ['The rates are asked for this basket and address, and the price records the goods', quotedGoods],
   ['A price that was not offered is not saved', () => refuseUnlisted('inpost', 1, [offer('inpost', 1550)])],
   ["Another rate's price is not saved", () => refuseUnlisted('dhl', 1550, [offer('inpost', 1550), offer('dhl', 900)])],
   ['Rates that cannot be calculated mean nothing is saved', unquotable],
   ['An empty rate list means nothing is saved', () => refuseUnlisted('inpost', 500, [])],
+  ['A EUR amount cannot be saved as PLN', () => refuseUnlisted('inpost', 500, [{ ...offer('inpost', 500), currency: 'EUR' }])],
   ['The other offered price is saved', () => saveOffered('dhl', 900, [offer('inpost', 1550), offer('dhl', 900)])],
 ]
 
