@@ -488,3 +488,58 @@ test('A sale between the daily scan and repair cannot put a sold-out item back o
   assert.equal(displayed, 0)
   assert.equal((await w.store.paidOrders(START)).length, 1)
 })
+
+test('Eris demo: interrupted checkout totals PLN 282.10 with one receipt, paid order, charge and stock deduction', async () => {
+  await import('./load.mjs')
+  await import('./save-load.mjs')
+  const { beginSession, scriptRates, savedSnapshot } = await import('./save-stand.mjs')
+  const { saveAddressAction } = await import('@/features/checkout/actions/saveAddressAction')
+  const { saveShippingAction } = await import('@/features/checkout/actions/saveShippingAction')
+  const { missingTestDetails } = await import('@/features/checkout/core/rules/testDetails')
+  const { getPaymentPageData } = await import('@/features/checkout/queries/getPaymentPageData')
+  const redirect = (url: string) => (error: any) => error.digest?.split(';')[2] === url
+
+  // Recorded demo numbers, with an isolated offer and a simulated carrier.
+  const w = await world(createStore)
+  const id = 'demo-eris'
+  await w.store.addUnits(id, 41)
+  const catalog = { prices: async () => [{ id, title: 'Eris', unitGrosz: 25900 }] }
+  w.ports.catalog = catalog
+  beginSession({ basket: [{ productId: id, quantity: 1 }] })
+  const { email, ...sample } = Object.fromEntries(missingTestDetails(new FormData()))
+  await assert.rejects(saveAddressAction({ ...sample, regionCode: 'PL' }, email), redirect('/checkout/shipping'))
+  scriptRates({ kind: 'ok', shippingOptions: [{
+    provider: 'InPost', servicelevel: { name: 'Courier' }, rateId: 'inpost_inpostcourier',
+    amount: 23.10, currency: 'PLN', estimatedDays: 2,
+  }] })
+  await assert.rejects(saveShippingAction('inpost_inpostcourier', 2310), redirect('/checkout/payment'))
+  const original = savedSnapshot()
+  const page = await getPaymentPageData({
+    sessions: { getCheckoutSession: async () => session(original) },
+    catalogue: { getPaymentProducts: async () => [{ _id: id, name: 'Eris', stock: 41, imageUrl: null }], getProductsByIds: async () => [] },
+    catalog, store: w.store,
+  })
+  assert.deepEqual([page.subtotal, page.shippingCost, page.grandTotal], [25900, 2310, 28210])
+  const request = body({ expectedTotal: page.grandTotal })
+  const first = session(original)
+  first.save = async () => { throw new Error('simulated lost session') }
+  assert.equal((await checkout(w, first, request)).status, 500)
+  const retry = session(original)
+  const result = await checkout(w, retry, { ...request })
+  assert.ok(result.body.ok)
+  assert.equal(retry.orderId, first.orderId)
+  const pi = await piOf(w, retry.orderId)
+  w.bank.succeed(pi)
+  await syncOrder(w.ports, pi)
+  await syncOrder(w.ports, pi)
+  const receipt = await getReceipt({ sessions: { getCheckoutSession: async () => retry }, bank: w.bank, catalog }, pi)
+  assert.equal(receipt.kind, 'succeeded')
+  assert.equal(receipt.receipt.orderId, retry.orderId)
+  assert.equal(receipt.receipt.testMode, true)
+  assert.equal(receipt.receipt.totalGrosz, page.grandTotal)
+  assert.deepEqual(receipt.receipt.lines, [{ offerId: id, title: 'Eris', qty: 1, unitGrosz: 25900 }])
+  assert.equal(w.bank.calls.filter(c => c.method === 'createPayment').length, 1)
+  assert.deepEqual(await w.sql('select id, state, total_grosz from orders'), [{ id: retry.orderId, state: 'paid', total_grosz: 28210 }])
+  assert.deepEqual(await w.sql('select order_id, kind, amount_grosz from money'), [{ order_id: retry.orderId, kind: 'charge', amount_grosz: 28210 }])
+  assert.deepEqual(await w.sql('select free from offers where id = ?', [id]), [{ free: 40 }])
+})
