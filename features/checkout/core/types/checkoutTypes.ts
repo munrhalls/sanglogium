@@ -24,6 +24,8 @@ export interface CheckoutSession {
   shippingEstimatedDays?: number;
   shippingFor?: string; // the goods the chosen rate was quoted for (core/rules/goods.ts)
   orderId?: string; // the order the last Pay made or found
+  orderRequestKey?: string; // checkout reviewed when orderId was created
+  orderTotal?: number;
   completedOrderId?: string; // the last order whose payment succeeded
 }
 

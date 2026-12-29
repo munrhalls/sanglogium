@@ -1,9 +1,10 @@
 "use server";
 
+import { checkoutKey } from "@/features/checkout/core/rules/checkoutKey";
 import { getCheckoutSession } from "@/features/checkout/server";
 
-// After a paid order: forget it as the open one and empty the basket. It reaches neither
-// the database nor Stripe. True when it did, so the browser empties its basket too.
+// A receipt can arrive after this same session started another basket or edited its address.
+// Retire the paid order without discarding changes made since Pay.
 export async function finishCheckoutAction(orderId: string) {
   const session = await getCheckoutSession();
   // Only this session's open order: a repeat, an old receipt or a made-up id changes nothing.
@@ -11,7 +12,12 @@ export async function finishCheckoutAction(orderId: string) {
 
   session.completedOrderId = orderId;
   delete session.orderId;
-  session.basket = [];
+  if (session.orderRequestKey && session.orderTotal && session.basket?.length &&
+      session.orderRequestKey === await checkoutKey(session, session.orderTotal)) {
+    session.basket = [];
+  }
+  delete session.orderRequestKey;
+  delete session.orderTotal;
   await session.save();
   return true;
 }

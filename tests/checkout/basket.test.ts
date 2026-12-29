@@ -1,3 +1,5 @@
+import { checkoutKey } from '@/features/checkout/core/rules/checkoutKey'
+import { finishCheckoutAction } from '@/features/checkout/actions/finishCheckoutAction'
 // The basket the rate was for.
 //
 // A delayed receipt clears only the purchased basket in both memory and storage.
@@ -187,6 +189,15 @@ async function retryKeys(receiptId) {
   }
 }
 
+async function finishSession(change, expected) {
+  const row = beginSession({ ...SHIPPING, basket: ONE, orderId: 'paid', orderTotal: 6499 })
+  row.orderRequestKey = await checkoutKey(row, row.orderTotal)
+  Object.assign(row, change)
+  await finishCheckoutAction('paid')
+  if (row.orderId || row.completedOrderId !== 'paid') return 'order was not retired'
+  return basketIs(row, expected) ? null : 'wrong session basket after receipt'
+}
+
 const groups = [
   {
     question: 'Only the open receipt resets payment retries.',
@@ -198,6 +209,9 @@ const groups = [
   {
     question: 'A paid receipt clears only the basket it bought.',
     cases: [
+      ['The matching session basket clears', () => finishSession({}, [])],
+      ['A different session basket survives a delayed receipt', () => finishSession({ basket: BOTH }, BOTH)],
+      ['Changing the delivery address preserves the session basket', () => finishSession({ address: { city: 'Warsaw' } }, ONE)],
       ['The purchased items clear even in a different order', receipt(BOTH, SWAPPED, SWAPPED, true)],
       ['Split quantities clear together', receipt(SPLIT, TWO, TWO, true)],
       ['An added item stays', receipt(ONE, BOTH, BOTH, false)],
