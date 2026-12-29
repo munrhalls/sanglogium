@@ -5,6 +5,7 @@ export type PaymentStatus =
   | "processing" | "requires_capture" | "canceled" | "succeeded"
 export type Payment = {
   id: string
+  testMode: boolean
   status: PaymentStatus
   amount: number                                   // grosz
   currency: string                                 // "pln"

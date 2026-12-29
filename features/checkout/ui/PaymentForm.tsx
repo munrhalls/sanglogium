@@ -1,20 +1,28 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { loadStripe } from "@stripe/stripe-js";
+import { loadStripe, type StripePaymentElementOptions } from "@stripe/stripe-js";
 import { Elements, PaymentElement, useStripe, useElements } from "@stripe/react-stripe-js";
 
 import { formatPrice } from "@/platform/utils/price";
+import { isTestMode } from "@/features/checkout/core/definitions/stripeMode";
 import { useTurnstile } from "@/features/checkout/state/useTurnstile";
 import { idemKeyFor } from "@/features/checkout/state/idemKey";
-import { payRefusalSentence } from "@/features/checkout/core/rules/payRefusal";
+import {
+  CARD_FORM_BLOCKED,
+  payRefusalSentence,
+  startsFromBasket,
+} from "@/features/checkout/core/rules/payRefusal";
 import type { CheckoutSession, PayResponse } from "@/features/checkout/core/types/checkoutTypes";
 
 let stripePromise: ReturnType<typeof loadStripe> | null = null;
 function getStripePromise() {
   if (!stripePromise) {
-    stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!);
+    // Stripe's test-mode helper would float over the Pay button.
+    stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!, {
+      developerTools: { assistant: { enabled: false } },
+    });
   }
   return stripePromise;
 }
@@ -69,6 +77,12 @@ const stripeAppearance = {
   },
 };
 
+// The buyer gave name, email, phone and country at the address step: the card form asks for the card only.
+const cardOnly: StripePaymentElementOptions = {
+  wallets: { link: "never" },
+  fields: { billingDetails: { address: { country: "never" } } },
+};
+
 interface PaymentFormProps {
   grandTotal: number;
   requestKey: string;
@@ -83,31 +97,67 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
   const router = useRouter();
   const { containerRef, token, reset } = useTurnstile(turnstileSiteKey);
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<{ text: string; toBasket?: boolean } | null>(null);
+
+  useEffect(() => {
+    getStripePromise().catch(() => setRefusal({ text: CARD_FORM_BLOCKED }));
+  }, []);
 
   const handlePay = async () => {
     if (!stripe || !elements) return;
-    if (!token) {
-      setError(payRefusalSentence({ ok: false, reason: "bot" }));
-      return;
-    }
 
     setIsLoading(true);
-    setError(null);
+    setRefusal(null);
     let leaving = false;
+    let tokenSent = false;
+    let confirming = unconfirmed;
 
     try {
-      const { error: submitError } = await elements.submit();
-      if (submitError) {
-        setError(submitError.message ?? "Please check your payment details.");
+      // A lost response can hide a successful charge. This click only reads Stripe.
+      if (unconfirmed) {
+        const { paymentIntent } = await stripe.retrievePaymentIntent(unconfirmed);
+        if (!paymentIntent) {
+          setRefusal({ text: "Payment status is still unknown. Check your connection and check again." });
+          return;
+        }
+        if (paymentIntent.status === "requires_payment_method" ||
+            paymentIntent.status === "requires_action" ||
+            paymentIntent.status === "requires_confirmation") {
+          setUnconfirmed(null);
+          setRefusal({ text: "Payment is incomplete. Review your card details and continue in this tab." });
+          return;
+        }
+        window.location.assign(`/checkout/success?payment_intent=${paymentIntent.id}`);
+        leaving = true;
         return;
       }
 
+      const { error: submitError } = await elements.submit();
+      if (submitError) {
+        setRefusal({ text: submitError.message ?? "Please check your payment details." });
+        return;
+      }
+
+      if (!token) {
+        containerRef.current?.scrollIntoView({ block: "center" });
+        setRefusal({ text: payRefusalSentence({ ok: false, reason: "bot" }) });
+        return;
+      }
+
+      const idemKey = idemKeyFor(requestKey);
+      if (!idemKey) {
+        setRefusal({ text: "Allow site storage in this tab so we can safely retry a payment. Then try again here." });
+        return;
+      }
+
+      tokenSent = true;
       const response = await fetch("/api/checkout/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          idemKey: idemKeyFor(requestKey),
+          requestKey,
+          idemKey,
           botToken: token,
           expectedTotal: grandTotal,
         }),
@@ -120,12 +170,13 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
           window.location.assign(`/checkout/success?payment_intent=${answer.paymentId}`);
           return;
         }
-        setError(payRefusalSentence(answer));
-        if (answer.reason === "total_changed") router.refresh();
+        setRefusal({ text: payRefusalSentence(answer), toBasket: startsFromBasket(answer) });
+        if (answer.reason === "total_changed" || answer.reason === "checkout_changed") router.refresh();
         return;
       }
 
       const returnUrl = `${window.location.origin}/checkout/success`;
+      confirming = answer.clientSecret;
       const { error: confirmError, paymentIntent } = await stripe.confirmPayment({
         elements,
         clientSecret: answer.clientSecret,
@@ -148,17 +199,26 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
         redirect: "if_required",
       });
       if (confirmError) {
-        setError(confirmError.message ?? "A payment system error occurred. Please try again later.");
+        if (confirmError.type === "api_connection_error" || confirmError.type === "api_error") {
+          setUnconfirmed(confirming);
+          setRefusal({ text: "We lost the payment response. Check its status before paying again." });
+          return;
+        }
+        setRefusal({ text: confirmError.message ?? "A payment system error occurred. Please try again later." });
         return;
       }
 
-      leaving = true;
       window.location.assign(`/checkout/success?payment_intent=${paymentIntent.id}`);
-    } catch (err) {
-      console.error("[PaymentForm] pay failed", err);
-      setError("Payment could not start. Please try again.");
+      leaving = true;
+    } catch {
+      if (confirming) {
+        setUnconfirmed(confirming);
+        setRefusal({ text: "We couldn't confirm the payment status. Check your connection and check again." });
+      } else {
+        setRefusal({ text: "We couldn't reach checkout. Please try again in this tab." });
+      }
     } finally {
-      reset();
+      if (tokenSent) reset();
       if (!leaving) setIsLoading(false);
     }
   };
@@ -170,18 +230,30 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
         Processing…
       </span>
     )
-    : `Pay · ${formatPrice(grandTotal)}`;
+    : `${isTestMode ? "Test payment" : "Pay"} · ${formatPrice(grandTotal)}`;
+
+  const notice = refusal && (
+    <div role="alert" className="rounded border border-error-500/30 bg-error-500/10 px-3 py-2">
+      <p className="type-caption text-error-500">
+        {refusal.text}
+        {refusal.toBasket && (
+          <>
+            {" "}
+            <a href="/basket" className="underline">
+              Open your basket
+            </a>
+          </>
+        )}
+      </p>
+    </div>
+  );
 
   return (
     <>
-      <div className="card-base space-y-6 pb-28 lg-touch:pb-6 lg-desktop:pb-6">
-        <PaymentElement />
+      <div className={`card-base space-y-6 ${refusal ? "pb-44" : "pb-28"} lg-touch:pb-6 lg-desktop:pb-6`}>
+        <PaymentElement options={cardOnly} onLoadError={() => setRefusal({ text: CARD_FORM_BLOCKED })} />
         <div ref={containerRef} className="flex justify-center" />
-        {error && (
-          <div className="rounded border border-error-500/30 bg-error-500/10 px-3 py-2 mt-2">
-            <p className="type-caption text-error-500">{error}</p>
-          </div>
-        )}
+        {notice && <div className="hidden lg-touch:block lg-desktop:block">{notice}</div>}
         {/* Security trust signal — positioned at peak anxiety point, just above Pay button */}
         <div className="flex items-center justify-center gap-1.5 type-caption text-text-caption">
           <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-success-500">
@@ -196,7 +268,7 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
           disabled={isLoading || !stripe || !elements}
           className="btn-cart-large w-full justify-center py-4 hidden lg-touch:block lg-desktop:block"
         >
-          {payButtonLabel}
+          {unconfirmed && !isLoading ? "Check payment status" : payButtonLabel}
         </button>
         <div className="flex items-center justify-center gap-2 type-caption text-text-secondary pt-2">
           <span className="font-medium">Visa</span>
@@ -210,12 +282,13 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
         className="lg-touch:hidden lg-desktop:hidden fixed bottom-0 left-0 w-full z-50 bg-brand-700 border-t border-border-secondary px-4 py-3"
         style={{ boxShadow: "0 -4px 16px rgba(0,0,0,0.3)" }}
       >
+        {notice && <div className="mb-3">{notice}</div>}
         <button
           onClick={handlePay}
           disabled={isLoading || !stripe || !elements}
           className="btn-cart-large w-full justify-center py-4"
         >
-          {payButtonLabel}
+          {unconfirmed && !isLoading ? "Check payment status" : payButtonLabel}
         </button>
       </div>
     </>
@@ -225,6 +298,14 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
 export default function PaymentForm(props: PaymentFormProps) {
   return (
     <div className="space-y-6">
+      {isTestMode && (
+        <aside className="card-base space-y-2" aria-label="Stripe test payment">
+          <p className="font-semibold">Test checkout · No real charge</p>
+          <p>Use this Stripe test card. Never enter your own card details.</p>
+          <p className="select-all font-mono">4242 4242 4242 4242</p>
+          <p>Enter any future expiry date and any three digits for the CVC.</p>
+        </aside>
+      )}
       <Elements
         stripe={getStripePromise()}
         options={{

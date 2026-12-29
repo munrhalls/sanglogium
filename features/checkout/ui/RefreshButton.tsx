@@ -1,26 +1,20 @@
 'use client'
-import { useState } from 'react'
+import { useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 
 export function RefreshButton() {
   const router = useRouter()
-  const [isRefreshing, setIsRefreshing] = useState(false)
-
-  const handleRefresh = () => {
-    if (isRefreshing) return
-    setIsRefreshing(true)
-    router.refresh()
-    setIsRefreshing(false)
-  }
+  const [isRefreshing, startTransition] = useTransition()
 
   return (
     <button
       type="button"
-      onClick={handleRefresh}
+      onClick={() => startTransition(() => router.refresh())}
+      aria-busy={isRefreshing}
       disabled={isRefreshing}
       className="btn-secondary px-6 py-2.5"
     >
-      {isRefreshing ? 'Refreshing…' : 'Refresh'}
+      {isRefreshing ? 'Checking…' : 'Check payment status'}
     </button>
   )
 }

@@ -1,11 +1,15 @@
 import Link from 'next/link'
 
-export default function OrderNextSteps() {
+export default function OrderNextSteps({ testMode }: { testMode: boolean }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="card-base">
         <h3 className="type-overline mb-4">What happens next</h3>
-        <p className="type-body">Your payment is received. Your order will be packed and sent to the address shown.</p>
+        <p className="type-body">
+          {testMode
+            ? 'The demo is complete. This test order won’t be shipped.'
+            : 'Your payment is received. Your order will be packed and sent to the address shown.'}
+        </p>
       </div>
 
       <div className="flex flex-col gap-3">
