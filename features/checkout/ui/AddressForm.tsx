@@ -66,7 +66,9 @@ export default function AddressForm({
     setError(null);
   };
 
-  const hasAddress = Boolean(form.city || form.street || form.streetNumber || form.postalCode);
+  const addressFields = [form.city, form.street, form.streetNumber, form.postalCode];
+  const hasAddress = addressFields.some(Boolean);
+  const partialAddress = hasAddress && !addressFields.every(Boolean);
   const fillTestDetails = () => {
     isDirty.current = true;
     setError(null);
@@ -172,9 +174,8 @@ export default function AddressForm({
         {isTestMode && (
           <aside className="rounded border border-white/20 p-4 text-sm">
             <strong>Test checkout · No real charge</strong>
-            <p>We’ll show you a test card at payment. {hasAddress
-              ? "Clear the city, street, number and postal code to use the Warsaw example."
-              : "You can use sample contact details and a Warsaw address."}</p>
+            <p>We’ll show you a test card at payment.</p>
+            {partialAddress && <p>Finish your address or clear the address fields to use the Warsaw example.</p>}
             <button
               type="button"
               onClick={fillTestDetails}
