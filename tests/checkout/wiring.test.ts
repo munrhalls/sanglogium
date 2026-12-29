@@ -96,6 +96,55 @@ test('the complete session and body are paid: 200 ok, the session holds the orde
   assert.ok(s.saves >= 1)
 })
 
+test('retry after session save fails reuses the order and payment without holding stock twice', async () => {
+  const w = await world(createStore)
+  const request = body()
+  const first = session()
+  first.save = async () => {
+    throw new Error('simulated session save failure')
+  }
+  assert.deepEqual(await checkout(w, first, request), {
+    status: 500, body: { ok: false, reason: 'error' },
+  })
+  assert.ok(first.orderId)
+  const pi = await piOf(w, first.orderId)
+  assert.ok(pi)
+
+  // The browser still has the original cookie, without the unsaved order ID.
+  const retry = session()
+  const saved = session()
+  retry.save = async () => {
+    retry.saves += 1
+    saved.orderId = retry.orderId
+  }
+  const result = await checkout(w, retry, request)
+  assert.equal(result.status, 200)
+  assert.ok(result.body.ok)
+  assert.equal(result.body.clientSecret, w.bank.peek(pi).clientSecret)
+  assert.equal(result.body.total, request.expectedTotal)
+  assert.equal(retry.orderId, first.orderId)
+  assert.equal(retry.saves, 1)
+  assert.equal(w.bank.calls.filter(call => call.method === 'createPayment').length, 1)
+  assert.deepEqual(await w.sql('select id, stripe_pi from orders'), [{ id: first.orderId, stripe_pi: pi }])
+
+  w.bank.succeed(pi)
+  await syncOrder(w.ports, pi)
+  assert.deepEqual(await w.sql('select id, state, total_grosz from orders'), [
+    { id: first.orderId, state: 'paid', total_grosz: request.expectedTotal },
+  ])
+  assert.deepEqual(await w.sql('select order_id, kind, amount_grosz from money'), [
+    { order_id: first.orderId, kind: 'charge', amount_grosz: request.expectedTotal },
+  ])
+  assert.deepEqual(await w.sql("select free from offers where id = 'proof-fuse'"), [{ free: 4 }])
+
+  // The receipt request sees only what the successful save persisted.
+  const sessions = { getCheckoutSession: async () => saved }
+  const receipt = await getReceipt({ sessions, bank: w.bank, catalog: w.catalog }, pi)
+  assert.equal(receipt.kind, 'succeeded')
+  assert.deepEqual(receipt.receipt, receiptFor(first.orderId, 'Proof Fuse'))
+  assert.equal(receipt.receipt.totalGrosz, request.expectedTotal)
+})
+
 const refusals: [string, Record<string, any>, Record<string, any>][] = [
   ['an empty basket', { basket: [] }, {}],
   ['no email', { email: '' }, {}],
