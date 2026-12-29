@@ -18,7 +18,9 @@ interface BasketSummaryProps {
 export type RenderCheckout = (basketData: BasketSummaryProps["basketData"], disabled: boolean) => React.ReactNode;
 
 export default function BasketSummary({ itemCount, subtotal, basketData, shippingCost, renderCheckout }: BasketSummaryProps) {
-  const total = typeof shippingCost === "number" ? subtotal + shippingCost : subtotal;
+  const total = typeof shippingCost === "number"
+    ? (Math.round(subtotal * 100) + Math.round(shippingCost * 100)) / 100
+    : null;
 
   return (
     <>
@@ -43,20 +45,17 @@ export default function BasketSummary({ itemCount, subtotal, basketData, shippin
           )}
         </div>
 
-        {0 > 0 && (
-          <div className="flex justify-between items-baseline gap-4">
-            <div className="type-caption whitespace-nowrap">Tax</div>
-            <Price value={0} className="whitespace-nowrap" />
-          </div>
-        )}
-
         <div className="border-t border-border-primary pt-3 mt-1 mb-3 lg-touch:pt-4 lg-touch:mb-6 lg-desktop:pt-4 lg-desktop:mb-6">
-          <div className="flex justify-between items-baseline gap-4">
-            <div className="type-section-sub whitespace-nowrap">Total</div>
-            <span className="text-text-accent font-bold text-spotlight whitespace-nowrap">
-              <Price value={total} className="tabular-nums" />
-            </span>
-          </div>
+          {total === null ? (
+            <p className="type-caption">Your total will include shipping once you choose delivery.</p>
+          ) : (
+            <div className="flex justify-between items-baseline gap-4">
+              <div className="type-section-sub">Estimated total</div>
+              <span className="text-text-accent font-bold text-spotlight whitespace-nowrap">
+                <Price value={total} className="tabular-nums" />
+              </span>
+            </div>
+          )}
           <div className="type-caption mt-1 mb-2 lg-touch:mb-4 lg-desktop:mb-4">Including VAT</div>
         </div>
       </div>
