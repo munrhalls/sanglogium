@@ -15,10 +15,9 @@ export async function setStockCounts(counts: { id: string; stock: number }[], re
   const transaction = backendClient.transaction();
   for (const { id, stock } of counts) {
     const revision = revisions?.get(id);
-    if (revisions && !revision) throw new Error("Missing storefront product revision");
+    if (!revision) throw new Error("Missing storefront product revision");
     transaction.patch(id, (patch) => {
-      if (revision) patch.ifRevisionId(revision);
-      return patch.set({ stock, reservedStock: 0 });
+      return patch.ifRevisionId(revision).set({ stock, reservedStock: 0 });
     });
   }
   await transaction.commit();

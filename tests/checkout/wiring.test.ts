@@ -296,3 +296,35 @@ test('A competing sale invalidates the first write and the retry publishes the f
   assert.equal(displayed, 0)
   assert.equal((await w.store.paidOrders(START)).length, 2)
 })
+
+test('A sale between the daily scan and repair cannot put a sold-out item back on display', async () => {
+  const w: any = await world(createStore)
+  const s = session({ basket: [{ productId: 'proof-amp', quantity: 1 }], shippingFor: 'proof-amp:1' })
+  const result = await checkout(w, s, body({ expectedTotal: 102500 }))
+  assert.equal(result.body.ok, true)
+  const pi = await piOf(w, s.orderId)
+  let displayed = 2
+  const writes: unknown[] = []
+  const stockCounts = {
+    read: async () => {
+      // The sweep has read one unsold unit. A concurrent sale publishes zero.
+      const snapshot = [{ id: 'proof-amp', stock: displayed, reservedStock: 0 }]
+      w.bank.succeed(pi)
+      await syncOrder(w.ports, pi)
+      displayed = 0
+      return snapshot
+    },
+    revisions: async () => new Map([['proof-amp', 'sold']]),
+    set: async (counts: { id: string; stock: number }[], revisions?: Map<string, string>) => {
+      for (const { id, stock } of counts) {
+        writes.push([id, stock, revisions?.get(id)])
+        displayed = stock
+      }
+    },
+  }
+  const answer = await sweepCheckout({ ...w.ports, stockCounts }, `Bearer ${CRON}`)
+  assert.deepEqual(answer, { status: 200, findings: [] })
+  assert.deepEqual(writes, [['proof-amp', 0, 'sold']])
+  assert.equal(displayed, 0)
+  assert.equal((await w.store.paidOrders(START)).length, 1)
+})

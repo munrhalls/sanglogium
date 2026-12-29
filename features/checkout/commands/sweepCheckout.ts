@@ -1,3 +1,4 @@
+import { publishStockCounts } from "@/features/checkout/commands/publishStockCounts";
 import type { Ports } from "@/features/checkout/core/ports";
 import type { StockCounts } from "@/features/checkout/core/types/checkoutTypes";
 import { runHousekeeping } from "@/features/checkout/commands/runHousekeeping";
@@ -17,9 +18,10 @@ export async function sweepCheckout(
     const wrong = (await ports.stockCounts.read()).flatMap((product) => {
       const stock = unsold.get(product.id);
       if (stock === undefined || (product.stock === stock && product.reservedStock === 0)) return [];
-      return [{ id: product.id, stock }];
+      return [product.id];
     });
-    await ports.stockCounts.set(wrong);
+    // Only the IDs survive the scan. A sale may already have changed the count.
+    await publishStockCounts(ports.stockCounts, ports.store, async () => wrong);
   } catch (error) {
     console.error("stock count sweep", error);
     return { status: 500, findings: [...findings, "storefront stock reconciliation failed"] };
