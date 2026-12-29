@@ -117,10 +117,11 @@ test('retry after session save fails reuses the order and payment without holdin
   })
   const payRequest = ({ requestKey, grandTotal }: Awaited<ReturnType<typeof getPaymentPageData>>) =>
     body({ idemKey: idemKeyFor(requestKey), expectedTotal: grandTotal })
-  const quote = (s: ReturnType<typeof session>) => getPaymentPageData({
+  const quote = (s: ReturnType<typeof session>, stock = 5) => getPaymentPageData({
+    store: w.store,
     sessions: { getCheckoutSession: async () => s },
     catalogue: {
-      getPaymentProducts: async () => [{ _id: 'proof-fuse', name: 'Proof Fuse', imageUrl: null, stock: 5 }],
+      getPaymentProducts: async () => [{ _id: 'proof-fuse', name: 'Proof Fuse', imageUrl: null, stock }],
       getProductsByIds: async () => { throw new Error('unexpected catalogue lookup') },
     },
     catalog: w.catalog,
@@ -190,6 +191,17 @@ test('retry after session save fails reuses the order and payment without holdin
   ])
   assert.deepEqual(await w.sql("select free from offers where id = 'proof-fuse'"), [{ free: 4 }])
 
+  // The storefront has sold out by the time the buyer reloads the payment page.
+  const redirectsTo = (url: string) => (error: any) => {
+    assert.equal(error.digest.split(';')[2], url)
+    return true
+  }
+  await assert.rejects(quote(session(), 0), redirectsTo('/basket?error=out_of_stock&id=proof-fuse'))
+  const changed = session({
+    orderId: saved.orderId, basket: [{ productId: 'proof-fuse', quantity: 2 }], shippingFor: 'proof-fuse:2',
+  })
+  await assert.rejects(quote(changed, 0), redirectsTo('/basket?error=out_of_stock&id=proof-fuse'))
+  await assert.rejects(quote(saved, 0), redirectsTo(`/checkout/success?payment_intent=${pi}`))
 })
 
 const refusals: [string, Record<string, any>, Record<string, any>][] = [
