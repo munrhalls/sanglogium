@@ -12,9 +12,17 @@ export function basketFault(items: { productId: string; quantity: number }[]) {
   return null;
 }
 
+export function combinedItems(basket: { productId: string; quantity: number }[]) {
+  const quantities = new Map<string, number>();
+  for (const { productId, quantity } of basket) {
+    quantities.set(productId, (quantities.get(productId) ?? 0) + quantity);
+  }
+  return Array.from(quantities, ([productId, quantity]) => ({ productId, quantity }));
+}
+
 // The goods a shipping quote was made for: productId:quantity joined by ",", sorted by productId.
 export function goodsOf(basket: { productId: string; quantity: number }[]): string {
-  return [...basket]
+  return combinedItems(basket)
     .sort((a, b) => (a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : 0))
     .map((item) => `${item.productId}:${item.quantity}`)
     .join(",");

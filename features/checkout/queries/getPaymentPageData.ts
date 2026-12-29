@@ -7,7 +7,7 @@ import type {
   CheckoutCatalog,
   Store,
 } from "@/features/checkout/core/ports";
-import { basketFault, goodsOf } from "@/features/checkout/core/rules/goods";
+import { basketFault, combinedItems, goodsOf } from "@/features/checkout/core/rules/goods";
 import type { CheckoutSession } from "@/features/checkout/core/types/checkoutTypes";
 import { buildPaymentLineItems, computePaymentTotals } from "@/features/checkout/core/rules/paymentSummary";
 import type { PaymentLineItem } from "@/features/checkout/core/rules/paymentSummary";
@@ -61,7 +61,8 @@ export async function getPaymentPageData(ports: {
     redirect("/checkout/shipping");
   }
 
-  const ids = session.basket.map((i) => i.productId);
+  const basket = combinedItems(session.basket);
+  const ids = basket.map((i) => i.productId);
 
   const [found, priced] = await Promise.all([
     ports.catalogue.getPaymentProducts(ids),
@@ -72,7 +73,7 @@ export async function getPaymentPageData(ports: {
     return { ...product, price_data: typeof unit === "number" ? { unit_amount: unit } : null };
   });
 
-  if (sanityProducts.length !== session.basket.length) {
+  if (sanityProducts.length !== basket.length) {
     redirect("/basket?error=invalid_basket");
   }
 
@@ -85,7 +86,7 @@ export async function getPaymentPageData(ports: {
     }
   }
 
-  const items = buildPaymentLineItems(session.basket, sanityProducts);
+  const items = buildPaymentLineItems(basket, sanityProducts);
   const { subtotal, grandTotal, vatAmount } = computePaymentTotals(items, session.shippingCost);
 
   if (grandTotal < 1) {
@@ -93,7 +94,7 @@ export async function getPaymentPageData(ports: {
   }
 
   let exact = 0
-  for (const item of session.basket) {
+  for (const item of basket) {
     const unit = sanityProducts.find((p) => p._id === item.productId)?.price_data?.unit_amount
     const line = typeof unit === 'number' ? unit * item.quantity : Number.NaN
     if (

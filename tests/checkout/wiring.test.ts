@@ -561,3 +561,17 @@ test('another tab cannot silently replace the reviewed checkout at the same pric
   assert.equal(w.bank.calls.length, 0)
   assert.equal(w.botCheck.calls.length, 0)
 })
+
+test('split quantities and a combined retry share one two-unit line and one payment', async () => {
+  const w = await world(createStore)
+  const one = { productId: 'proof-fuse', quantity: 1 }
+  const split = session({ basket: [one, one], shippingFor: 'proof-fuse:2' })
+  const joined = session({ basket: [{ ...one, quantity: 2 }], shippingFor: 'proof-fuse:2' })
+  const request = body({ expectedTotal: 10498, requestKey: await checkoutKey(split, 10498) })
+  assert.ok((await checkout(w, split, request)).body.ok)
+  assert.ok((await checkout(w, joined, request)).body.ok)
+  assert.equal(joined.orderId, split.orderId)
+  assert.deepEqual(await w.sql('select offer_id, qty from order_lines'), [{ offer_id: 'proof-fuse', qty: 2 }])
+  assert.deepEqual(await w.sql("select free from offers where id = 'proof-fuse'"), [{ free: 3 }])
+  assert.equal(w.bank.calls.filter(c => c.method === 'createPayment').length, 1)
+})

@@ -1,3 +1,4 @@
+import { combinedItems } from "@/features/checkout/core/rules/goods";
 import type { CheckoutSession } from "@/features/checkout/core/types/checkoutTypes";
 
 // Bind the page the buyer reviewed to the current signed session, even across tabs.
@@ -5,8 +6,7 @@ export async function checkoutKey(session: CheckoutSession, grandTotal: number):
   const { address, email } = session;
   // Covers everything the Pay request's hash covers, so any change gets a new idemKey.
   const keyed = JSON.stringify({
-    basket: session.basket
-      .map(({ productId, quantity }) => ({ productId, quantity }))
+    basket: combinedItems(session.basket)
       .sort((a, b) => (a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : 0)),
     address,
     email,

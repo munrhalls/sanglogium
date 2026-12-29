@@ -6,7 +6,7 @@ import { readPayRequest } from "@/features/checkout/core/rules/payRequest";
 import { hashIp } from "@/platform/utils/ipHash";
 import { readCheckoutAddress, shipToOf } from "@/features/checkout/core/rules/address";
 import { isEmail } from "@/features/checkout/core/rules/email";
-import { basketFault, goodsOf } from "@/features/checkout/core/rules/goods";
+import { basketFault, combinedItems, goodsOf } from "@/features/checkout/core/rules/goods";
 
 type Answer = { status: number; body: PayResponse };
 
@@ -48,7 +48,7 @@ export async function checkoutPay(
       idemKey: request.idemKey,
       botToken: request.botToken,
       ipHash: await hashIp(ports.ipSecret, input.ip ?? "unknown"),
-      lines: basket.map((item) => ({ offerId: item.productId, qty: item.quantity })),
+      lines: combinedItems(basket).map((item) => ({ offerId: item.productId, qty: item.quantity })),
       email,
       name: `${address.firstName} ${address.lastName}`,
       phone: address.phone,
