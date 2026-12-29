@@ -4,6 +4,7 @@ import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { saveShippingAction } from "@/features/checkout/actions/saveShippingAction";
 import { usableRate } from "@/features/checkout/core/rules/shippingRate";
+import { isTestMode } from "@/features/checkout/core/definitions/stripeMode";
 import { formatPriceMajor } from "@/platform/utils/price";
 import { cn } from "@/platform/utils/tailwind";
 import CheckoutStepper from "./CheckoutStepper";
@@ -63,12 +64,19 @@ export default function ShippingStep({
   };
 
   const isCtaDisabled = !selectedOption || isSubmitting;
+  const testNotice = isTestMode && (
+    <aside className="mb-6 rounded border border-white/20 p-4 text-sm">
+      <strong>Test checkout</strong>
+      <p>Shipping is included in the test total. No parcel will be sent.</p>
+    </aside>
+  );
 
   if (error || shippingOptions.length === 0) {
     return (
       <div className="mx-auto max-w-2xl space-y-6 px-4 pt-10 md:px-0">
         <CheckoutStepper currentStep={2} />
         <h1 className="type-section-hed">Shipping rates unavailable</h1>
+        {testNotice}
         <p role="alert" className="type-body">
           {error || "No shipping methods are available for this address and basket. Check the address or refresh the rates."}
         </p>
@@ -96,6 +104,7 @@ export default function ShippingStep({
         <CheckoutStepper currentStep={2} />
 
         <h1 className="type-section-hed mb-8">Choose a shipping method</h1>
+        {testNotice}
 
         {/* Shipping option list — each option is a <label> wrapping a hidden radio input.
             The entire card area is clickable/tappable (≥48px touch target on mobile). */}
