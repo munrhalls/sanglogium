@@ -29,6 +29,7 @@
 //
 // node --experimental-strip-types --import ./tools/alias-loader.mjs --import ./tests/checkout/load.mjs --import ./tests/checkout/save-load.mjs tests/checkout/save.test.ts
 
+import { missingTestDetails } from '@/features/checkout/core/rules/testDetails'
 import { saveAddressAction } from '@/features/checkout/actions/saveAddressAction'
 import { saveShippingAction } from '@/features/checkout/actions/saveShippingAction'
 import { beginSession, rateRequests, saveCount, savedSnapshot, scriptRates } from './save-stand.mjs'
@@ -183,6 +184,25 @@ function refused(field, change, email = EMAIL) {
 }
 
 const addressCases = [
+  ['The demo address passes checkout validation and reaches shipping', async () => {
+    const data = new FormData()
+    data.set('regionCode', 'PL')
+    for (const [key, value] of missingTestDetails(data)) data.set(key, value)
+    const { email, ...address } = Object.fromEntries(data)
+    beginSession({ address: OLD })
+    const finding = expectGo(await ask(() => saveAddressAction(address, email)), '/checkout/shipping')
+    if (finding) return finding
+    const saved = savedSnapshot()
+    if (!isDeepStrictEqual(saved?.address, address) || saved?.email !== email) return 'demo details changed'
+    return shippingCleared(saved) ? '' : 'kept a stale quote'
+  }],
+  ['A partial address and an existing email survive the demo shortcut', () => {
+    const data = new FormData()
+    data.set('email', EMAIL)
+    data.set('city', 'Kraków')
+    const names = missingTestDetails(data).map(([name]) => name).sort()
+    return isDeepStrictEqual(names, ['firstName', 'lastName', 'phone']) ? '' : 'mixed test and buyer details'
+  }],
   ['An empty basket does not save an address', async () => {
     const row = beginSession({ basket: [] })
     const finding = expectGo(await ask(() => saveAddressAction(TYPED, EMAIL)), '/basket')
@@ -269,7 +289,7 @@ const priceCases = [
     const saved = savedSnapshot()
     if (saved?.shippingMethodName !== 'Locker' || saved?.shippingCarrier !== 'InPost' || saved?.shippingEstimatedDays !== 2) return `stored ${saved?.shippingMethodName} by ${saved?.shippingCarrier}, ${saved?.shippingEstimatedDays} days`
     return ''
-  }], 
+  }],
   ['The service details come from the fresh quote even with stale browser fields', async () => {
     beginSession({ address: OLD })
     offering({ ...offer('dhl', 900), provider: 'DHL', servicelevel: { name: 'Parcel' }, estimatedDays: 3 })
