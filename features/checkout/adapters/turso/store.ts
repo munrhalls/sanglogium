@@ -1,4 +1,5 @@
 import type { Db, Statement, Store } from "@/features/checkout/core/ports";
+import { MAX_UNITS_PER_ORDER } from "@/features/checkout/core/definitions/orderLimits";
 import type {
   OrderView,
   PaidOrder,
@@ -118,7 +119,7 @@ export function createStore(db: Db): Store {
       if (live) return answerLive(live, r.requestHash);
 
       const units = r.lines.reduce((sum, l) => sum + l.qty, 0);
-      if (units > 5) return { ok: false, reason: "too_many_units" };
+      if (units > MAX_UNITS_PER_ORDER) return { ok: false, reason: "too_many_units" };
 
       const total = itemsOf(r.lines) + r.shipGrosz;
       if (total !== r.expectedTotal) return { ok: false, reason: "total_changed", total };

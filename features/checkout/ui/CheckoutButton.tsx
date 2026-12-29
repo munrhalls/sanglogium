@@ -4,6 +4,7 @@ import { isTestMode } from '@/features/checkout/core/definitions/stripeMode'
 import { useState } from 'react'
 import { unstable_rethrow } from 'next/navigation'
 import { initCheckoutSessionAction } from '@/features/checkout/actions/initCheckoutSessionAction'
+import { MAX_UNITS_PER_ORDER } from '@/features/checkout/core/definitions/orderLimits'
 
 interface CheckoutButtonProps {
   basketData?: Array<{
@@ -31,7 +32,9 @@ export function CheckoutButton({
   const [error, setError] = useState<string | null>(null)
 
   const allOutOfStock = basketData?.every((item) => item.availableStock === 0) ?? false;
-  const disabled = propDisabled || !basketData || basketData.length === 0 || allOutOfStock || isProcessing
+  const units = basketData?.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
+  const unitsOver = Math.max(0, units - MAX_UNITS_PER_ORDER);
+  const disabled = propDisabled || !basketData || basketData.length === 0 || allOutOfStock || unitsOver > 0 || isProcessing
 
   const handleCheckout = async () => {
     if (!basketData || basketData.length === 0) {
@@ -52,8 +55,7 @@ export function CheckoutButton({
       await initCheckoutSessionAction(items)
     } catch (err) {
       unstable_rethrow(err)
-      const message = err instanceof Error ? err.message : 'Checkout failed'
-      setError(message)
+      setError('Checkout could not open. Check your connection and try again.')
       setIsProcessing(false)
     }
   }
@@ -82,6 +84,12 @@ export function CheckoutButton({
           isTestMode ? 'Test checkout' : 'Checkout'
         )}
       </button>
+
+      {unitsOver > 0 && (
+        <p className="mt-2 type-caption text-error-500" role="status">
+          An order holds at most {MAX_UNITS_PER_ORDER} items. Remove {unitsOver} to check out.
+        </p>
+      )}
 
       {error && (
         <p className="mt-2 text-sm text-error-500" role="alert">

@@ -298,6 +298,22 @@ test('getReceipt for a succeeded payment whose order_id is not the session’s i
   assert.equal(got.kind, 'verificationFailed')
 })
 
+test('checking a receipt after the bank recovers reads the original payment without creating another', async () => {
+  const w = await world(createStore)
+  const s = session()
+  assert.equal((await checkout(w, s, body())).body.ok, true)
+  const pi = await piOf(w, s.orderId)
+  w.bank.succeed(pi)
+  const ports = { sessions: { getCheckoutSession: async () => s }, bank: w.bank, catalog: w.catalog }
+  w.bank.dark()
+  assert.equal((await getReceipt(ports, pi)).kind, 'unexpected')
+  w.bank.light()
+  const result = await getReceipt(ports, pi)
+  assert.equal(result.kind, 'succeeded')
+  assert.deepEqual(result.receipt, receiptFor(s.orderId, 'Proof Fuse'))
+  assert.equal(w.bank.calls.filter(call => call.method === 'createPayment').length, 1)
+})
+
 test('getReceipt for the session’s succeeded payment is succeeded with the receipt, and with a throwing catalog the title is the offer id', async () => {
   const w: any = await world(createStore)
   const s = session()
