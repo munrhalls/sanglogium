@@ -142,7 +142,7 @@ export async function ask() {
       const fakePorts = {
         listSucceededPayments: async () => found,
         findOrderedPaymentIds: async () => ['pi_legacy'],
-        orderForPayment: async (pi: string) => states[pi] ?? null,
+        ordersForPayments: async (ids: string[]) => new Map(ids.filter((pi) => states[pi]).map((pi) => [pi, states[pi]] as const)),
       }
       try {
         const rows = await direct.mod.getPaymentsWithoutOrder(fakePorts, now) as Array<{ paymentIntentId: string; orderState: string; expectedGrosz?: number; liveMode: boolean }>
