@@ -3,11 +3,11 @@ import { useShallow } from "zustand/shallow";
 import { useMemo, useState, useEffect } from "react";
 import useSWR from "swr";
 import useBasketStore from "@/features/basket/state/basketStore";
-import { detectCountry, DEFAULT_PARCEL } from "@/features/shipping";
+import { DEFAULT_PARCEL } from "@/features/shipping";
 import BasketSkeleton from "./BasketSkeleton";
 import EmptyBasket from "./EmptyBasket";
 import BasketItem from "./BasketItem";
-import BasketSummary, { type RenderCheckout } from "./BasketSummary";
+import BasketSummary, { type RenderCheckout, type ShippingEstimate } from "./BasketSummary";
 
 interface CmsProduct {
   _id: string;
@@ -47,15 +47,16 @@ async function fetchBasketProducts(productIds: string[]) {
 }
 
 export default function BasketManager({ renderCheckout }: { renderCheckout: RenderCheckout }) {
-  const { items: basket, _hasHydrated, removeProduct } = useBasketStore(
+  const { items: basket, _hasHydrated, removeProduct, setQuantity } = useBasketStore(
     useShallow((state) => ({
       items: state.items,
       _hasHydrated: state._hasHydrated,
       removeProduct: state.removeProduct,
+      setQuantity: state.setQuantity,
     }))
   );
 
-  const [shippingCost, setShippingCost] = useState<number | null>(null);
+  const [shippingCost, setShippingCost] = useState<ShippingEstimate>("loading");
 
   const currentProductIds = useMemo(
     () => basket.map((item) => item.productId),
@@ -159,37 +160,37 @@ export default function BasketManager({ renderCheckout }: { renderCheckout: Rend
     };
   }, [enrichedItems]);
 
-  // Fetch shipping rates
+  // The shipping estimate. Every way out of it leaves a price or "unknown", never "loading".
   useEffect(() => {
-    if (parcelData.length === 0) return;
+    if (parcelData.length === 0) {
+      if (enrichedItems.length > 0) setShippingCost("unknown"); // everything in the basket is sold out
+      return;
+    }
 
-    // Reset shipping cost to null to show "Calculating..." during debounce delay
-    setShippingCost(null);
-
-    const timeoutId = setTimeout(() => {
-      const fetchShippingRates = async () => {
-        try {
-          const country = await detectCountry();
-          const res = await fetch('/api/basket/shipping-rates', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              parcelData,
-              countryCode: country,
-            }),
-          });
-          const data = await res.json();
-          setShippingCost(data.rate.amount);
-        } catch (e) {
-          console.error('Failed to fetch shipping rates:', e);
-        }
-      };
-
-      fetchShippingRates();
+    setShippingCost("loading");
+    const request = new AbortController();
+    const timeoutId = setTimeout(async () => {
+      try {
+        const res = await fetch('/api/basket/shipping-rates', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ parcelData }),
+          signal: request.signal,
+        });
+        const { rate } = await res.json();
+        setShippingCost(rate?.amount ?? "unknown");
+      } catch (e) {
+        if (request.signal.aborted) return; // the basket changed: a newer request is on its way
+        console.error('Failed to fetch shipping rates:', e);
+        setShippingCost("unknown");
+      }
     }, 500); // 500ms debounce delay
 
-    return () => clearTimeout(timeoutId);
-  }, [parcelData]);
+    return () => {
+      clearTimeout(timeoutId);
+      request.abort();
+    };
+  }, [parcelData, enrichedItems]);
 
   if (!_hasHydrated) return <BasketSkeleton />;
   if (basket.length === 0) return <EmptyBasket />;
@@ -208,7 +209,29 @@ export default function BasketManager({ renderCheckout }: { renderCheckout: Rend
       </div>
     );
   }
-  if (!data) return <BasketSkeleton />;
+  if (!data || currentProductIds.some(id => !trackedIds.includes(id))) return <BasketSkeleton />;
+
+  const adjustments = enrichedItems.filter(item => item.quantity !== item.originalQuantity);
+  const reviewCheckout: RenderCheckout = (items, disabled) => {
+    if (!goneIds.length && !adjustments.length) return renderCheckout(items, disabled);
+    return (
+      <div className="space-y-2">
+        <p role="status" className="type-caption">
+          Stock changed. The summary includes only available quantities.
+        </p>
+        <button
+          type="button"
+          className="btn-secondary w-full py-3"
+          onClick={() => {
+            goneIds.forEach(id => removeProduct(id));
+            adjustments.forEach(item => setQuantity(item.productId, item.quantity));
+          }}
+        >
+          {itemCount ? "Update basket to available quantities" : "Remove unavailable items"}
+        </button>
+      </div>
+    );
+  };
 
   return (
     <div className="grid grid-cols-1 gap-8 lg-touch:grid-cols-[65%_1fr] lg-desktop:grid-cols-[65%_1fr]">
@@ -267,7 +290,7 @@ export default function BasketManager({ renderCheckout }: { renderCheckout: Rend
             subtotal={subtotal}
             basketData={checkoutData}
             shippingCost={shippingCost}
-            renderCheckout={renderCheckout}
+            renderCheckout={reviewCheckout}
           />
         </div>
       </div>
@@ -279,7 +302,7 @@ export default function BasketManager({ renderCheckout }: { renderCheckout: Rend
           subtotal={subtotal}
           basketData={checkoutData}
           shippingCost={shippingCost}
-          renderCheckout={renderCheckout}
+          renderCheckout={reviewCheckout}
         />
       </div>
     </div>

@@ -23,6 +23,7 @@ const THUMB_CLASSES =
 export function DualRangeSlider({
   min,
   max,
+  step,
   name,
   minValue,
   maxValue,
@@ -34,6 +35,7 @@ export function DualRangeSlider({
 }: {
   min: number;
   max: number;
+  step: number;
   /** The control's name; each thumb is named "Minimum <name>" and "Maximum <name>". */
   name: string;
   minValue: number;
@@ -52,7 +54,7 @@ export function DualRangeSlider({
 
   return (
     <div className="flex flex-col gap-1">
-      <div className="relative h-6">
+      <div className="relative isolate h-6">
         <div
           className="rounded-full absolute left-1.5 right-1.5 top-1/2 h-0.5 -translate-y-1/2"
           style={{
@@ -63,17 +65,22 @@ export function DualRangeSlider({
           type="range"
           min={min}
           max={max}
+          step={step}
           value={minValue}
           aria-label={`Minimum ${name}`}
+          aria-valuetext={minLabel}
           onChange={(event) => onChangeMin(Math.min(Number(event.target.value), maxValue))}
-          className={THUMB_CLASSES}
+          // Where both thumbs lie on each other near the right end, only the minimum can still move, so there it lies on top.
+          className={`${THUMB_CLASSES}${startPercent > 50 ? " z-10" : ""}`}
         />
         <input
           type="range"
           min={min}
           max={max}
+          step={step}
           value={maxValue}
           aria-label={`Maximum ${name}`}
+          aria-valuetext={maxLabel}
           disabled={maxDisabled}
           title={
             maxDisabled

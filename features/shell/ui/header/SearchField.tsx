@@ -1,8 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
-import { SearchBarTrigger, SearchFieldDesktop, SearchSheet, useSearchController, useSearchOverlay } from "@/features/product-search";
-import { fetchSearchSuggestionsAction as searchProductsAutocomplete } from "@/features/product-search";
+import { SearchBarTrigger, SearchFieldDesktop, SearchSheet, fetchSearchSuggestions, useSearchController, useSearchOverlay } from "@/features/product-search";
 
 /**
  * Header search, composed from three surfaces that share one controller:
@@ -14,7 +13,7 @@ import { fetchSearchSuggestionsAction as searchProductsAutocomplete } from "@/fe
  */
 export default function SearchField() {
   const { isSearchOpen, openSearch, closeSearch } = useSearchOverlay();
-  const search = useSearchController({ isSheetOpen: isSearchOpen, fetchSuggestions: searchProductsAutocomplete });
+  const search = useSearchController({ isSheetOpen: isSearchOpen, fetchSuggestions: fetchSearchSuggestions });
   const { reset } = search;
 
   // Whatever closes the sheet (back arrow, Escape, bottom-bar X, system Back,

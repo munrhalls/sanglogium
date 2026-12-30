@@ -1,3 +1,4 @@
+import { publishStockCounts } from "@/features/checkout/commands/publishStockCounts";
 import type { Store } from "@/features/checkout/core/ports";
 import type { StockCounts } from "@/features/checkout/core/types/checkoutTypes";
 
@@ -6,11 +7,7 @@ import type { StockCounts } from "@/features/checkout/core/types/checkoutTypes";
 export function withStockCounts(ports: { stockCounts: StockCounts }, store: Store): Store {
   async function write(touched: () => Promise<string[]>): Promise<void> {
     try {
-      const ids = new Set(await touched());
-      const counts = (await store.stock())
-        .filter((offer) => ids.has(offer.offerId))
-        .map((offer) => ({ id: offer.offerId, stock: offer.unsold }));
-      await ports.stockCounts.set(counts);
+      await publishStockCounts(ports.stockCounts, store, touched);
     } catch (error) {
       console.error("stock count write", error);
     }

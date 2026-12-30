@@ -1,11 +1,13 @@
+import { validShippingCost } from "@/features/checkout/core/rules/shippingRate";
+import { checkoutKey } from "@/features/checkout/core/rules/checkoutKey";
 import type { BotCheck, CheckoutSessions, Ports } from "@/features/checkout/core/ports";
 import type { PayResponse } from "@/features/checkout/core/types/checkoutTypes";
 import { pay } from "@/features/checkout/commands/pay";
 import { readPayRequest } from "@/features/checkout/core/rules/payRequest";
 import { hashIp } from "@/platform/utils/ipHash";
-import { addressFault, shipToOf } from "@/features/checkout/core/rules/address";
+import { readCheckoutAddress, shipToOf } from "@/features/checkout/core/rules/address";
 import { isEmail } from "@/features/checkout/core/rules/email";
-import { goodsOf } from "@/features/checkout/core/rules/goods";
+import { basketFault, combinedItems, goodsOf } from "@/features/checkout/core/rules/goods";
 
 type Answer = { status: number; body: PayResponse };
 
@@ -26,20 +28,18 @@ export async function checkoutPay(
     const { basket, address, email, shippingCode, shippingCost, shippingFor } = session;
     if (
       !basket?.length ||
-      basket.some(
-        ({ productId, quantity }) =>
-          typeof productId !== "string" || !productId || !Number.isInteger(quantity) || quantity < 1
-      ) ||
+      basketFault(basket) ||
       !address ||
-      addressFault(address) !== null ||
+      !readCheckoutAddress(address).ok ||
       !isEmail(email) ||
-      !shippingCode ||
-      typeof shippingCost !== "number" ||
-      !Number.isInteger(shippingCost) ||
-      shippingCost < 0 ||
+      !shippingCode?.trim() ||
+      !validShippingCost(shippingCost) ||
       shippingFor !== goodsOf(basket)
     ) {
       return BAD_REQUEST;
+    }
+    if (request.requestKey !== await checkoutKey(session, request.expectedTotal)) {
+      return { status: 409, body: { ok: false, reason: "checkout_changed" } };
     }
     if (!ports.ipSecret) return FAILED;
 
@@ -47,7 +47,7 @@ export async function checkoutPay(
       idemKey: request.idemKey,
       botToken: request.botToken,
       ipHash: await hashIp(ports.ipSecret, input.ip ?? "unknown"),
-      lines: basket.map((item) => ({ offerId: item.productId, qty: item.quantity })),
+      lines: combinedItems(basket).map((item) => ({ offerId: item.productId, qty: item.quantity })),
       email,
       name: `${address.firstName} ${address.lastName}`,
       phone: address.phone,
@@ -59,6 +59,10 @@ export async function checkoutPay(
     if (!result.ok) return { status: 200, body: result };
 
     session.orderId = result.orderId;
+    session.orderPaymentId = result.paymentId;
+    session.orderRequestKey = request.requestKey;
+    session.orderTotal = result.total;
+    session.orderIdemKey = request.idemKey;
     await session.save();
     const { total, clientSecret, holdUntil } = result;
     return { status: 200, body: { ok: true, total, clientSecret, holdUntil } };
