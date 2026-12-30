@@ -25,6 +25,21 @@ export async function pay(
     if (open?.state === "paid") {
       return { ok: false, reason: "paid_already", paymentId: open.stripePi ?? undefined };
     }
+    // Same session and key, payment already made: its bank state answers before the catalogue.
+    if (open && open.state === "awaiting_payment" && open.idemKey === input.idemKey && open.stripePi) {
+      const pi = open.stripePi;
+      const payment = await ports.bank.readPayment(pi).catch(() => null);
+      if (!payment || !matchesOrder(payment, open) || payment.currency !== "pln" || payment.amount !== open.totalGrosz) {
+        return { ok: false, reason: "bank_unavailable" };
+      }
+      if (payment.status === "succeeded") {
+        await syncOrder(ports, pi);
+        return { ok: false, reason: "paid_already", paymentId: pi };
+      }
+      if (payment.status === "processing" || payment.status === "requires_capture") {
+        return { ok: false, reason: "processing", paymentId: pi };
+      }
+    }
     if(open && open.state === "awaiting_payment" && open.idemKey !== input.idemKey) {
       if (!open.stripePi) {
         replaces = { orderId: open.id, pi: null };
