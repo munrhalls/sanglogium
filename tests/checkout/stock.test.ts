@@ -93,6 +93,15 @@ test('a paid order stays listed until it is sent, however old; 31 days after its
   assert.deepEqual([...await w.store.orderSummariesByPi([pi, 'pi_unknown'])].map(([id, order]) => [id, order.state]), [[pi, 'paid']])
 })
 
+test("a buyer's own orders open on a database that has no parcel table", async () => {
+  const w = await world(createStore)
+  const { orderId } = await bought(w, buyerOne, { 'proof-fuse': 1 }, 6499)
+  await bought(w, buyerTwo, { 'proof-fuse': 1 }, 6499)
+  await w.sql('drop table shipments')
+  const orders = await w.store.ordersOf('ONE@proof.invalid')
+  assert.deepEqual(orders.map((o) => [o.id, o.totalGrosz, o.lines.length]), [[orderId, 6499, 1]])
+})
+
 test('an order whose whole money went back can not be sent and stays in sight for 30 days from then; one refunded in part is still to send', async () => {
   const w = await world(createStore)
   const whole = await bought(w, buyerOne, { 'proof-fuse': 1 }, 6499)

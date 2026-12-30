@@ -7,6 +7,7 @@ import type {
 import type {
   MoneyMove,
   OrderView,
+  BuyerOrder,
   PaidOrder,
   Payment,
   RebuildInput,
@@ -58,7 +59,7 @@ export type Store = {
   undoSent(orderId: string): Promise<boolean>                                 // false: it was not sent
   shelf(): Promise<{ offerId: string; free: number; reserved: number }[]>     // units on the shelf = free + reserved
   setShelf(offerId: string, seen: number, count: number): Promise<"set" | "changed" | "reserved">   // changed: the shelf no longer holds `seen`; reserved: `count` is below the reserved units
-  ordersOf(email: string): Promise<PaidOrder[]>         // every order paid with this email, newest first
+  ordersOf(email: string): Promise<BuyerOrder[]>         // every order paid with this email, newest first
   moveOrders(from: string, to: string): Promise<void>   // a customer's confirmed email changed
   checks(expectedCharges?: ReadonlyMap<string, string>): Promise<string[]>
 }

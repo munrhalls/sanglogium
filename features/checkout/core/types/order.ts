@@ -21,9 +21,14 @@ export type Line = { offerId: string; qty: number; title: string; unitGrosz: num
 export type OrderView = { id: string; state: OrderState; idemKey: string | null; stripePi: string | null; totalGrosz: number; holdUntil: number; lines: Line[] }
 // A paid order as its owner sees it. refundedGrosz and disputedGrosz: money that went back so far.
 // sent: its parcel, and whether its buyer was emailed the number; null while there is none.
-export type PaidOrder = {
-  id: string; paymentId: string | null; paidAt: number; totalGrosz: number; refundedGrosz: number; disputedGrosz: number
+// A paid order as its buyer sees it.
+export type BuyerOrder = {
+  id: string; paidAt: number; totalGrosz: number
   email: string; name: string; phone: string; shipTo: ShipTo; shipMethod: string; lines: Line[]
+}
+// The same order with what the owner works on: its payment, the money that went back and its parcel.
+export type PaidOrder = BuyerOrder & {
+  paymentId: string | null; refundedGrosz: number; disputedGrosz: number
   sent: { tracking: string; at: number; emailed: boolean } | null
 }
 export type ReserveRefusal = "key_reused" | "paid_already" | "too_many_units" | "total_changed" | "too_many_holds" | "unknown_offer" | "sold" | "held"

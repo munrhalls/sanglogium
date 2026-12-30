@@ -1,6 +1,7 @@
 import type { Db, Statement, Store } from "@/features/checkout/core/ports";
 import { MAX_UNITS_PER_ORDER } from "@/features/checkout/core/definitions/orderLimits";
 import type {
+  BuyerOrder,
   OrderView,
   PaidOrder,
   RebuildInput,
@@ -126,35 +127,26 @@ const wentBack = (kinds: string) =>
 
 const marks = (values: unknown[]) => values.map(() => "?").join(", ");
 
-// Paid orders with all the owner page shows, newest first. where: SQL over orders o and their parcel p.
-async function readPaid(db: Db, where: string, args: (string | number)[]): Promise<PaidOrder[]> {
-  const { rows } = await db.execute({
-    sql: `select o.id, o.stripe_pi, o.paid_at, o.total_grosz, o.email, o.name, o.phone, o.ship_to, o.ship_method,
-        ${wentBack("'refund', 'refund_failed'")} as refunded, ${wentBack("'dispute'")} as disputed,
-        p.tracking, p.at as sent_at, p.emailed, l.offer_id, l.qty, l.title, l.unit_grosz
-      from orders o join order_lines l on l.order_id = o.id left join shipments p on p.order_id = o.id
-      where o.state = 'paid' and (${where})
-      order by o.paid_at desc, o.id, l.offer_id`,
-    args,
-  });
-  const orders = new Map<string, PaidOrder>();
+const BUYER_COLUMNS = "o.id, o.paid_at, o.total_grosz, o.email, o.name, o.phone, o.ship_to, o.ship_method, l.offer_id, l.qty, l.title, l.unit_grosz";
+
+const buyerOrder = (row: Row): BuyerOrder => ({
+  id: String(row.id),
+  paidAt: Number(row.paid_at),
+  totalGrosz: Number(row.total_grosz),
+  email: String(row.email),
+  name: String(row.name),
+  phone: String(row.phone),
+  shipTo: JSON.parse(String(row.ship_to)),
+  shipMethod: String(row.ship_method),
+  lines: [],
+});
+
+// One row per order line in, one order out, in the rows' order.
+function withLines<T extends BuyerOrder>(rows: Row[], orderOf: (row: Row) => T): T[] {
+  const orders = new Map<string, T>();
   for (const row of rows) {
     const id = String(row.id);
-    const order: PaidOrder = orders.get(id) ?? {
-      id,
-      paymentId: row.stripe_pi === null ? null : String(row.stripe_pi),
-      paidAt: Number(row.paid_at),
-      totalGrosz: Number(row.total_grosz),
-      refundedGrosz: Number(row.refunded),
-      disputedGrosz: Number(row.disputed),
-      email: String(row.email),
-      name: String(row.name),
-      phone: String(row.phone),
-      shipTo: JSON.parse(String(row.ship_to)),
-      shipMethod: String(row.ship_method),
-      lines: [],
-      sent: row.tracking === null ? null : { tracking: String(row.tracking), at: Number(row.sent_at), emailed: Number(row.emailed) === 1 },
-    };
+    const order = orders.get(id) ?? orderOf(row);
     order.lines.push({
       offerId: String(row.offer_id),
       qty: Number(row.qty),
@@ -164,6 +156,26 @@ async function readPaid(db: Db, where: string, args: (string | number)[]): Promi
     orders.set(id, order);
   }
   return [...orders.values()];
+}
+
+// Paid orders with all the owner page shows, newest first. where: SQL over orders o and their parcel p.
+async function readPaid(db: Db, where: string, args: (string | number)[]): Promise<PaidOrder[]> {
+  const { rows } = await db.execute({
+    sql: `select ${BUYER_COLUMNS}, o.stripe_pi,
+        ${wentBack("'refund', 'refund_failed'")} as refunded, ${wentBack("'dispute'")} as disputed,
+        p.tracking, p.at as sent_at, p.emailed
+      from orders o join order_lines l on l.order_id = o.id left join shipments p on p.order_id = o.id
+      where o.state = 'paid' and (${where})
+      order by o.paid_at desc, o.id, l.offer_id`,
+    args,
+  });
+  return withLines(rows, (row) => ({
+    ...buyerOrder(row),
+    paymentId: row.stripe_pi === null ? null : String(row.stripe_pi),
+    refundedGrosz: Number(row.refunded),
+    disputedGrosz: Number(row.disputed),
+    sent: row.tracking === null ? null : { tracking: String(row.tracking), at: Number(row.sent_at), emailed: Number(row.emailed) === 1 },
+  }));
 }
 
 export function createStore(db: Db): Store {
@@ -466,7 +478,16 @@ export function createStore(db: Db): Store {
       return Number(results[2].rows[0].shelf) === seen ? "reserved" : "changed";
     },
 
-    ordersOf: (email) => readPaid(db, "lower(o.email) = lower(?)", [email]),
+    // Never the owner's parcel table: a buyer's own orders must open without it.
+    async ordersOf(email) {
+      const { rows } = await db.execute({
+        sql: `select ${BUYER_COLUMNS} from orders o join order_lines l on l.order_id = o.id
+          where o.state = 'paid' and lower(o.email) = lower(?)
+          order by o.paid_at desc, o.id, l.offer_id`,
+        args: [email],
+      });
+      return withLines(rows, buyerOrder);
+    },
 
     async moveOrders(from, to) {
       await db.execute({ sql: "update orders set email = ? where lower(email) = lower(?)", args: [to, from] });
