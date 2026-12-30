@@ -45,13 +45,11 @@ export function createSessionReaders(
       if (result === "created") {
         console.log("[AUTH] HEAL: userProfile created on demand.", {
           authId: user.id,
-          email: user.email,
         });
       }
     } catch (error) {
       console.error("[AUTH] HEAL FAILED: could not create userProfile on demand.", {
         authId: user.id,
-        email: user.email,
         error: error instanceof Error ? error.message : String(error),
       });
       // Do NOT throw — auth must not be blocked by Sanity availability.

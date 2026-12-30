@@ -11,6 +11,8 @@ import {
   sendVerificationEmail,
   sendResetPasswordEmail,
   sendDeleteAccountVerification,
+  sendAccountExists,
+  sendSecurityNotice,
 } from './adapters/resend/authEmails';
 
 const profiles: UserProfiles = {
@@ -24,12 +26,16 @@ const orders: OrderLifecycle = {
   anonymizeUserOrders,
   hasOpenOrders,
   mergeGuestOrders,
+  // Loaded only when an email changes, so asking who is signed in does not start the checkout's code.
+  moveOrders: async (from, to) => (await import('@/features/checkout/server')).moveOrders(from, to),
 };
 
 const emails: AuthEmails = {
   sendVerificationEmail,
   sendResetPasswordEmail,
   sendDeleteAccountVerification,
+  sendAccountExists,
+  sendSecurityNotice,
 };
 
 const auth = createAuth({ profiles, orders, emails });
@@ -41,3 +47,4 @@ export const getSignInRecord = createSignInRecordReader(auth);
 const { getSession, requireSession, verifySession, getSignInFacts } = createSessionReaders(auth, profiles);
 export { getSession, requireSession, verifySession, getSignInFacts };
 export { isGoogleAuthEnabled } from './adapters/better-auth/providers';
+export { NAME_MAX_LENGTH } from './core/definitions/nameLimit';

@@ -62,6 +62,10 @@ export const paidOrders = (sinceMs: number) => ports.store.paidOrders(sinceMs);
 export const addUnits = (offerId: string, n: number) => ports.store.addUnits(offerId, n);
 export const productExists = async (id: string) => (await catalog.prices([id])).some((p) => p.id === id);
 
+// For the account pages (account slice) and a confirmed change of email (auth slice).
+export const ordersOf = (email: string) => ports.store.ordersOf(email);
+export const moveOrders = (from: string, to: string) => ports.store.moveOrders(from, to);
+
 export const checkoutPay = (body: unknown, ip: string | null) =>
   checkoutPayCmd(
     {

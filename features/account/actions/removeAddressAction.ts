@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { requireSession } from "@/features/auth/server";
 import { getProfileIdByAuthId, removeProfileAddress } from "@/features/profile/server";
 import { isValidAddressKey } from "@/features/account/core/rules/addressInput";
@@ -15,5 +16,6 @@ export async function removeAddressAction(addressKey: string) {
 
   await removeProfileAddress(profile._id, addressKey);
 
+  revalidatePath("/account/addresses");
   return { success: true };
 }

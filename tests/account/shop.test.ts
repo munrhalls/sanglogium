@@ -7,6 +7,7 @@
 // database.
 
 import { outbox, mailsTo, linksIn } from './stand-ins/email.mjs'
+import { openStore } from './stand-ins/checkout.mjs'
 import { proofDb, rows } from './stand-ins/database.mjs'
 import { requestScope } from './stand-ins/request.mjs'
 import { put, selfCheck } from './stand-ins/sanity.mjs'
@@ -27,6 +28,7 @@ export function boot() {
   booted ??= (async () => {
     const problem = await selfCheck()
     if (problem) broken(`the stand-in Sanity does not keep Sanity's rules: ${problem}`)
+    openStore((await import('@/features/checkout/adapters/turso/store')).createStore)
     const { createAuth } = await import('@/features/auth/adapters/better-auth/auth')
     const { getMigrations } = await import('better-auth/db/migration')
     const unused = async () => broken('the table-making copy of the sign-in code was used')
@@ -139,10 +141,13 @@ export function linkFor(address, subjectPart) {
   return linksIn(mail)[0] ?? null
 }
 
-// The verify page sends the token from the link to this address (features/auth/ui/VerifyEmailForm.tsx).
+// Where the sign-up screen asks its verification link to end (features/auth/core/definitions/afterVerifying.ts).
+const AFTER_VERIFYING = '/sign-in?verified=true&merge=1'
+
+// The verify page sends the token and the return address from the link to this address (features/auth/ui/VerifyEmailForm.tsx).
 export async function openVerifyLink(browser, link) {
-  const token = new URL(link).searchParams.get('token')
-  return browser.send('/verify-email', { method: 'GET', origin: null, query: { token, callbackURL: '/sign-in?verified=true&merge=1' } })
+  const { searchParams } = new URL(link)
+  return browser.send('/verify-email', { method: 'GET', origin: null, query: { token: searchParams.get('token'), callbackURL: searchParams.get('callbackURL') ?? AFTER_VERIFYING } })
 }
 
 export function verified(answer) {
@@ -156,7 +161,7 @@ export async function customer(name, { verify = true, signIn = true } = {}) {
   const browser = new Browser(name)
   browser.email = `${name}@example.com`
   browser.password = `${name}-password-1`
-  const signUp = await browser.send('/sign-up/email', { body: { name: capital(name), email: browser.email, password: browser.password } })
+  const signUp = await browser.send('/sign-up/email', { body: { name: capital(name), email: browser.email, password: browser.password, callbackURL: AFTER_VERIFYING } })
   if (signUp.status !== 200) broken(`${capital(name)} could not sign up: ${signUp.status}`)
   if (verify) {
     const link = linkFor(browser.email, 'Verify')
@@ -242,7 +247,7 @@ export async function turnOnTwoFactor(browser) {
 
 // What the delete button sends (features/account/ui/DangerZoneSection.tsx), then the link it emails.
 export async function askToDelete(browser) {
-  const asked = await browser.send('/delete-user', { body: { password: browser.password } })
+  const asked = await browser.send('/delete-user', { body: { password: browser.password, callbackURL: '/sign-in?notice=deleted' } })
   return { asked, link: asked.status === 200 ? linkFor(browser.email, 'deletion') : null }
 }
 
@@ -285,10 +290,10 @@ export async function prove(question, safe, check) {
 
 // Opens a page of the account area as this browser would: the page's own code runs
 // inside the browser's request and returns what it would show, or where it sent the browser.
-export async function openPage(browser, page, params = {}) {
+export async function openPage(browser, page, params = {}, query = {}) {
   const mod = await import(`@/app/(store)/account/${page}/page`)
   try {
-    const element = await browser.as(() => mod.default({ params: Promise.resolve(params), searchParams: Promise.resolve({}) }))
+    const element = await browser.as(() => mod.default({ params: Promise.resolve(params), searchParams: Promise.resolve(query) }))
     return { element }
   } catch (error) {
     if (error?.redirectTo) return { redirect: error.redirectTo }
@@ -359,9 +364,14 @@ export async function signInContext() {
 // The screen's own code runs: its clicks call the real sign-in client, whose requests
 // are answered by the shop's route with this browser's cookies. Every place the screen
 // sends the browser (a link assignment or a router push) is recorded in `went`.
+// `browser.offline = true` cuts its connection.
 let screenOwner = null
+const unreachable = () => { throw new TypeError('Failed to fetch') }
+// A browser on the shop's address gets no answer from the address the shop was built with.
+answerNetwork((url) => url.startsWith(process.env.NEXT_PUBLIC_BASE_URL), unreachable)
 answerNetwork((url) => url.startsWith(`${SHOP}/api/auth/`), async (input, init) => {
   if (!screenOwner) broken('a screen asked the shop with no browser open')
+  if (screenOwner.offline) unreachable()
   await boot()
   const request = new Request(input, init)
   const headers = screenOwner.requestHeaders()
@@ -446,4 +456,25 @@ export async function showScreen(browser, { path = '/account', load }) {
     text: () => win.document.body.textContent,
     close: () => { root.unmount(); screenOwner = null },
   }
+}
+
+// The sign-in page, opened at `path`.
+export function showSignIn(browser, path = '/sign-in') {
+  return showScreen(browser, {
+    path,
+    load: async () => {
+      const { createElement } = await import('react')
+      const { default: SignInForm } = await import('@/features/auth/ui/SignInForm')
+      return createElement(SignInForm, { googleEnabled: true })
+    },
+  })
+}
+
+// The account page: its own server code runs as this browser, then its screen is shown.
+export function showAccount(browser, path = '/account') {
+  const query = Object.fromEntries(new URL(path, SHOP).searchParams)
+  return showScreen(browser, {
+    path,
+    load: async () => (await openPage(browser, '.', {}, query)).element ?? broken('the account page did not open'),
+  })
 }

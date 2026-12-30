@@ -51,6 +51,8 @@ export type Store = {
   orderSummariesByPi(ids: string[]): Promise<Map<string, Pick<OrderView, "state" | "totalGrosz">>>
   endedHolds(now: number): Promise<string[]>
   paidOrders(since: number): Promise<PaidOrder[]>
+  ordersOf(email: string): Promise<PaidOrder[]>         // every order paid with this email, newest first
+  moveOrders(from: string, to: string): Promise<void>   // a customer's confirmed email changed
   checks(expectedCharges?: ReadonlyMap<string, string>): Promise<string[]>
 }
 export type Bank = {

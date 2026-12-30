@@ -29,6 +29,10 @@ export function all(type) {
   return [...docs.values()].filter((doc) => !type || doc._type === type).map((doc) => structuredClone(doc))
 }
 
+// What anyone without a key can read: our dataset is public, and Sanity then hides only documents whose id has a dot
+// (sanity.io/docs/content-lake/ids).
+export const strangerReads = (query) => run(query, {}, new Map([...docs].filter(([id]) => !id.includes('.'))))
+
 function stamp(doc) {
   const now = new Date().toISOString()
   return { ...doc, _rev: randomUUID(), _createdAt: doc._createdAt ?? now, _updatedAt: now }
@@ -108,8 +112,12 @@ export const backendClient = {
   transaction(operations) {
     return new Transaction(operations, backendClient)
   },
-  async mutate(mutations) {
+  async mutate(mutations, { returnDocuments = false, returnFirst = false } = {}) {
     const results = await apply(normalize(mutations))
+    if (returnDocuments) {
+      const changed = results.map((r) => structuredClone(docs.get(r.id)))
+      return returnFirst ? changed[0] : changed
+    }
     return { transactionId: randomUUID(), results, documentIds: results.map((r) => r.id) }
   },
   async create(doc) {

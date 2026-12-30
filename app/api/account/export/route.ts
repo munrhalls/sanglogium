@@ -8,7 +8,7 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const [accountData, signInRecord] = await Promise.all([getAccountExport(session.userId), getSignInRecord()]);
+  const [accountData, signInRecord] = await Promise.all([getAccountExport(session.user), getSignInRecord()]);
   const exportData = {
     ...accountData,
     signIn: {
