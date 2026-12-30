@@ -39,6 +39,7 @@ export async function runHousekeeping(
     }
   }
 
+  const paidCharges = new Map<string, string>();
   for (const p of await scan("succeededSince", () => ports.bank.succeededSince(since))) {
     try {
       const linked = await ports.store.orderByPi(p.id);
@@ -49,6 +50,7 @@ export async function runHousekeeping(
       const order = linked ?? (await ports.store.orderView(p.metadata.order_id));
       if (order && !matchesOrder(p, order)) throw new Error("payment and order disagree " + p.id);
       if (!hasMatchingCharge(p, order?.totalGrosz ?? p.amount)) throw new Error("invalid charge " + p.id);
+      if (order?.state === "paid") paidCharges.set(order.id, p.charge.id);
       if (!order) {
         const copy = readPaymentCopy(p.metadata);
         if (!p.shipping || !p.receiptEmail || !copy || copy.total !== p.amount) {
@@ -111,7 +113,7 @@ export async function runHousekeeping(
     for (const id of held) if (overdue.has(id)) findings.push("held " + id);
   }
 
-  for (const line of await scan("checks", () => ports.store.checks())) findings.push(line);
+  for (const line of await scan("checks", () => ports.store.checks(paidCharges))) findings.push(line);
 
   return { status: findings.length > 0 ? 500 : 200, findings };
 }
