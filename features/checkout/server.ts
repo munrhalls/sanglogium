@@ -8,6 +8,7 @@ import { getCheckoutSession } from './adapters/iron-session/checkoutSession';
 import { getPaymentProducts } from './adapters/sanity/getPaymentProducts';
 import { getProductsByIds } from './adapters/sanity/getProductsByIds';
 import { catalog } from './adapters/sanity/catalog';
+import { orderPaidEmail } from './adapters/resend/orderPaidEmail';
 import { createStore } from './adapters/turso/store';
 import { createBank } from './adapters/stripe/bank';
 import { stripe } from './adapters/stripe/client';
@@ -21,6 +22,7 @@ import { checkoutPay as checkoutPayCmd } from './commands/checkoutPay';
 import { handleStripeEvent } from './commands/handleStripeEvent';
 import { sweepCheckout } from './commands/sweepCheckout';
 import { syncOrder } from './commands/syncOrder';
+import { withPaidEmail } from './commands/withPaidEmail';
 import { withStockCounts } from './commands/withStockCounts';
 import type { CheckoutCatalog, CheckoutSessions, Db, Ports, ShippingRates } from './core/ports';
 import type { CheckoutSession, StockCounts } from './core/types/checkoutTypes';
@@ -36,7 +38,7 @@ const db: Db = {
 const stockCounts: StockCounts = { set: setStockCounts, read: readStockCounts, revisions: readStockRevisions };
 
 const ports: Ports = {
-  store: withStockCounts({ stockCounts }, createStore(db)),
+  store: withPaidEmail(orderPaidEmail, withStockCounts({ stockCounts }, createStore(db))),
   bank: createBank(stripe, process.env.STRIPE_WEBHOOK_SECRET ?? ''),
   catalog,
   clock: { now: () => Date.now() },

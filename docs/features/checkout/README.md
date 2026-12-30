@@ -29,6 +29,7 @@ flowchart LR
 - `getReceipt` in `server.ts` serves the success page.
 - Store: `adapters/turso/store.ts` over `schema.sql` and `shipments.sql`, the only writer of orders, stock and money (`DATABASE_URL`, `TURSO_AUTH_TOKEN`).
 - Stock counts: after a sale, a rebuilt order or added units, `server.ts` writes the unsold count to the Sanity product (`stock`, `reservedStock` = 0) through `features/products/server.ts`; the daily sweep rewrites any that differ. Both fields are read-only in the Studio.
+- Order email: when an order turns paid, `withPaidEmail` sends the buyer its lines, total and address through Resend, once; a failed email is logged and never fails the payment. An order rebuilt after a restore sends none.
 - Environment: `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `CHECKOUT_SECRET`, `CRON_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`.
 ## Set up once (before the first live purchase)
 1. Schema: run `features/checkout/adapters/turso/schema.sql` once on the database `DATABASE_URL` names (`turso db shell <database> < features/checkout/adapters/turso/schema.sql`); a second run fails on purpose. Then run `shipments.sql` from the same folder the same way; a database made before it needs only that file.
