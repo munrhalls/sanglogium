@@ -5,10 +5,12 @@ import { createStore } from '@/features/checkout/adapters/turso/store'
 import { pay } from '@/features/checkout/commands/pay'
 import { syncOrder } from '@/features/checkout/commands/syncOrder'
 import { releaseOrder } from '@/features/checkout/commands/releaseOrder'
-import { paymentRecovery } from '@/features/checkout/core/rules/payRefusal'
+import { paymentRecovery, payRefusalSentence, startsFromBasket } from '@/features/checkout/core/rules/payRefusal'
 
 const PAID_WARNING = 'This order is already paid. Please don’t pay again. Contact support if you can’t open your receipt.'
 const PROCESSING_WARNING = "Your payment is still processing. Wait a few minutes and don't pay again. If it is still pending, contact support."
+const HELD_NO_DEADLINE = 'An item is still reserved. Check availability again later or choose another item.'
+const fmt = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
 
 // Proofs 3–7 (docs/features/checkout/proofs.md). Each test starts from a fresh world.
 
@@ -370,4 +372,52 @@ test('a Pay blocked by a paid order after the hold ended is refused sold; the pa
   const r = await pay(w.ports, payInput(buyerTwo, { 'proof-amp': 1 }, 102500))
   assert.equal(r.ok ? 'ok' : r.reason, 'sold')
   assert.equal(await stateOf(w, o1.orderId), 'paid')
+})
+
+// Held guidance: a fixed clock, no store.
+
+const NOW = Date.UTC(2026, 11, 30, 12, 0, 0)
+
+test('a held refusal with a deadline still in the future names that time with the reserved guidance', () => {
+  const until = NOW + 90 * 1000
+  assert.equal(payRefusalSentence({ ok: false, reason: 'held', heldUntil: until }, NOW), `An item is reserved. Check availability again after ${fmt(until)}, or choose another item.`)
+})
+
+test('a held refusal whose deadline is exactly now is treated as elapsed', () => {
+  assert.equal(payRefusalSentence({ ok: false, reason: 'held', heldUntil: NOW }, NOW), HELD_NO_DEADLINE)
+})
+
+test('a held refusal whose deadline has passed gives the no-deadline guidance, never a time', () => {
+  assert.equal(payRefusalSentence({ ok: false, reason: 'held', heldUntil: NOW - 1 }, NOW), HELD_NO_DEADLINE)
+})
+
+test('a held refusal with a missing, invalid, nonfinite or out-of-range deadline gives the no-deadline guidance, never epoch zero', () => {
+  for (const heldUntil of [undefined, 0, NaN, Infinity, -Infinity, 8.64e15 + 1, 1e20]) {
+    assert.equal(payRefusalSentence({ ok: false, reason: 'held', heldUntil }, NOW), HELD_NO_DEADLINE)
+  }
+})
+
+test('an unknown offer refusal gives review guidance, not a retry', () => {
+  assert.equal(
+    payRefusalSentence({ ok: false, reason: 'unknown_offer' }, NOW),
+    'An item in your basket is not recognized. Review your basket, remove the unavailable item, then check out again.',
+  )
+})
+
+test('held and unknown offer refusals start from the basket; a refusal that is not basket-fixable does not', () => {
+  assert.equal(startsFromBasket({ ok: false, reason: 'held' }), true)
+  assert.equal(startsFromBasket({ ok: false, reason: 'unknown_offer' }), true)
+  assert.equal(startsFromBasket({ ok: false, reason: 'bot' }), false)
+  assert.equal(startsFromBasket({ ok: false, reason: 'processing' }), false)
+})
+
+test('a real overdue hold, still processing, makes buyer two see held with the no-deadline guidance', async () => {
+  const w = await world(createStore)
+  const o1 = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.ok(o1.ok)
+  w.bank.process((await w.store.orderView(o1.orderId)).stripePi)
+  w.clock.advance(16 * MIN)
+  const r = await pay(w.ports, payInput(buyerTwo, { 'proof-amp': 1 }, 102500))
+  assert.equal(r.ok ? 'ok' : r.reason, 'held')
+  assert.equal(r.ok ? null : payRefusalSentence(r, r.ok ? 0 : (r.heldUntil ?? 0) + 1), HELD_NO_DEADLINE)
 })
