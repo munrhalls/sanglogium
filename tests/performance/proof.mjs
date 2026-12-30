@@ -196,9 +196,10 @@ const EXACT_CHECKS = {
   "helpers-after-paint": async (base) => {
     const hits = [];
     for (const p of await allPages(base)) for (const s of p.scripts) if (/speed-insights|\/[0-9a-f]{16}\/script\.js/.test(s.url)) hits.push(short(s.url));
-    const src = fs.readFileSync(path.join(root, "platform/analytics/WebVitals.tsx"), "utf8");
-    const inEffect = /useEffect\(\(\) => \{[\s\S]*onLCP\(/.test(src);
-    return { yes: !hits.length && inEffect, evidence: `Speed Insights in the page head: ${hits.length ? hits.join(", ") : "no"}; speed reporter starts inside a React effect (after first paint): ${inEffect ? "yes" : "no"}` };
+    // The speed reporter is gone from the shop; if one comes back in this file, it must start after the first paint.
+    const file = path.join(root, "platform/analytics/WebVitals.tsx");
+    const reporter = !fs.existsSync(file) ? "none" : /useEffect\(\(\) => \{[\s\S]*onLCP\(/.test(fs.readFileSync(file, "utf8")) ? "inside a React effect (after first paint)" : "before the first paint";
+    return { yes: !hits.length && reporter !== "before the first paint", evidence: `Speed Insights in the page head: ${hits.length ? hits.join(", ") : "no"}; speed reporter: ${reporter}` };
   },
   "google-analytics-timing": async (base) => {
     const hits = [];
