@@ -94,6 +94,17 @@ const createFallbackStorage = () => {
 const storageKey = "basket-storage";
 const basketStorage = createFallbackStorage();
 
+// A save that is not JSON counts as no save; otherwise the basket page would load forever.
+function readableBasket(name: string) {
+  const raw = basketStorage.getItem(name);
+  try {
+    JSON.parse(raw ?? "null");
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
 function matchesPurchase(items: BasketItem[], paid: BasketItem[]) {
   const remaining = new Map<string, number>();
   for (const { productId, quantity } of paid) {
@@ -197,15 +208,15 @@ const useBasketStore = create<BasketStore>()(
     }),
     {
       name: storageKey,
-      storage: createJSONStorage(() => basketStorage),
+      storage: createJSONStorage(() => ({ ...basketStorage, getItem: readableBasket })),
+      // Checked before any page sees it: damaged lines are dropped, good ones stay.
+      merge: (saved, current) => {
+        const items: unknown = (saved as Partial<BasketState> | undefined)?.items;
+        return { ...current, items: Array.isArray(items) ? items.filter(isBasketItem) : [] };
+      },
       onRehydrateStorage: () => (state) => {
         // Set hydration flag to prevent hydration errors in Next.js SSR
         state?.setHasHydrated(true);
-        // Hydration validation: anything unexpected in storage resets the basket to empty.
-        if (state && !(Array.isArray(state.items) && state.items.every(isBasketItem))) {
-          console.error("Invalid basket state from storage, resetting to empty.");
-          state.items = [];
-        }
       },
       partialize: (state) => ({
         items: state.items,
