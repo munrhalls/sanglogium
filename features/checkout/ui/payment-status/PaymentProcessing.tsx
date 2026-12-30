@@ -13,10 +13,10 @@ export default function PaymentProcessing({ paymentIntentId }: { paymentIntentId
           <p className="type-body text-text-caption">
             Please don’t pay again. Check the status here in a few minutes. If it’s still pending, contact support with this reference.
           </p>
-          <code className="block font-mono type-caption text-brand-400 bg-surface-elevated rounded-md px-3 py-2">
+          <code className="block min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere] select-all font-mono type-caption text-brand-400 bg-surface-elevated rounded-md px-3 py-2">
             {paymentIntentId}
           </code>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-3 min-w-0 max-w-full">
             <RefreshButton />
             <a href="/contact" className="btn-secondary px-6 py-2.5">Contact support</a>
           </div>
