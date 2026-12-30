@@ -91,6 +91,8 @@ const nextConfig: NextConfig = {
         source: "/(.*)",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
+          // After one visit the browser itself never uses plain http here. This host only, for 180 days.
+          { key: "Strict-Transport-Security", value: "max-age=15552000" },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "X-XSS-Protection", value: "1; mode=block" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
