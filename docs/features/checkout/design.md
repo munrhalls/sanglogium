@@ -320,9 +320,12 @@ export type Payment = {
 export type MoneyMove = { paymentId: string; kind: "refund" | "refund_failed" | "dispute"; amount: number; stripeId: string; at: number }   // at: epoch seconds
 export type Line = { offerId: string; qty: number; title: string; unitGrosz: number }
 export type OrderView = { id: string; state: OrderState; idemKey: string | null; stripePi: string | null; totalGrosz: number; holdUntil: number; lines: Line[] }
-export type PaidOrder = {
-  id: string; paymentId: string | null; paidAt: number; totalGrosz: number; refundedGrosz: number; disputedGrosz: number
+export type BuyerOrder = {   // as its buyer sees it
+  id: string; paidAt: number; totalGrosz: number
   email: string; name: string; phone: string; shipTo: ShipTo; shipMethod: string; lines: Line[]
+}
+export type PaidOrder = BuyerOrder & {   // with what the owner works on
+  paymentId: string | null; refundedGrosz: number; disputedGrosz: number
   sent: { tracking: string; at: number; emailed: boolean } | null
 }
 export type ReserveRefusal = "key_reused" | "paid_already" | "too_many_units" | "total_changed" | "too_many_holds" | "unknown_offer" | "sold" | "held"

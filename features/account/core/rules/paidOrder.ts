@@ -1,12 +1,12 @@
-import type { PaidOrder } from "@/features/checkout";
+import type { BuyerOrder } from "@/features/checkout";
 import type { OrderDetail, UserOrderSummary } from "@/features/account/core/types/accountTypes";
 
 // An order paid at checkout, in the shape the order pages show.
 
 // The same short number the confirmation page and the shop's owner see.
-export const orderNumberOf = (order: PaidOrder): string => order.id.slice(0, 8);
+export const orderNumberOf = (order: BuyerOrder): string => order.id.slice(0, 8);
 
-export function toOrderSummary(order: PaidOrder): UserOrderSummary {
+export function toOrderSummary(order: BuyerOrder): UserOrderSummary {
   return {
     orderNumber: orderNumberOf(order),
     status: "paid",
@@ -15,7 +15,7 @@ export function toOrderSummary(order: PaidOrder): UserOrderSummary {
   };
 }
 
-export function toOrderDetail(order: PaidOrder): OrderDetail {
+export function toOrderDetail(order: BuyerOrder): OrderDetail {
   const subtotal = order.lines.reduce((sum, line) => sum + line.unitGrosz * line.qty, 0);
   const { street, streetNumber, postalCode, city, regionCode } = order.shipTo;
   return {

@@ -1,4 +1,4 @@
-import type { PaidOrder } from "@/features/checkout";
+import type { BuyerOrder } from "@/features/checkout";
 import type {
   AccountSummary,
   MergedGuestOrderCountParams,
@@ -26,6 +26,6 @@ export type OrderHistoryPorts = {
   countMergedGuestOrders: (
     params: MergedGuestOrderCountParams,
   ) => Promise<number>;
-  ordersOf: (email: string) => Promise<PaidOrder[]>;
+  ordersOf: (email: string) => Promise<BuyerOrder[]>;
 };
 
