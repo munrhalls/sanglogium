@@ -252,9 +252,9 @@ export class Stripe {
 // ---- The checkout's store -----------------------------------------------------
 // The store holds no order here: every order in this proof is an old Sanity one.
 
-export async function orderForPayment(_paymentId) {
-  calls.push({ system: 'store', method: 'orderForPayment' })
-  return null
+export async function ordersForPayments(_ids) {
+  calls.push({ system: 'store', method: 'ordersForPayments' })
+  return new Map()
 }
 
 export async function paidOrders(_sinceMs) {

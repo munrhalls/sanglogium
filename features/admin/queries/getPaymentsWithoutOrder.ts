@@ -13,23 +13,17 @@ export async function getPaymentsWithoutOrder(
   const createdSince = Math.floor(now / 1000) - 30 * 24 * 60 * 60
   const payments = await ports.listSucceededPayments(createdSince)
   if (payments.length === 0) return []
-  const orderedIds = await ports.findOrderedPaymentIds(payments.map((p) => p.id))
-  const notInSanity = payments.filter((p) => !orderedIds.includes(p.id))
-  const stored = await Promise.all(notInSanity.map((p) => ports.orderForPayment(p.id)))
+  const orderedIds = new Set(await ports.findOrderedPaymentIds(payments.map((p) => p.id)))
+  const notInSanity = payments.filter((p) => !orderedIds.has(p.id))
+  const stored = await ports.ordersForPayments(notInSanity.map((p) => p.id))
   return notInSanity
-    .flatMap((p, i) => {
-      const order = stored[i]
+    .flatMap<{ p: (typeof payments)[number]; orderState: PaymentWithoutOrder['orderState']; expectedGrosz?: number }>((p) => {
+      const order = stored.get(p.id)
       if (order?.state === 'paid') {
         if (p.currency === 'pln' && p.amount === order.totalGrosz) return []
-        const mismatch: { p: typeof p; orderState: PaymentWithoutOrder['orderState']; expectedGrosz?: number } = {
-          p,
-          orderState: 'mismatch',
-          expectedGrosz: order.totalGrosz,
-        }
-        return [mismatch]
+        return [{ p, orderState: 'mismatch', expectedGrosz: order.totalGrosz }]
       }
-      const orderState: PaymentWithoutOrder['orderState'] = order?.state ?? 'missing'
-      return [{ p, orderState }]
+      return [{ p, orderState: order?.state ?? 'missing' }]
     })
     .sort((a, b) => b.p.created - a.p.created)
     .map(({ p, orderState, expectedGrosz }) => ({

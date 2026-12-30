@@ -175,3 +175,23 @@ test('each money movement is recorded once as its hand-written row, the sum is 1
   await assert.rejects(w.store.recordMoney('00000000-0000-4000-8000-00000000dead', 'refund', -100, 're_orphan', w.clock.now()), /unknown_order/)
   assert.deepEqual(await money(w), ledger)
 })
+
+test('orderSummariesByPi: no IDs cost no query; 200 unknown IDs, a real one and its duplicate cost 3 chunked queries and return only the real order, which follows its payment to paid', async () => {
+  const w = await world(createStore)
+  const { orderId, P } = await payAmp(w)
+
+  const beforeEmpty = w.statements()
+  assert.equal((await w.store.orderSummariesByPi([])).size, 0)
+  assert.equal(w.statements() - beforeEmpty, 0)
+
+  const unknown = Array.from({ length: 200 }, (_, i) => `pi_unknown_${i}`)
+  const beforeBatch = w.statements()
+  const summaries = await w.store.orderSummariesByPi([...unknown, P, P])
+  assert.equal(w.statements() - beforeBatch, 3)
+  assert.deepEqual([...summaries], [[P, { state: 'awaiting_payment', totalGrosz: 102500 }]])
+
+  w.bank.succeed(P)
+  await syncOrder(w.ports, P)
+  assert.deepEqual([...(await w.store.orderSummariesByPi([P]))], [[P, { state: 'paid', totalGrosz: 102500 }]])
+  assert.equal(await state(w, orderId), 'paid')
+})
