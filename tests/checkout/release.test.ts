@@ -134,6 +134,28 @@ test('a release that loses the expiry race to a paid order reports paid and its 
   assert.equal((await w.sql("select free from offers where id = 'proof-amp'", []))[0].free, 0)
 })
 
+test('a release whose succeeded payment drifts before sync holds, not paid; the order stays awaiting and its unit held', async () => {
+  for (const change of [{ metadata: {} }, { status: 'processing' }]) {
+    const w = await world(createStore)
+    const paid = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+    assert.equal(paid.ok, true)
+    const O = paid.orderId
+    w.bank.succeed((await w.store.orderView(O)).stripePi)
+    w.bank.cancelPayment = async () => { throw new Error('bank cut') }
+    const read = w.bank.readPayment.bind(w.bank)
+    let drifted = false
+    w.bank.readPayment = async (id) => {
+      const p = await read(id)
+      if (drifted) return { ...p, ...change }
+      if (p.status === 'succeeded') drifted = true
+      return p
+    }
+    assert.equal(await releaseOrder(w.ports, O), 'held')
+    assert.equal((await w.store.orderView(O)).state, 'awaiting_payment')
+    assert.equal((await w.sql("select free from offers where id = 'proof-amp'", []))[0].free, 0)
+  }
+})
+
 test('a failed create leaves its order expired and its unit free, with no release', async () => {
   const w = await world(createStore)
   w.bank.dark()
