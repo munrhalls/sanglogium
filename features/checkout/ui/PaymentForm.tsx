@@ -84,6 +84,10 @@ const cardOnly: StripePaymentElementOptions = {
 };
 
 const PROCESSING_NOTICE = "Your payment is still processing. Wait a few minutes and don't pay again. If it is still pending, contact support.";
+const UNKNOWN_STATUS = "Payment status is unknown. Please don’t pay again. Check the status in this tab.";
+
+const successUrl = (paymentIntentId: string) =>
+  `/checkout/success?payment_intent=${encodeURIComponent(paymentIntentId)}`;
 
 interface PaymentFormProps {
   grandTotal: number;
@@ -108,7 +112,7 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
   }, []);
 
   const handlePay = async () => {
-    if (!stripe || !elements) return;
+    if (!stripe || !elements || isLoading || stillProcessing) return;
 
     setIsLoading(true);
     setRefusal(null);
@@ -121,7 +125,7 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
       if (unconfirmed) {
         const { paymentIntent } = await stripe.retrievePaymentIntent(unconfirmed);
         if (!paymentIntent) {
-          setRefusal({ text: "Payment status is still unknown. Check your connection and check again." });
+          setRefusal({ text: UNKNOWN_STATUS });
           return;
         }
         if (paymentIntent.status === "requires_payment_method" ||
@@ -131,7 +135,7 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
           setRefusal({ text: "Payment is incomplete. Review your card details and continue in this tab." });
           return;
         }
-        window.location.assign(`/checkout/success?payment_intent=${paymentIntent.id}`);
+        window.location.assign(successUrl(paymentIntent.id));
         leaving = true;
         return;
       }
@@ -167,15 +171,15 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
       });
       const answer = (await response.json()) as PayResponse;
       if (!answer.ok) {
-        // Already paid: show that receipt.
-        if (answer.reason === "paid_already" && answer.paymentId) {
-          leaving = true;
-          window.location.assign(`/checkout/success?payment_intent=${answer.paymentId}`);
-          return;
-        }
-        if (answer.reason === "processing" && answer.paymentId) {
-          window.location.assign(`/checkout/success?payment_intent=${encodeURIComponent(answer.paymentId)}`);
-          leaving = true;
+        // Already paid or still processing with a known payment: show that result.
+        if ((answer.reason === "paid_already" || answer.reason === "processing") && answer.paymentId) {
+          try {
+            window.location.assign(successUrl(answer.paymentId));
+            leaving = true;
+          } catch {
+            setStillProcessing(true);
+            setRefusal({ text: "We couldn't open your payment result. It may already have gone through, so don't pay again. Contact support in the new tab." });
+          }
           return;
         }
         if (answer.reason === "processing") {
@@ -214,19 +218,19 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
       if (confirmError) {
         if (confirmError.type === "api_connection_error" || confirmError.type === "api_error") {
           setUnconfirmed(confirming);
-          setRefusal({ text: "We lost the payment response. Check its status before paying again." });
+          setRefusal({ text: UNKNOWN_STATUS });
           return;
         }
         setRefusal({ text: confirmError.message ?? "A payment system error occurred. Please try again later." });
         return;
       }
 
-      window.location.assign(`/checkout/success?payment_intent=${paymentIntent.id}`);
+      window.location.assign(successUrl(paymentIntent.id));
       leaving = true;
     } catch {
       if (confirming) {
         setUnconfirmed(confirming);
-        setRefusal({ text: "We couldn't confirm the payment status. Check your connection and check again." });
+        setRefusal({ text: UNKNOWN_STATUS });
       } else {
         setRefusal({ text: "We couldn't reach checkout. Please try again in this tab." });
       }
@@ -240,7 +244,7 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
     ? (
       <span className="flex items-center justify-center gap-2">
         <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-700 border-t-transparent" />
-        Processing…
+        {unconfirmed ? "Checking payment status…" : "Processing…"}
       </span>
     )
     : `${isTestMode ? "Test payment" : "Pay"} · ${formatPrice(grandTotal)}`;
@@ -254,6 +258,14 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
             {" "}
             <a href="/basket" className="underline">
               Open your basket
+            </a>
+          </>
+        )}
+        {unconfirmed && (
+          <>
+            {" "}
+            <a href="/contact" target="_blank" rel="noopener noreferrer" className="underline">
+              Contact support (new tab)
             </a>
           </>
         )}
@@ -277,8 +289,8 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
         </div>
         {/* Form-card Pay button — hidden on mobile (sticky bar is primary CTA) */}
         {stillProcessing ? (
-          <a href="/contact" className="btn-cart-large w-full justify-center py-4 hidden lg-touch:block lg-desktop:block">
-            Contact support
+          <a href="/contact" target="_blank" rel="noopener noreferrer" className="btn-cart-large w-full justify-center py-4 hidden lg-touch:block lg-desktop:block">
+            Contact support (new tab)
           </a>
         ) : (
           <button
@@ -303,8 +315,8 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
       >
         {notice && <div className="mb-3">{notice}</div>}
         {stillProcessing ? (
-          <a href="/contact" className="btn-cart-large w-full justify-center py-4">
-            Contact support
+          <a href="/contact" target="_blank" rel="noopener noreferrer" className="btn-cart-large w-full justify-center py-4">
+            Contact support (new tab)
           </a>
         ) : (
           <button
