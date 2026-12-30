@@ -348,6 +348,59 @@ test('getReceipt for the session’s succeeded payment is succeeded with the rec
   assert.deepEqual(gotDown.receipt, receiptFor(s.orderId, 'proof-fuse'))
 })
 
+test('a receipt for a second payment with the same order metadata but another bank ID is verificationFailed', async () => {
+  const w: any = await world(createStore)
+  const s = session()
+  assert.equal((await checkout(w, s, body())).body.ok, true)
+  const pi = await piOf(w, s.orderId)
+  assert.equal(s.orderPaymentId, pi)
+  w.bank.succeed(pi)
+  const paid = w.bank.peek(pi)
+  const bank = { readPayment: async () => ({ ...paid, id: 'pi_other' }) }
+  assert.deepEqual(
+    await getReceipt({ sessions: { getCheckoutSession: async () => s }, bank, catalog: w.catalog }, pi),
+    { kind: 'verificationFailed' },
+  )
+  const completed = session({ orderId: null, completedOrderId: s.orderId, completedPaymentId: 'pi_saved_other' })
+  assert.deepEqual(
+    await getReceipt({ sessions: { getCheckoutSession: async () => completed }, bank: w.bank, catalog: w.catalog }, pi),
+    { kind: 'verificationFailed' },
+  )
+})
+
+test('a matching completed receipt still opens beside a new open order, and a session with no saved bank ID still opens', async () => {
+  const w: any = await world(createStore)
+  const s = session()
+  assert.equal((await checkout(w, s, body())).body.ok, true)
+  const pi = await piOf(w, s.orderId)
+  w.bank.succeed(pi)
+  const next = session({ orderId: randomUUID(), orderPaymentId: undefined, completedOrderId: s.orderId, completedPaymentId: pi })
+  const ports = { sessions: { getCheckoutSession: async () => next }, bank: w.bank, catalog: w.catalog }
+  const got = await getReceipt(ports, pi)
+  assert.equal(got.kind, 'succeeded')
+  assert.deepEqual(got.receipt, receiptFor(s.orderId, 'Proof Fuse'))
+  const legacy = session({ orderId: s.orderId, orderPaymentId: undefined })
+  assert.equal((await getReceipt({ sessions: { getCheckoutSession: async () => legacy }, bank: w.bank, catalog: w.catalog }, pi)).kind, 'succeeded')
+})
+
+test('getReceipt checks the approved total: consistent bank copy that disagrees with it is unexpected, for open and completed orders', async () => {
+  const w: any = await world(createStore)
+  const s = session()
+  assert.equal((await checkout(w, s, body())).body.ok, true)
+  const pi = await piOf(w, s.orderId)
+  w.bank.succeed(pi)
+  const open = { sessions: { getCheckoutSession: async () => s }, bank: w.bank, catalog: w.catalog }
+  s.orderTotal = 6500
+  assert.deepEqual(await getReceipt(open, pi), { kind: 'unexpected' })
+  s.orderTotal = 6499
+  assert.equal((await getReceipt(open, pi)).kind, 'succeeded')
+  const done = session({ orderId: randomUUID(), orderTotal: 1, completedOrderId: s.orderId, completedOrderTotal: 6500, completedPaymentId: pi })
+  const completed = { sessions: { getCheckoutSession: async () => done }, bank: w.bank, catalog: w.catalog }
+  assert.deepEqual(await getReceipt(completed, pi), { kind: 'unexpected' })
+  done.completedOrderTotal = 6499
+  assert.equal((await getReceipt(completed, pi)).kind, 'succeeded')
+})
+
 test('withStockCounts writes the unsold count after a markPaid that answered paid', async () => {
   const w: any = await world(createStore)
   const s = session()

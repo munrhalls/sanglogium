@@ -13,6 +13,12 @@ export async function runHousekeeping(
   }
   const now = ports.clock.now();
   const findings: string[] = [];
+  const failedPi = new Set<string>();
+  const failPi = (id: string) => {
+    if (failedPi.has(id)) return;
+    failedPi.add(id);
+    findings.push("failed " + id);
+  };
   const since = Math.floor(now / 1000) - 30 * 24 * 60 * 60;
 
   const scan = async <T>(label: string, read: () => Promise<T[]>): Promise<T[]> => {
@@ -33,14 +39,18 @@ export async function runHousekeeping(
     }
   }
 
+  const paidCharges = new Map<string, string>();
   for (const p of await scan("succeededSince", () => ports.bank.succeededSince(since))) {
-    if (!p.metadata.order_id) continue;
     try {
-      const order =
-        (await ports.store.orderByPi(p.id)) ??
-        (await ports.store.orderView(p.metadata.order_id));
+      const linked = await ports.store.orderByPi(p.id);
+      if (!p.metadata.order_id) {
+        if (linked) throw new Error("payment missing order reference " + p.id);
+        continue;
+      }
+      const order = linked ?? (await ports.store.orderView(p.metadata.order_id));
       if (order && !matchesOrder(p, order)) throw new Error("payment and order disagree " + p.id);
       if (!hasMatchingCharge(p, order?.totalGrosz ?? p.amount)) throw new Error("invalid charge " + p.id);
+      if (order?.state === "paid") paidCharges.set(order.id, p.charge.id);
       if (!order) {
         const copy = readPaymentCopy(p.metadata);
         if (!p.shipping || !p.receiptEmail || !copy || copy.total !== p.amount) {
@@ -80,10 +90,10 @@ export async function runHousekeeping(
         if (catalogDown) findings.push("catalog unavailable " + p.id);
         for (const s of short) findings.push("short " + s.offerId + " " + s.units);
       } else if (order.state !== "paid") {
-        await syncOrder(ports, p.id);
+        if (!(await syncOrder(ports, p.id))) failPi(p.id);
       }
     } catch {
-      findings.push("failed " + p.id);
+      failPi(p.id);
     }
   }
 
@@ -92,9 +102,9 @@ export async function runHousekeeping(
   ];
   for (const paymentId of paymentIds) {
     try {
-      await syncOrder(ports, paymentId);
+      if (!(await syncOrder(ports, paymentId)) && (await ports.store.orderByPi(paymentId))) failPi(paymentId);
     } catch {
-      findings.push("failed " + paymentId);
+      failPi(paymentId);
     }
   }
 
@@ -103,7 +113,7 @@ export async function runHousekeeping(
     for (const id of held) if (overdue.has(id)) findings.push("held " + id);
   }
 
-  for (const line of await scan("checks", () => ports.store.checks())) findings.push(line);
+  for (const line of await scan("checks", () => ports.store.checks(paidCharges))) findings.push(line);
 
   return { status: findings.length > 0 ? 500 : 200, findings };
 }

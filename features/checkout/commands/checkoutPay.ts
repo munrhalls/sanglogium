@@ -59,6 +59,7 @@ export async function checkoutPay(
     if (!result.ok) return { status: 200, body: result };
 
     session.orderId = result.orderId;
+    session.orderPaymentId = result.paymentId;
     session.orderRequestKey = request.requestKey;
     session.orderTotal = result.total;
     session.orderIdemKey = request.idemKey;

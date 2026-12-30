@@ -18,6 +18,9 @@ export async function finishCheckoutAction(orderId: string) {
   }
 
   session.completedOrderId = orderId;
+  session.completedPaymentId = session.orderPaymentId;
+  session.completedOrderTotal = session.orderTotal;
+  delete session.orderPaymentId;
   delete session.orderId;
   const clearBasket = Boolean(session.orderRequestKey && session.orderTotal && session.basket?.length &&
     session.orderRequestKey === await checkoutKey(session, session.orderTotal));

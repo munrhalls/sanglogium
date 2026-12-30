@@ -86,6 +86,26 @@ test('a foreign currency or inconsistent payment cannot rebuild an order or dedu
   }
 })
 
+test('a succeeded payment linked to a local order but missing its order reference is failed, and the order is left alone', async () => {
+  const w = await world(createStore)
+  const a = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.ok(a.ok)
+  const P = (await piOf(w, a.orderId)) ?? ''
+  const before = (await w.store.orderView(a.orderId))?.state
+  const heldBefore = await freeOf(w.sql, 'proof-amp')
+  const p = w.bank.peek(P)
+  const { order_id: _orderId, ...metadata } = p.metadata
+  w.bank.succeed(P)
+  w.bank.seed({ ...p, status: 'succeeded', charge: { id: 'ch_1', amount: 102500 }, metadata })
+
+  const r = await runHousekeeping(w.ports, CRON_AUTH)
+  assert.deepEqual(r, { status: 500, findings: ['failed ' + P] })
+  assert.equal((await w.store.orderView(a.orderId))?.state, before)
+  assert.notEqual((await w.store.orderView(a.orderId))?.state, 'paid')
+  assert.equal(await freeOf(w.sql, 'proof-amp'), heldBefore)
+  assert.deepEqual(await moneyRows(w.sql), [])
+})
+
 test('a lost order is rebuilt from Stripe as paid, with its line and charge row, and reported', async () => {
   const w = await world(createStore)
   w.bank.seed(lost('proof-cable:1:25000', 27500))
@@ -208,6 +228,29 @@ test('a stock count that no longer matches its holds and sales is reported', asy
   assert.deepEqual(r.findings, ['stock proof-fuse'])
 })
 
+test('a paid order whose Stripe charge ID differs from its ledger charge, at the same amount, is reported without any write, and clean once restored', async () => {
+  const w = await world(createStore)
+  const a = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.ok(a.ok)
+  const P = (await piOf(w, a.orderId)) ?? ''
+  w.bank.succeed(P)
+  await syncOrder(w.ports, P)
+  const original = w.bank.peek(P)
+  const ledgerBefore = await moneyRows(w.sql)
+  const stockBefore = await freeOf(w.sql, 'proof-amp')
+  w.bank.seed({ ...original, charge: { id: 'ch_other', amount: 102500 } })
+
+  const r = await runHousekeeping(w.ports, CRON_AUTH)
+  assert.deepEqual(r, { status: 500, findings: [`charge ${a.orderId}`] })
+  assert.equal((await w.store.orderView(a.orderId))?.state, 'paid')
+  assert.deepEqual(await moneyRows(w.sql), ledgerBefore)
+  assert.equal(await freeOf(w.sql, 'proof-amp'), stockBefore)
+
+  w.bank.seed(original)
+  assert.deepEqual(await runHousekeeping(w.ports, CRON_AUTH), { status: 200, findings: [] })
+  assert.deepEqual(await moneyRows(w.sql), ledgerBefore)
+})
+
 test('a second charge row for a paid order is reported', async () => {
   const w = await world(createStore)
   const a = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
@@ -325,6 +368,42 @@ test('when only the payment scan fails, a missed refund is still recorded and a 
   const r = await runHousekeeping(ports, CRON_AUTH)
   assert.equal(r.status, 500)
   assert.deepEqual(r.findings, ['failed succeededSince', 'stock proof-fuse'])
+  assert.deepEqual(await moneyRows(w.sql), [
+    { kind: 'charge', amount_grosz: 102500, stripe_id: 'ch_1' },
+    { kind: 'refund', amount_grosz: -10000, stripe_id: 're_9' },
+  ])
+})
+
+test('a payment that succeeds in the scan but reads as processing on the second lookup is failed once, leaves the ledger alone, and recovers on the next sweep', async () => {
+  const w = await world(createStore)
+  const a = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.ok(a.ok)
+  const P = (await piOf(w, a.orderId)) ?? ''
+  w.bank.succeed(P)
+  w.bank.addMove({ paymentId: P, kind: 'refund', amount: -10000, stripeId: 're_9', at: START / 1000 })
+  const before = (await w.store.orderView(a.orderId))?.state
+  const heldBefore = await freeOf(w.sql, 'proof-amp')
+  const ports = {
+    ...w.ports,
+    bank: {
+      ...w.ports.bank,
+      succeededSince: async (since: number) => {
+        const found = await w.bank.succeededSince(since)
+        w.bank.process(P)
+        return found
+      },
+    },
+  }
+
+  assert.deepEqual(await runHousekeeping(ports, CRON_AUTH), { status: 500, findings: ['failed ' + P] })
+  assert.equal((await w.store.orderView(a.orderId))?.state, before)
+  assert.notEqual((await w.store.orderView(a.orderId))?.state, 'paid')
+  assert.deepEqual(await moneyRows(w.sql), [])
+  assert.equal(await freeOf(w.sql, 'proof-amp'), heldBefore)
+
+  w.bank.succeed(P)
+  assert.deepEqual(await runHousekeeping(w.ports, CRON_AUTH), { status: 200, findings: [] })
+  assert.equal((await w.store.orderView(a.orderId))?.state, 'paid')
   assert.deepEqual(await moneyRows(w.sql), [
     { kind: 'charge', amount_grosz: 102500, stripe_id: 'ch_1' },
     { kind: 'refund', amount_grosz: -10000, stripe_id: 're_9' },

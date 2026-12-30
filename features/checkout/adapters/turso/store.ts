@@ -374,19 +374,30 @@ export function createStore(db: Db): Store {
       return [...orders.values()];
     },
 
-    async checks() {
+    async checks(expectedCharges) {
+      const expected = JSON.stringify(Object.fromEntries(expectedCharges ?? []));
       const charges = await db.execute({
-        sql: "select o.id from orders o where o.state = 'paid' and not (select count(*) = 1 and min(m.amount_grosz) = o.total_grosz from money m where m.order_id = o.id and m.kind = 'charge') order by o.id",
-        args: [],
+        sql: `with expected as (
+  select key as order_id, value as charge_id from json_each(?)
+)
+select o.id
+from orders o
+left join expected x on x.order_id = o.id
+left join money m on m.order_id = o.id and m.kind = 'charge'
+where o.state = 'paid'
+group by o.id, o.total_grosz, x.charge_id
+having count(m.stripe_id) <> 1
+  or min(m.amount_grosz) <> o.total_grosz
+  or (x.charge_id is not null and min(m.stripe_id) is not x.charge_id)
+order by o.id`,
+        args: [expected],
       });
       const stock = await db.execute({
         sql: "select f.id from offers f where f.received <> f.free + coalesce((select sum(l.qty) from order_lines l join orders o on o.id = l.order_id where l.offer_id = f.id and o.state in ('awaiting_payment', 'paid')), 0) order by f.id",
         args: [],
       });
-      return [
-        ...charges.rows.map((row) => `charge ${String(row.id)}`),
-        ...stock.rows.map((row) => `stock ${String(row.id)}`),
-      ];
+      const badCharges = charges.rows.map((row) => `charge ${String(row.id)}`);
+      return [...badCharges, ...stock.rows.map((row) => `stock ${String(row.id)}`)];
     },
   };
 }

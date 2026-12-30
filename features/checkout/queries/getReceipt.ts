@@ -25,6 +25,11 @@ export async function getReceipt(
   if (!orderId || (orderId !== session.orderId && orderId !== session.completedOrderId)) {
     return { kind: "verificationFailed" };
   }
+  // The bank payment must be the one saved for this order at Pay, when one was saved.
+  const savedPaymentId = orderId === session.orderId ? session.orderPaymentId : session.completedPaymentId;
+  if (payment.id !== paymentIntentId || (savedPaymentId && payment.id !== savedPaymentId)) {
+    return { kind: "verificationFailed" };
+  }
 
   if (payment.status === "processing" || payment.status === "requires_capture") return { kind: "processing" };
   if (payment.status === "requires_payment_method") return { kind: "declined" };
@@ -32,7 +37,10 @@ export async function getReceipt(
   if (payment.status !== "succeeded") return { kind: "unexpected" };
 
   const copy = readPaymentCopy(payment.metadata);
+  // The total the session approved for this order, when one was saved, must be the amount the bank took.
+  const approved = orderId === session.orderId ? session.orderTotal : session.completedOrderTotal;
   if (!copy || !hasMatchingCharge(payment, copy.total)) return { kind: "unexpected" };
+  if (approved !== undefined && approved !== payment.amount) return { kind: "unexpected" };
   // A catalog that is down costs the titles, never the receipt.
   const titles = new Map<string, string>();
   try {
