@@ -559,6 +559,11 @@ test('Eris demo: interrupted checkout totals PLN 282.10 with one receipt, paid o
   assert.deepEqual(await w.sql('select id, state, total_grosz from orders'), [{ id: retry.orderId, state: 'paid', total_grosz: 28210 }])
   assert.deepEqual(await w.sql('select order_id, kind, amount_grosz from money'), [{ order_id: retry.orderId, kind: 'charge', amount_grosz: 28210 }])
   assert.deepEqual(await w.sql('select free from offers where id = ?', [id]), [{ free: 40 }])
+  const paid = await w.store.paidOrders(0)
+  assert.equal(paid.length, 1)
+  assert.equal(paid[0].id, receipt.receipt.orderId)
+  assert.equal(paid[0].totalGrosz, receipt.receipt.totalGrosz)
+  assert.deepEqual(paid[0].lines, receipt.receipt.lines)
 })
 
 test('another tab cannot silently replace the reviewed checkout at the same price', async () => {

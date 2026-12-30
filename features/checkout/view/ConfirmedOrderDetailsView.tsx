@@ -9,9 +9,9 @@ export default function ConfirmedOrderDetailsView({ receipt }: { receipt: Receip
       <h2 className="type-section-sub border-b border-border-primary pb-4 mb-4">Order Details</h2>
 
       <div className="space-y-1 mb-4">
-        <div className="flex items-center gap-2">
-          <span className="type-overline">Order</span>
-          <span className="type-caption font-mono text-brand-400">{receipt.orderId.slice(0, 8)}</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="type-overline">Order reference</span>
+          <span className="type-caption font-mono text-brand-400 whitespace-normal [overflow-wrap:anywhere] select-all">{receipt.orderId}</span>
         </div>
         <p className="type-section-caption">{receipt.testMode ? 'Stripe test receipt' : 'Payment received'}</p>
         <p className="type-section-caption">
