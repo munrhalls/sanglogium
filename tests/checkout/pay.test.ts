@@ -171,6 +171,42 @@ test('a payment the bank cancels on its own is refused bank_unavailable and its 
   assert.notEqual(third.orderId, first.orderId)
 })
 
+test('a same-session retry with the same key recovers a processing then succeeded payment with no catalogue lookup', async () => {
+  const w = await world(createStore)
+  const input = payInput(buyerOne, { 'proof-amp': 1 }, 102500)
+  const first = await pay(w.ports, input)
+  assert.ok(first.ok)
+  const pi = await stripePiOf(w, first.orderId)
+  let lookups = 0
+  w.ports.catalog = { prices: async () => { lookups++; throw new Error('catalogue must not be read') } }
+  const retry = { ...input, sessionOrderId: first.orderId }
+
+  w.bank.process(pi)
+  assert.deepEqual(await pay(w.ports, retry), { ok: false, reason: 'processing', paymentId: pi })
+  w.bank.succeed(pi)
+  assert.deepEqual(await pay(w.ports, retry), { ok: false, reason: 'paid_already', paymentId: pi })
+  assert.deepEqual(await pay(w.ports, retry), { ok: false, reason: 'paid_already', paymentId: pi })
+
+  assert.equal(lookups, 0)
+  assert.equal(countCalls(w, 'createPayment'), 1)
+  assert.equal(await stateOf(w, first.orderId), 'paid')
+  assert.equal((await w.sql("select count(*) as n from orders where state = 'paid'", []))[0].n, 1)
+  assert.equal((await w.sql("select count(*) as n from money where kind = 'charge'", []))[0].n, 1)
+  assert.equal(await freeOf(w, 'proof-amp'), 0)
+})
+
+test('a same-session retry whose pending payment does not match the order is refused bank_unavailable with no payment id', async () => {
+  const w = await world(createStore)
+  const input = payInput(buyerOne, { 'proof-amp': 1 }, 102500)
+  const first = await pay(w.ports, input)
+  assert.ok(first.ok)
+  const pi = await stripePiOf(w, first.orderId)
+  w.bank.seed({ ...w.bank.peek(pi), amount: 102501 })
+  assert.deepEqual(await pay(w.ports, { ...input, sessionOrderId: first.orderId }), { ok: false, reason: 'bank_unavailable' })
+  assert.equal(await stateOf(w, first.orderId), 'awaiting_payment')
+  assert.equal(countCalls(w, 'createPayment'), 1)
+})
+
 // Proof 6: Does changing the basket hand the held units to the new order with no gap?
 
 test('changing the basket moves the held unit to the new order: the old payment is canceled, the old order expired, and buyer two is held out', async () => {
