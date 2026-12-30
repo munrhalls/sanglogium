@@ -112,5 +112,41 @@ export async function ask() {
       lines.push(line(id, question, true, `It answered no: all ${reads > 0 ? 'its calls were' : 'calls were'} reads.`))
     }
   }
+  {
+    const id = 'pay-list-states'
+    const question = 'Does the query show each unresolved payment with its exact order state, newest first, and hide paid and legacy-ordered ones?'
+    const direct = await tryImport('@/features/admin/queries/getPaymentsWithoutOrder')
+    if (direct.missing) lines.push(line(id, question, false, `It answered no: ${direct.missing}.`))
+    else {
+      const now = Date.now()
+      const base = Math.floor(now / 1000)
+      const found = [
+        { id: 'pi_paid', amount: 1000, currency: 'pln', created: base - 100 },
+        { id: 'pi_legacy', amount: 1001, currency: 'pln', created: base - 50 },
+        { id: 'pi_wait', amount: 1002, currency: 'pln', created: base - 200 },
+        { id: 'pi_missing', amount: 1003, currency: 'pln', created: base - 150 },
+        { id: 'pi_exp', amount: 1004, currency: 'pln', created: base - 300 },
+      ]
+      const states: Record<string, { state: string }> = {
+        pi_paid: { state: 'paid' },
+        pi_wait: { state: 'awaiting_payment' },
+        pi_exp: { state: 'expired' },
+      }
+      const fakePorts = {
+        listSucceededPayments: async () => found,
+        findOrderedPaymentIds: async () => ['pi_legacy'],
+        orderForPayment: async (pi: string) => states[pi] ?? null,
+      }
+      try {
+        const rows = await direct.mod.getPaymentsWithoutOrder(fakePorts, now) as Array<{ paymentIntentId: string; orderState: string }>
+        const got = rows.map((r) => `${r.paymentIntentId}:${r.orderState}`).join(', ')
+        const want = 'pi_missing:missing, pi_wait:awaiting_payment, pi_exp:expired'
+        if (got === want) lines.push(line(id, question, true, `It answered yes: it showed [${got}].`))
+        else lines.push(line(id, question, false, `It answered no: it showed [${got}], not [${want}].`))
+      } catch (error) {
+        lines.push(line(id, question, false, `It answered no: it broke: ${firstLine(error)}.`))
+      }
+    }
+  }
   return lines
 }
