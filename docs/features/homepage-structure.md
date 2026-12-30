@@ -6,7 +6,7 @@ If a fact here contradicts the code, the code wins — re-verify after any large
 
 ## Entry point
 
-`app/(store)/page.tsx` — Server Component, `revalidate = 3600` (ISR). Fetches data, then renders. Sections receive data as props — no section fetches its own Sanity data.
+`app/(store)/(home)/page.tsx` — Server Component, `revalidate = 3600` (ISR). Fetches data, then renders. Sections receive data as props — no section fetches its own Sanity data.
 
 ## Data fetching — two calls in `page.tsx`
 
