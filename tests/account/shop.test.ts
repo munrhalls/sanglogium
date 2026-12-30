@@ -431,6 +431,8 @@ export async function showScreen(browser, { path = '/account', load }) {
   const element = await load()
   const root = createRoot(win.document.getElementById('root'))
   await act(async () => root.render(element))
+  // React draws when it gets to it, not at the next tick: on a busy machine a click came before the screen was there.
+  for (let i = 0; i < 200 && !win.document.getElementById('root').hasChildNodes(); i += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 25)) })
   const settle = async () => {
     for (let i = 0; i < 40; i += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 25)) })
   }
