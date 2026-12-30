@@ -24,7 +24,9 @@ const profiles: UserProfiles = {
 
 const orders: OrderLifecycle = {
   anonymizeUserOrders,
-  hasOpenOrders,
+  // Old orders are in Sanity, new ones in the checkout's database.
+  hasOpenOrders: async (user) =>
+    (await hasOpenOrders(user.id)) || (await import('@/features/checkout/server')).hasUnsent(user.email),
   mergeGuestOrders,
   // Loaded only when an email changes, so asking who is signed in does not start the checkout's code.
   moveOrders: async (from, to) => (await import('@/features/checkout/server')).moveOrders(from, to),

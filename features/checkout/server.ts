@@ -66,8 +66,9 @@ export const shelf = () => ports.store.shelf();
 export const setShelf = (offerId: string, seen: number, count: number) => ports.store.setShelf(offerId, seen, count);
 export const confirmPayment = (paymentId: string) => syncOrder(ports, paymentId);
 
-// For the account pages (account slice) and a confirmed change of email (auth slice).
+// For the account pages (account slice) and a confirmed change of email or an account deletion (auth slice).
 export const ordersOf = (email: string) => ports.store.ordersOf(email);
+export const hasUnsent = (email: string) => ports.store.hasUnsent(email);
 export const moveOrders = (from: string, to: string) => ports.store.moveOrders(from, to);
 
 export const checkoutPay = (body: unknown, ip: string | null) =>
