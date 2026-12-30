@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 
-// Mends React's lost wake-up in the browser bundle; the reason is in the loader.
+// Mends two React faults in the browser bundle; the reasons are in the loader.
 const reactLoader = join(projectRoot, "scripts/react-lost-wakeup-loader.cjs");
 
 const nextConfig: NextConfig = {

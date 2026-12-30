@@ -11,6 +11,7 @@ import { useTurnstile } from "@/features/checkout/state/useTurnstile";
 import { idemKeyFor } from "@/features/checkout/state/idemKey";
 import {
   CARD_FORM_BLOCKED,
+  CHECK_BLOCKED,
   paymentRecovery,
   payRefusalSentence,
   startsFromBasket,
@@ -101,7 +102,7 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
   const stripe = useStripe();
   const elements = useElements();
   const router = useRouter();
-  const { containerRef, token, reset } = useTurnstile(turnstileSiteKey);
+  const { containerRef, getToken, reset } = useTurnstile(turnstileSiteKey);
   const [isLoading, setIsLoading] = useState(false);
   const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<{ text: string; toBasket?: boolean; bot?: boolean } | null>(null);
@@ -153,9 +154,15 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
         return;
       }
 
-      if (!token) {
-        containerRef.current?.scrollIntoView({ block: "center" });
-        setRefusal({ text: payRefusalSentence({ ok: false, reason: "bot" }), bot: true });
+      const check = await getToken();
+      if (check.token === null) {
+        // A blocked check has no widget to scroll to: its sentence shows by the Pay button instead.
+        const unanswered = check.reason === "unanswered";
+        if (unanswered) containerRef.current?.scrollIntoView({ block: "center" });
+        setRefusal({
+          text: unanswered ? payRefusalSentence({ ok: false, reason: "bot" }) : CHECK_BLOCKED,
+          bot: unanswered,
+        });
         return;
       }
 
@@ -172,7 +179,7 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
         body: JSON.stringify({
           requestKey,
           idemKey,
-          botToken: token,
+          botToken: check.token,
           expectedTotal: grandTotal,
         }),
       });
