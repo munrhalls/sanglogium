@@ -10,6 +10,9 @@ export const CHECK_BLOCKED =
 export const CARD_FORM_BLOCKED =
   "The card form could not load. Check your connection, turn off any ad blocker for this page, then reload it.";
 
+export const PROCESSING_NOTICE =
+  "Your payment is still processing. Wait a few minutes and don't pay again. If it is still pending, contact support.";
+
 const FROM_BASKET: ReadonlySet<Refusal["reason"]> = new Set([
   "bad_request",
   "sold",
@@ -42,9 +45,9 @@ export function payRefusalSentence(refusal: Refusal): string {
     case "total_changed":
       return `The price changed. The new total is ${formatPrice(refusal.total ?? 0)}. Please review it and pay again.`;
     case "paid_already":
-      return "This order is already paid.";
+      return "This order is already paid. Please don’t pay again. Contact support if you can’t open your receipt.";
     case "processing":
-      return "Your last payment is still processing. Please wait a moment.";
+      return PROCESSING_NOTICE;
     case "too_many_units":
       return `An order holds at most ${MAX_UNITS_PER_ORDER} items.`;
     case "too_many_holds":
@@ -56,4 +59,10 @@ export function payRefusalSentence(refusal: Refusal): string {
     default:
       return "Payment could not start. Please try again.";
   }
+}
+
+// A paid or processing refusal names its payment, so the buyer can open its result; null for other reasons.
+export function paymentRecovery(refusal: Refusal): { paymentId: string | null; message: string } | null {
+  if (refusal.reason !== "paid_already" && refusal.reason !== "processing") return null;
+  return { paymentId: refusal.paymentId?.trim() || null, message: payRefusalSentence(refusal) };
 }
