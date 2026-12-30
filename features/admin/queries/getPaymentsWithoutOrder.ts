@@ -28,5 +28,6 @@ export async function getPaymentsWithoutOrder(
       currency: p.currency,
       createdAt: new Date(p.created * 1000).toISOString(),
       orderState,
+      liveMode: p.liveMode,
     }))
 }

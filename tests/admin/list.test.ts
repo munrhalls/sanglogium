@@ -21,6 +21,7 @@ function payment(id: string, status: string, minutesAgo: number, amount: number,
     charge: { id: `ch_${id.slice(3)}`, object: 'charge', refunded: refunded >= amount, amount_refunded: refunded },
     id,
     object: 'payment_intent',
+    livemode: id === MISSING,
     status,
     amount,
     currency: 'pln',
@@ -72,7 +73,7 @@ export async function ask() {
       const ids = list.map((row) => row.paymentIntentId).filter((id) => id !== 'pi_list_refunded' && id !== 'pi_list_partial')
       const want = paid.find((p) => p.id === MISSING)!
       const row = list.find((r) => r.paymentIntentId === MISSING) ?? {}
-      if (ids.length === 1 && ids[0] === MISSING && row.amount === want.amount && row.currency === 'pln') {
+      if (ids.length === 1 && ids[0] === MISSING && row.amount === want.amount && row.currency === 'pln' && row.liveMode === true) {
         lines.push(line(id, question, true, `It answered yes: it showed ${MISSING} with its amount, and nothing else.`))
       } else {
         lines.push(line(id, question, false, `It answered no: it showed [${ids.join(', ')}], not [${MISSING}] with amount ${want.amount}.`))
@@ -121,11 +122,11 @@ export async function ask() {
       const now = Date.now()
       const base = Math.floor(now / 1000)
       const found = [
-        { id: 'pi_paid', amount: 1000, currency: 'pln', created: base - 100 },
-        { id: 'pi_legacy', amount: 1001, currency: 'pln', created: base - 50 },
-        { id: 'pi_wait', amount: 1002, currency: 'pln', created: base - 200 },
-        { id: 'pi_missing', amount: 1003, currency: 'pln', created: base - 150 },
-        { id: 'pi_exp', amount: 1004, currency: 'pln', created: base - 300 },
+        { id: 'pi_paid', amount: 1000, currency: 'pln', created: base - 100, liveMode: true },
+        { id: 'pi_legacy', amount: 1001, currency: 'pln', created: base - 50, liveMode: false },
+        { id: 'pi_wait', amount: 1002, currency: 'pln', created: base - 200, liveMode: false },
+        { id: 'pi_missing', amount: 1003, currency: 'pln', created: base - 150, liveMode: true },
+        { id: 'pi_exp', amount: 1004, currency: 'pln', created: base - 300, liveMode: false },
       ]
       const states: Record<string, { state: string }> = {
         pi_paid: { state: 'paid' },
@@ -138,9 +139,9 @@ export async function ask() {
         orderForPayment: async (pi: string) => states[pi] ?? null,
       }
       try {
-        const rows = await direct.mod.getPaymentsWithoutOrder(fakePorts, now) as Array<{ paymentIntentId: string; orderState: string }>
-        const got = rows.map((r) => `${r.paymentIntentId}:${r.orderState}`).join(', ')
-        const want = 'pi_missing:missing, pi_wait:awaiting_payment, pi_exp:expired'
+        const rows = await direct.mod.getPaymentsWithoutOrder(fakePorts, now) as Array<{ paymentIntentId: string; orderState: string; liveMode: boolean }>
+        const got = rows.map((r) => `${r.paymentIntentId}:${r.orderState}:${r.liveMode ? 'live' : 'test'}`).join(', ')
+        const want = 'pi_missing:missing:live, pi_wait:awaiting_payment:test, pi_exp:expired:test'
         if (got === want) lines.push(line(id, question, true, `It answered yes: it showed [${got}].`))
         else lines.push(line(id, question, false, `It answered no: it showed [${got}], not [${want}].`))
       } catch (error) {
