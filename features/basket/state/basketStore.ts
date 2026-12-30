@@ -184,8 +184,8 @@ const useBasketStore = create<BasketStore>()(
         const raw = basketStorage.getItem(storageKey);
         if (!raw) return;
         try {
-          const saved = z.array(BasketItemSchema).safeParse(JSON.parse(raw)?.state?.items);
-          if (!saved.success || !matchesPurchase(saved.data, paid)) return;
+          const saved: unknown = JSON.parse(raw)?.state?.items;
+          if (!Array.isArray(saved) || !saved.every(isBasketItem) || !matchesPurchase(saved, paid)) return;
         } catch {
           return;
         }
