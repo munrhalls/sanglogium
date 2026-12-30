@@ -10,6 +10,12 @@ import { releaseOrder } from "@/features/checkout/commands/releaseOrder";
 import { syncOrder } from "@/features/checkout/commands/syncOrder";
 import { matchesOrder } from "@/features/checkout/core/rules/paymentMatch";
 
+// The buyer reads only "try again", so the reason is kept in the log.
+const bankFault = (step: string, orderId: string) => (error: unknown) => {
+  console.error(`pay: bank ${step} failed for ${orderId}`, error);
+  return null;
+};
+
 export async function pay(
   ports: Ports & { botCheck: BotCheck },
   input: PayInput
@@ -29,7 +35,7 @@ export async function pay(
     // Same session and key, payment already made: its bank state answers before the catalogue.
     if (open && open.state === "awaiting_payment" && open.idemKey === input.idemKey && open.stripePi) {
       const pi = open.stripePi;
-      const payment = await ports.bank.readPayment(pi).catch(() => null);
+      const payment = await ports.bank.readPayment(pi).catch(bankFault("read", open.id));
       if (!payment || !matchesOrder(payment, open) || payment.currency !== "pln" || payment.amount !== open.totalGrosz) {
         return { ok: false, reason: "bank_unavailable" };
       }
@@ -49,8 +55,8 @@ export async function pay(
         let canceled: Payment | null = null;
         try {
           canceled = await ports.bank.cancelPayment(pi, "cancel-" + open.id);
-        } catch {
-          canceled = null;
+        } catch (error) {
+          canceled = bankFault("cancel", open.id)(error);
         }
         if (canceled && !matchesOrder(canceled, open)) {
           return { ok: false, reason: "bank_unavailable" };
@@ -60,7 +66,8 @@ export async function pay(
           let payment: Payment;
           try {
             payment = await ports.bank.readPayment(pi);
-          } catch {
+          } catch (error) {
+            bankFault("read", open.id)(error);
             return { ok: false, reason: "bank_unavailable" };
           }
           if (!matchesOrder(payment, open)) {
@@ -157,7 +164,7 @@ export async function pay(
         receiptEmail: input.email,
         idempotencyKey: order.id,
       })
-      .catch(() => null);
+      .catch(bankFault("create", order.id));
     if (!payment) {
       // No payment was saved, so nothing can be paid: free the units now. The retry makes a
       // new order with a new key, past Stripe's cached answer to this one.
@@ -173,7 +180,7 @@ export async function pay(
     secret = payment.clientSecret;
     paymentId = payment.id;
   } else {
-    const payment = await ports.bank.readPayment(order.stripePi).catch(() => null);
+    const payment = await ports.bank.readPayment(order.stripePi).catch(bankFault("read", order.id));
     if (!payment) return { ok: false, reason: "bank_unavailable" };
     const sameOrder = input.sessionOrderId === order.id && matchesOrder(payment, order) && payment.currency === "pln" && payment.amount === order.totalGrosz;
     if (payment.status === "processing") return { ok: false, reason: "processing", ...(sameOrder && { paymentId: order.stripePi }) };
