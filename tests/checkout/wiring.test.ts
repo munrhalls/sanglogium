@@ -170,7 +170,11 @@ test('retry after session save fails reuses the order and payment without holdin
 
   w.bank.process(pi)
   const pending = await checkout(w, session({ orderId: saved.orderId }), payRequest(await quote(saved)))
-  assert.deepEqual(pending, { status: 200, body: { ok: false, reason: 'processing' } })
+  assert.deepEqual(pending, { status: 200, body: { ok: false, reason: 'processing', paymentId: pi } })
+  assert.deepEqual(
+    await getReceipt({ sessions: { getCheckoutSession: async () => saved }, bank: w.bank, catalog: w.catalog }, pending.body.paymentId),
+    { kind: 'processing' },
+  )
   assert.equal(w.bank.peek(pi).status, 'processing')
 
   w.bank.succeed(pi)
