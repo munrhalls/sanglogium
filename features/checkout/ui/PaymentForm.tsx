@@ -11,6 +11,7 @@ import { useTurnstile } from "@/features/checkout/state/useTurnstile";
 import { idemKeyFor } from "@/features/checkout/state/idemKey";
 import {
   CARD_FORM_BLOCKED,
+  paymentRecovery,
   payRefusalSentence,
   startsFromBasket,
 } from "@/features/checkout/core/rules/payRefusal";
@@ -83,7 +84,6 @@ const cardOnly: StripePaymentElementOptions = {
   fields: { billingDetails: { address: { country: "never" } } },
 };
 
-const PROCESSING_NOTICE = "Your payment is still processing. Wait a few minutes and don't pay again. If it is still pending, contact support.";
 const UNKNOWN_STATUS = "Payment status is unknown. Please don’t pay again. Check the status in this tab.";
 
 const successUrl = (paymentIntentId: string) =>
@@ -105,9 +105,9 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
   const [isLoading, setIsLoading] = useState(false);
   const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<{ text: string; toBasket?: boolean; bot?: boolean } | null>(null);
-  const [stillProcessing, setStillProcessing] = useState(false);
+  const [supportOnly, setSupportOnly] = useState(false);
   const actionRef = useRef<HTMLDivElement>(null);
-  const recovering = Boolean(refusal || unconfirmed || stillProcessing);
+  const recovering = Boolean(refusal || unconfirmed || supportOnly);
 
   useEffect(() => {
     getStripePromise().catch(() => setRefusal({ text: CARD_FORM_BLOCKED }));
@@ -119,7 +119,7 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
   }, [refusal]);
 
   const handlePay = async () => {
-    if (!stripe || !elements || isLoading || stillProcessing) return;
+    if (!stripe || !elements || isLoading || supportOnly) return;
 
     setIsLoading(true);
     setRefusal(null);
@@ -178,20 +178,20 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
       });
       const answer = (await response.json()) as PayResponse;
       if (!answer.ok) {
-        // Already paid or still processing with a known payment: show that result.
-        if ((answer.reason === "paid_already" || answer.reason === "processing") && answer.paymentId) {
-          try {
-            window.location.assign(successUrl(answer.paymentId));
-            leaving = true;
-          } catch {
-            setStillProcessing(true);
-            setRefusal({ text: "We couldn't open your payment result. It may already have gone through, so don't pay again. Contact support in the new tab." });
+        // Already paid or still processing: open the payment's result, or leave only support when it cannot be opened.
+        const recovery = paymentRecovery(answer);
+        if (recovery) {
+          if (recovery.paymentId) {
+            try {
+              window.location.assign(successUrl(recovery.paymentId));
+              leaving = true;
+              return;
+            } catch {
+              // Falls through to support-only mode below.
+            }
           }
-          return;
-        }
-        if (answer.reason === "processing") {
-          setStillProcessing(true);
-          setRefusal({ text: PROCESSING_NOTICE });
+          setSupportOnly(true);
+          setRefusal({ text: recovery.message });
           return;
         }
         if (answer.reason === "bot") containerRef.current?.scrollIntoView({ block: "center" });
@@ -297,7 +297,7 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
         {/* Single action wrapper: recovery notice plus the one support link or button. Mobile sticky bar shows only when not recovering. */}
         <div ref={actionRef} className={recovering ? "min-w-0 space-y-3" : "min-w-0 fixed bottom-0 left-0 w-full z-50 bg-brand-700 border-t border-border-secondary px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg-touch:static lg-touch:z-auto lg-touch:bg-transparent lg-touch:border-0 lg-touch:p-0 lg-desktop:static lg-desktop:z-auto lg-desktop:bg-transparent lg-desktop:border-0 lg-desktop:p-0"}>
           {notice}
-          {stillProcessing ? (
+          {supportOnly ? (
             <a href="/contact" target="_blank" rel="noopener noreferrer" aria-describedby={refusal ? "payment-refusal" : undefined} className="btn-cart-large w-full justify-center py-4 min-w-0 whitespace-normal h-auto text-center">
               Contact support (new tab)
             </a>

@@ -5,6 +5,10 @@ import { createStore } from '@/features/checkout/adapters/turso/store'
 import { pay } from '@/features/checkout/commands/pay'
 import { syncOrder } from '@/features/checkout/commands/syncOrder'
 import { releaseOrder } from '@/features/checkout/commands/releaseOrder'
+import { paymentRecovery } from '@/features/checkout/core/rules/payRefusal'
+
+const PAID_WARNING = 'This order is already paid. Please don’t pay again. Contact support if you can’t open your receipt.'
+const PROCESSING_WARNING = "Your payment is still processing. Wait a few minutes and don't pay again. If it is still pending, contact support."
 
 // Proofs 3–7 (docs/features/checkout/proofs.md). Each test starts from a fresh world.
 
@@ -319,6 +323,42 @@ test('without the clock moving, the same Pay is refused held while the hold live
   assert.ok(o1.ok)
   const r = await pay(w.ports, payInput(buyerTwo, { 'proof-amp': 1 }, 102500))
   assert.equal(r.ok ? 'ok' : r.reason, 'held')
+})
+
+test('a paid order, reached with no session under the same key after settlement, names its payment for recovery', async () => {
+  const w = await world(createStore)
+  const input = payInput(buyerOne, { 'proof-amp': 1 }, 102500)
+  const first = await pay(w.ports, input)
+  assert.ok(first.ok)
+  const p = (await w.store.orderView(first.orderId)).stripePi
+  w.bank.succeed(p)
+  const again = await pay(w.ports, input)
+  assert.equal(again.ok ? 'ok' : again.reason, 'paid_already')
+  assert.deepEqual(again.ok ? null : paymentRecovery(again), { paymentId: p, message: PAID_WARNING })
+  assert.equal(countCalls(w, 'createPayment'), 1)
+})
+
+// Pure: the support fallback shown for paid and processing refusals.
+
+test('a paid refusal with a real payment id names that payment with the receipt warning', () => {
+  assert.deepEqual(paymentRecovery({ ok: false, reason: 'paid_already', paymentId: 'pi_1' }), { paymentId: 'pi_1', message: PAID_WARNING })
+})
+
+test('a processing refusal with a real payment id names that payment with the processing warning', () => {
+  assert.deepEqual(paymentRecovery({ ok: false, reason: 'processing', paymentId: 'pi_1' }), { paymentId: 'pi_1', message: PROCESSING_WARNING })
+})
+
+test('a paid or processing refusal with no payment id, or a blank one, gives a null id and the same warning', () => {
+  for (const paymentId of [undefined, '', '   ']) {
+    assert.deepEqual(paymentRecovery({ ok: false, reason: 'paid_already', paymentId }), { paymentId: null, message: PAID_WARNING })
+    assert.deepEqual(paymentRecovery({ ok: false, reason: 'processing', paymentId }), { paymentId: null, message: PROCESSING_WARNING })
+  }
+})
+
+test('a refusal for any other reason gives no recovery', () => {
+  for (const reason of ['bot', 'held', 'sold', 'bad_request', 'bank_unavailable']) {
+    assert.equal(paymentRecovery({ ok: false, reason }), null)
+  }
 })
 
 test('a Pay blocked by a paid order after the hold ended is refused sold; the paid order stays paid', async () => {
