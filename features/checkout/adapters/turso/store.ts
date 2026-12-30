@@ -309,6 +309,25 @@ export function createStore(db: Db): Store {
       );
     },
 
+    async orderSummariesByPi(ids) {
+      const unique = [...new Set(ids)];
+      const summaries = new Map<string, Pick<OrderView, "state" | "totalGrosz">>();
+      for (let i = 0; i < unique.length; i += 100) {
+        const chunk = unique.slice(i, i + 100);
+        const { rows } = await db.execute({
+          sql: `select stripe_pi, state, total_grosz from orders where stripe_pi in (${chunk.map(() => "?").join(", ")})`,
+          args: chunk,
+        });
+        for (const row of rows) {
+          summaries.set(String(row.stripe_pi), {
+            state: row.state as OrderView["state"],
+            totalGrosz: Number(row.total_grosz),
+          });
+        }
+      }
+      return summaries;
+    },
+
     async endedHolds(now) {
       const { rows } = await db.execute({
         sql: "select id from orders where state = 'awaiting_payment' and hold_until <= ? order by hold_until, id",

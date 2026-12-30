@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { loadStripe, type StripePaymentElementOptions } from "@stripe/stripe-js";
 import { Elements, PaymentElement, useStripe, useElements } from "@stripe/react-stripe-js";
@@ -83,6 +83,12 @@ const cardOnly: StripePaymentElementOptions = {
   fields: { billingDetails: { address: { country: "never" } } },
 };
 
+const PROCESSING_NOTICE = "Your payment is still processing. Wait a few minutes and don't pay again. If it is still pending, contact support.";
+const UNKNOWN_STATUS = "Payment status is unknown. Please don’t pay again. Check the status in this tab.";
+
+const successUrl = (paymentIntentId: string) =>
+  `/checkout/success?payment_intent=${encodeURIComponent(paymentIntentId)}`;
+
 interface PaymentFormProps {
   grandTotal: number;
   requestKey: string;
@@ -98,14 +104,22 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
   const { containerRef, token, reset } = useTurnstile(turnstileSiteKey);
   const [isLoading, setIsLoading] = useState(false);
   const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
-  const [refusal, setRefusal] = useState<{ text: string; toBasket?: boolean } | null>(null);
+  const [refusal, setRefusal] = useState<{ text: string; toBasket?: boolean; bot?: boolean } | null>(null);
+  const [stillProcessing, setStillProcessing] = useState(false);
+  const actionRef = useRef<HTMLDivElement>(null);
+  const recovering = Boolean(refusal || unconfirmed || stillProcessing);
 
   useEffect(() => {
     getStripePromise().catch(() => setRefusal({ text: CARD_FORM_BLOCKED }));
   }, []);
 
+  // A bot refusal scrolls to the robot check widget instead (see handlePay).
+  useEffect(() => {
+    if (refusal && !refusal.bot) actionRef.current?.scrollIntoView({ block: "nearest" });
+  }, [refusal]);
+
   const handlePay = async () => {
-    if (!stripe || !elements) return;
+    if (!stripe || !elements || isLoading || stillProcessing) return;
 
     setIsLoading(true);
     setRefusal(null);
@@ -118,7 +132,7 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
       if (unconfirmed) {
         const { paymentIntent } = await stripe.retrievePaymentIntent(unconfirmed);
         if (!paymentIntent) {
-          setRefusal({ text: "Payment status is still unknown. Check your connection and check again." });
+          setRefusal({ text: UNKNOWN_STATUS });
           return;
         }
         if (paymentIntent.status === "requires_payment_method" ||
@@ -128,7 +142,7 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
           setRefusal({ text: "Payment is incomplete. Review your card details and continue in this tab." });
           return;
         }
-        window.location.assign(`/checkout/success?payment_intent=${paymentIntent.id}`);
+        window.location.assign(successUrl(paymentIntent.id));
         leaving = true;
         return;
       }
@@ -141,7 +155,7 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
 
       if (!token) {
         containerRef.current?.scrollIntoView({ block: "center" });
-        setRefusal({ text: payRefusalSentence({ ok: false, reason: "bot" }) });
+        setRefusal({ text: payRefusalSentence({ ok: false, reason: "bot" }), bot: true });
         return;
       }
 
@@ -164,13 +178,24 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
       });
       const answer = (await response.json()) as PayResponse;
       if (!answer.ok) {
-        // Already paid: show that receipt.
-        if (answer.reason === "paid_already" && answer.paymentId) {
-          leaving = true;
-          window.location.assign(`/checkout/success?payment_intent=${answer.paymentId}`);
+        // Already paid or still processing with a known payment: show that result.
+        if ((answer.reason === "paid_already" || answer.reason === "processing") && answer.paymentId) {
+          try {
+            window.location.assign(successUrl(answer.paymentId));
+            leaving = true;
+          } catch {
+            setStillProcessing(true);
+            setRefusal({ text: "We couldn't open your payment result. It may already have gone through, so don't pay again. Contact support in the new tab." });
+          }
           return;
         }
-        setRefusal({ text: payRefusalSentence(answer), toBasket: startsFromBasket(answer) });
+        if (answer.reason === "processing") {
+          setStillProcessing(true);
+          setRefusal({ text: PROCESSING_NOTICE });
+          return;
+        }
+        if (answer.reason === "bot") containerRef.current?.scrollIntoView({ block: "center" });
+        setRefusal({ text: payRefusalSentence(answer), toBasket: startsFromBasket(answer), bot: answer.reason === "bot" });
         if (answer.reason === "total_changed" || answer.reason === "checkout_changed") router.refresh();
         return;
       }
@@ -201,19 +226,19 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
       if (confirmError) {
         if (confirmError.type === "api_connection_error" || confirmError.type === "api_error") {
           setUnconfirmed(confirming);
-          setRefusal({ text: "We lost the payment response. Check its status before paying again." });
+          setRefusal({ text: UNKNOWN_STATUS });
           return;
         }
         setRefusal({ text: confirmError.message ?? "A payment system error occurred. Please try again later." });
         return;
       }
 
-      window.location.assign(`/checkout/success?payment_intent=${paymentIntent.id}`);
+      window.location.assign(successUrl(paymentIntent.id));
       leaving = true;
     } catch {
       if (confirming) {
         setUnconfirmed(confirming);
-        setRefusal({ text: "We couldn't confirm the payment status. Check your connection and check again." });
+        setRefusal({ text: UNKNOWN_STATUS });
       } else {
         setRefusal({ text: "We couldn't reach checkout. Please try again in this tab." });
       }
@@ -227,14 +252,14 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
     ? (
       <span className="flex items-center justify-center gap-2">
         <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-700 border-t-transparent" />
-        Processing…
+        {unconfirmed ? "Checking payment status…" : "Processing…"}
       </span>
     )
     : `${isTestMode ? "Test payment" : "Pay"} · ${formatPrice(grandTotal)}`;
 
   const notice = refusal && (
-    <div role="alert" className="rounded border border-error-500/30 bg-error-500/10 px-3 py-2">
-      <p className="type-caption text-error-500">
+    <div id="payment-refusal" role="alert" className="min-w-0 rounded border border-error-500/30 bg-error-500/10 px-3 py-2">
+      <p className="type-caption text-error-500 min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere]">
         {refusal.text}
         {refusal.toBasket && (
           <>
@@ -244,16 +269,23 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
             </a>
           </>
         )}
+        {unconfirmed && (
+          <>
+            {" "}
+            <a href="/contact" target="_blank" rel="noopener noreferrer" className="underline">
+              Contact support (new tab)
+            </a>
+          </>
+        )}
       </p>
     </div>
   );
 
   return (
     <>
-      <div className={`card-base space-y-6 ${refusal ? "pb-44" : "pb-28"} lg-touch:pb-6 lg-desktop:pb-6`}>
+      <div className={`card-base space-y-6 ${recovering ? "pb-6" : "pb-28"} lg-touch:pb-6 lg-desktop:pb-6`}>
         <PaymentElement options={cardOnly} onLoadError={() => setRefusal({ text: CARD_FORM_BLOCKED })} />
         <div ref={containerRef} className="flex justify-center" />
-        {notice && <div className="hidden lg-touch:block lg-desktop:block">{notice}</div>}
         {/* Security trust signal — positioned at peak anxiety point, just above Pay button */}
         <div className="flex items-center justify-center gap-1.5 type-caption text-text-caption">
           <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-success-500">
@@ -262,14 +294,25 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
           </svg>
           Secure payment encrypted by Stripe
         </div>
-        {/* Form-card Pay button — hidden on mobile (sticky bar is primary CTA) */}
-        <button
-          onClick={handlePay}
-          disabled={isLoading || !stripe || !elements}
-          className="btn-cart-large w-full justify-center py-4 hidden lg-touch:block lg-desktop:block"
-        >
-          {unconfirmed && !isLoading ? "Check payment status" : payButtonLabel}
-        </button>
+        {/* Single action wrapper: recovery notice plus the one support link or button. Mobile sticky bar shows only when not recovering. */}
+        <div ref={actionRef} className={recovering ? "min-w-0 space-y-3" : "min-w-0 fixed bottom-0 left-0 w-full z-50 bg-brand-700 border-t border-border-secondary px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg-touch:static lg-touch:z-auto lg-touch:bg-transparent lg-touch:border-0 lg-touch:p-0 lg-desktop:static lg-desktop:z-auto lg-desktop:bg-transparent lg-desktop:border-0 lg-desktop:p-0"}>
+          {notice}
+          {stillProcessing ? (
+            <a href="/contact" target="_blank" rel="noopener noreferrer" aria-describedby={refusal ? "payment-refusal" : undefined} className="btn-cart-large w-full justify-center py-4 min-w-0 whitespace-normal h-auto text-center">
+              Contact support (new tab)
+            </a>
+          ) : (
+            <button
+              onClick={handlePay}
+              disabled={isLoading || !stripe || !elements}
+              aria-busy={isLoading}
+              aria-describedby={refusal ? "payment-refusal" : undefined}
+              className="btn-cart-large w-full justify-center py-4 min-w-0 whitespace-normal h-auto text-center"
+            >
+              {unconfirmed && !isLoading ? "Check payment status" : payButtonLabel}
+            </button>
+          )}
+        </div>
         <div className="flex items-center justify-center gap-2 type-caption text-text-secondary pt-2">
           <span className="font-medium">Visa</span>
           <span>·</span>
@@ -277,20 +320,6 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
         </div>
       </div>
 
-      {/* Mobile sticky Pay bar */}
-      <div
-        className="lg-touch:hidden lg-desktop:hidden fixed bottom-0 left-0 w-full z-50 bg-brand-700 border-t border-border-secondary px-4 py-3"
-        style={{ boxShadow: "0 -4px 16px rgba(0,0,0,0.3)" }}
-      >
-        {notice && <div className="mb-3">{notice}</div>}
-        <button
-          onClick={handlePay}
-          disabled={isLoading || !stripe || !elements}
-          className="btn-cart-large w-full justify-center py-4"
-        >
-          {unconfirmed && !isLoading ? "Check payment status" : payButtonLabel}
-        </button>
-      </div>
     </>
   );
 }

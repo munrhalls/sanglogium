@@ -170,7 +170,11 @@ test('retry after session save fails reuses the order and payment without holdin
 
   w.bank.process(pi)
   const pending = await checkout(w, session({ orderId: saved.orderId }), payRequest(await quote(saved)))
-  assert.deepEqual(pending, { status: 200, body: { ok: false, reason: 'processing' } })
+  assert.deepEqual(pending, { status: 200, body: { ok: false, reason: 'processing', paymentId: pi } })
+  assert.deepEqual(
+    await getReceipt({ sessions: { getCheckoutSession: async () => saved }, bank: w.bank, catalog: w.catalog }, pending.body.paymentId),
+    { kind: 'processing' },
+  )
   assert.equal(w.bank.peek(pi).status, 'processing')
 
   w.bank.succeed(pi)
@@ -212,6 +216,13 @@ test('retry after session save fails reuses the order and payment without holdin
   })
   await assert.rejects(quote(changed, 0), redirectsTo('/basket?error=out_of_stock&id=proof-fuse'))
   await assert.rejects(quote(saved, 0), redirectsTo(`/checkout/success?payment_intent=${pi}`))
+  const split = session({
+    basket: [{ productId: 'proof-fuse', quantity: 1 }, { productId: 'proof-fuse', quantity: 1 }], shippingFor: 'proof-fuse:2',
+  })
+  await assert.rejects(quote(split, 1), redirectsTo('/basket?error=out_of_stock&id=proof-fuse'))
+  const exact = await quote(split, 2)
+  assert.equal(exact.subtotal, 7998)
+  assert.equal(exact.grandTotal, 10498)
 })
 
 const refusals: [string, Record<string, any>, Record<string, any>][] = [
@@ -548,6 +559,11 @@ test('Eris demo: interrupted checkout totals PLN 282.10 with one receipt, paid o
   assert.deepEqual(await w.sql('select id, state, total_grosz from orders'), [{ id: retry.orderId, state: 'paid', total_grosz: 28210 }])
   assert.deepEqual(await w.sql('select order_id, kind, amount_grosz from money'), [{ order_id: retry.orderId, kind: 'charge', amount_grosz: 28210 }])
   assert.deepEqual(await w.sql('select free from offers where id = ?', [id]), [{ free: 40 }])
+  const paid = await w.store.paidOrders(0)
+  assert.equal(paid.length, 1)
+  assert.equal(paid[0].id, receipt.receipt.orderId)
+  assert.equal(paid[0].totalGrosz, receipt.receipt.totalGrosz)
+  assert.deepEqual(paid[0].lines, receipt.receipt.lines)
 })
 
 test('another tab cannot silently replace the reviewed checkout at the same price', async () => {

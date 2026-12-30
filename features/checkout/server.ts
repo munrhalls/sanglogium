@@ -57,7 +57,7 @@ export const getShippingRates = (input: { basket: CheckoutSession['basket']; add
   getShippingRatesQuery({ catalogue, shipping }, input);
 
 // For the owner page (admin slice). The store's writes keep the storefront counts.
-export const orderForPayment = (paymentId: string) => ports.store.orderByPi(paymentId);
+export const ordersForPayments = (ids: string[]) => ports.store.orderSummariesByPi(ids);
 export const paidOrders = (sinceMs: number) => ports.store.paidOrders(sinceMs);
 export const addUnits = (offerId: string, n: number) => ports.store.addUnits(offerId, n);
 export const productExists = async (id: string) => (await catalog.prices([id])).some((p) => p.id === id);

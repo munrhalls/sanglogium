@@ -39,7 +39,7 @@ export type PayResponse =
       reason: Extract<PayResult, { ok: false }>["reason"] | "checkout_changed" | "bad_request" | "error";
       total?: number;
       heldUntil?: number;
-      paymentId?: string; // with paid_already, the paid payment
+      paymentId?: string; // with paid_already, the paid payment; with processing, the payment to check (only for the same session and order)
     };
 
 // The paid order as the success page shows it. Money in grosz.

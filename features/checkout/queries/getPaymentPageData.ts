@@ -78,12 +78,19 @@ export async function getPaymentPageData(ports: {
     redirect("/basket?error=invalid_basket");
   }
 
+  for (const line of basket) {
+    if (!sanityProducts.some((product) => product._id === line.productId)) {
+      redirect("/basket?error=invalid_basket");
+    }
+  }
+
   for (const product of sanityProducts) {
     if (!Number.isFinite(product.price_data?.unit_amount)) {
       redirect("/basket?error=invalid_total");
     }
-    if (product.stock === 0) {
-      redirect(`/basket?error=out_of_stock&id=${product._id}`);
+    const requested = basket.find((line) => line.productId === product._id)?.quantity ?? 0;
+    if (typeof product.stock === "number" && product.stock < requested) {
+      redirect(`/basket?error=out_of_stock&id=${encodeURIComponent(product._id)}`);
     }
   }
 

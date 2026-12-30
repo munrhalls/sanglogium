@@ -15,8 +15,8 @@ export default async function Manager() {
       </p>
       <h2 className="mt-6 text-lg font-semibold">Paid orders (last 30 days)</h2>
       <PaidOrdersTable orders={orders} />
-      <h2 className="mt-6 text-lg font-semibold">Paid payments with no order (last 30 days)</h2>
-      <p className="mt-1 text-sm text-gray-600">Each one is money taken with no parcel to send. Open it in Stripe to refund it.</p>
+      <h2 className="mt-6 text-lg font-semibold">Payments to review (last 30 days)</h2>
+      <p className="mt-1 text-sm text-gray-600">Stripe marked these payments succeeded, but no paid order matches them. Check settlement and refunds before taking action. Don&apos;t charge again.</p>
       <PaymentsWithoutOrderTable payments={payments} />
       <h2 className="mt-6 text-lg font-semibold">Add units</h2>
       <AddUnitsForm />

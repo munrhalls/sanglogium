@@ -10,7 +10,7 @@ export function PaidOrdersTable({ orders }: { orders: PaidOrder[] }) {
     <table className="mt-4 w-full border-collapse text-sm">
       <thead>
         <tr className="border-b text-left">
-          <th className="py-2 pr-4">Order</th>
+          <th className="py-2 pr-4">Order reference</th>
           <th className="py-2 pr-4">Paid at (UTC)</th>
           <th className="py-2 pr-4">Total</th>
           <th className="py-2 pr-4">Lines</th>
@@ -23,7 +23,7 @@ export function PaidOrdersTable({ orders }: { orders: PaidOrder[] }) {
       <tbody>
         {orders.map((order) => (
           <tr key={order.id} className="border-b align-top">
-            <td className="py-2 pr-4">{order.id.slice(0, 8)}</td>
+            <td className="py-2 pr-4 max-w-[12rem] font-mono whitespace-normal [overflow-wrap:anywhere] select-all">{order.id}</td>
             <td className="py-2 pr-4">{new Date(order.paidAt).toISOString().slice(0, 16).replace("T", " ")}</td>
             <td className="py-2 pr-4">{zloty(order.totalGrosz)}</td>
             <td className="py-2 pr-4">
