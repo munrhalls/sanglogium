@@ -47,6 +47,7 @@ const siteUrl = "https://sanglogium.com";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
+  icons: { icon: "/images/icon.svg", apple: "/images/apple-icon.png" },
   title: "Sang Logium Audio Shop",
 
   description:

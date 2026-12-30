@@ -11,6 +11,7 @@ const montserrat = Montserrat({
 // What a shared link to the demo shows.
 export const metadata: Metadata = {
   metadataBase: new URL("https://sanglogium.com"),
+  icons: { icon: "/images/icon.svg", apple: "/images/apple-icon.png" },
   description: "The shop owner's side of Sang Logium on made-up orders: orders to send, stock counts and sales.",
   openGraph: { siteName: "Sang Logium", type: "website", images: ["/images/share.jpg"] },
   twitter: { card: "summary_large_image" },

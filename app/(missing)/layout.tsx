@@ -12,7 +12,7 @@ const montserrat = Montserrat({
   variable: "--font-montserrat",
 });
 
-export const metadata: Metadata = { title: "Page not found — Sang Logium" };
+export const metadata: Metadata = { title: "Page not found — Sang Logium", icons: { icon: "/images/icon.svg", apple: "/images/apple-icon.png" } };
 
 // The store's frame around an address that leads nowhere.
 export default function MissingLayout({ children }: Readonly<{ children: React.ReactNode }>) {

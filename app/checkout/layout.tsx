@@ -8,6 +8,8 @@ const montserrat = Montserrat({
   variable: "--font-montserrat",
 });
 
+export const metadata = { icons: { icon: "/images/icon.svg", apple: "/images/apple-icon.png" } };
+
 export default function CheckoutLayout({
   children,
 }: {
