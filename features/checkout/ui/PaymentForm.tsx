@@ -83,6 +83,8 @@ const cardOnly: StripePaymentElementOptions = {
   fields: { billingDetails: { address: { country: "never" } } },
 };
 
+const PROCESSING_NOTICE = "Your payment is still processing. Wait a few minutes and don't pay again. If it is still pending, contact support.";
+
 interface PaymentFormProps {
   grandTotal: number;
   requestKey: string;
@@ -99,6 +101,7 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
   const [isLoading, setIsLoading] = useState(false);
   const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<{ text: string; toBasket?: boolean } | null>(null);
+  const [stillProcessing, setStillProcessing] = useState(false);
 
   useEffect(() => {
     getStripePromise().catch(() => setRefusal({ text: CARD_FORM_BLOCKED }));
@@ -168,6 +171,16 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
         if (answer.reason === "paid_already" && answer.paymentId) {
           leaving = true;
           window.location.assign(`/checkout/success?payment_intent=${answer.paymentId}`);
+          return;
+        }
+        if (answer.reason === "processing" && answer.paymentId) {
+          window.location.assign(`/checkout/success?payment_intent=${encodeURIComponent(answer.paymentId)}`);
+          leaving = true;
+          return;
+        }
+        if (answer.reason === "processing") {
+          setStillProcessing(true);
+          setRefusal({ text: PROCESSING_NOTICE });
           return;
         }
         setRefusal({ text: payRefusalSentence(answer), toBasket: startsFromBasket(answer) });
@@ -263,13 +276,19 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
           Secure payment encrypted by Stripe
         </div>
         {/* Form-card Pay button — hidden on mobile (sticky bar is primary CTA) */}
-        <button
-          onClick={handlePay}
-          disabled={isLoading || !stripe || !elements}
-          className="btn-cart-large w-full justify-center py-4 hidden lg-touch:block lg-desktop:block"
-        >
-          {unconfirmed && !isLoading ? "Check payment status" : payButtonLabel}
-        </button>
+        {stillProcessing ? (
+          <a href="/contact" className="btn-cart-large w-full justify-center py-4 hidden lg-touch:block lg-desktop:block">
+            Contact support
+          </a>
+        ) : (
+          <button
+            onClick={handlePay}
+            disabled={isLoading || !stripe || !elements}
+            className="btn-cart-large w-full justify-center py-4 hidden lg-touch:block lg-desktop:block"
+          >
+            {unconfirmed && !isLoading ? "Check payment status" : payButtonLabel}
+          </button>
+        )}
         <div className="flex items-center justify-center gap-2 type-caption text-text-secondary pt-2">
           <span className="font-medium">Visa</span>
           <span>·</span>
@@ -283,13 +302,19 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
         style={{ boxShadow: "0 -4px 16px rgba(0,0,0,0.3)" }}
       >
         {notice && <div className="mb-3">{notice}</div>}
-        <button
-          onClick={handlePay}
-          disabled={isLoading || !stripe || !elements}
-          className="btn-cart-large w-full justify-center py-4"
-        >
-          {unconfirmed && !isLoading ? "Check payment status" : payButtonLabel}
-        </button>
+        {stillProcessing ? (
+          <a href="/contact" className="btn-cart-large w-full justify-center py-4">
+            Contact support
+          </a>
+        ) : (
+          <button
+            onClick={handlePay}
+            disabled={isLoading || !stripe || !elements}
+            className="btn-cart-large w-full justify-center py-4"
+          >
+            {unconfirmed && !isLoading ? "Check payment status" : payButtonLabel}
+          </button>
+        )}
       </div>
     </>
   );

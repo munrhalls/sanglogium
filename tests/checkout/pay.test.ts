@@ -130,6 +130,7 @@ test('a retry cannot reconfirm an authorized payment or expose a mismatched paym
   const payment = w.bank.peek(pi)
   w.bank.seed({ ...payment, status: 'requires_capture' })
   assert.deepEqual(await pay(w.ports, input), { ok: false, reason: 'processing' })
+  assert.deepEqual(await pay(w.ports, { ...input, sessionOrderId: first.orderId }), { ok: false, reason: 'processing', paymentId: pi })
   for (const change of [{ currency: 'eur' }, { amount: 102501 }, { metadata: { order_id: 'other' } }]) {
     w.bank.seed({ ...payment, ...change })
     assert.deepEqual(await pay(w.ports, input), { ok: false, reason: 'bank_unavailable' })
@@ -216,12 +217,14 @@ test('a basket change while the old payment is processing is refused processing;
   const w = await world(createStore)
   const o1 = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
   assert.ok(o1.ok)
-  w.bank.process((await w.store.orderView(o1.orderId)).stripePi)
+  const pi1 = (await w.store.orderView(o1.orderId)).stripePi
+  w.bank.process(pi1)
   const r = await pay(
     w.ports,
     payInput(buyerOne, { 'proof-amp': 1, 'proof-fuse': 1 }, 106499, { sessionOrderId: o1.orderId }),
   )
   assert.equal(r.ok ? 'ok' : r.reason, 'processing')
+  assert.equal(r.ok ? null : r.paymentId, pi1)
   assert.equal(await stateOf(w, o1.orderId), 'awaiting_payment')
   assert.equal(await freeOf(w, 'proof-amp'), 0)
   assert.equal(await freeOf(w, 'proof-fuse'), 5)
