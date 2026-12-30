@@ -22,6 +22,8 @@ These tests use real libSQL, simulated services and scripted shipping rates. A b
 - Custom checkout flow with Stripe Payment Intents
 - Custom authentication system (Better Auth)
 - Catalogue of 600+ products with admin and marketing management panels
+- Owner's panel behind two-factor sign-in: orders to send with tracking emails, stock counts, payments that lost their
+  order, sales and visitors ([pictures and rules](docs/features/admin/README.md))
 - AI-assisted development workflow: PR checkboxes → architect → runner → parallel
   Devin executors, each ending in a human-verify checkbox on the PR
 

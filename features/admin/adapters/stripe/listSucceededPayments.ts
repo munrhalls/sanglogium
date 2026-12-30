@@ -15,6 +15,9 @@ function getStripe(): Stripe {
       apiVersion: '2026-05-27.dahlia' as any,
       typescript: true,
       httpClient: Stripe.createFetchHttpClient(),
+      // The orders page waits for this list, so it gives up after 5 seconds.
+      timeout: 5000,
+      maxNetworkRetries: 0,
     })
   }
   return stripe

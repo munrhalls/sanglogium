@@ -59,7 +59,7 @@ export const productType = defineType({
       name: "stock",
       title: "Stock",
       type: "number",
-      description: "Set by the checkout: units not yet sold. Change stock with addUnits, not here.",
+      description: "Set by the checkout: units not yet sold. Change it in the shop's admin (/manager/stock), not here.",
       initialValue: 0,
       readOnly: true,
       validation: (Rule) => Rule.required().min(0),

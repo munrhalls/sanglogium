@@ -1,6 +1,6 @@
 // Checkout proofs: a fresh libSQL database for each test, run in this process through @libsql/client,
 // the same client library production uses (in memory instead of over HTTP).
-// It runs the real features/checkout/adapters/turso/schema.sql. Nothing stands in for the database;
+// It runs the real schema.sql and shipments.sql of features/checkout/adapters/turso. Nothing stands in for the database;
 // only outside systems are stood in for, in stand-ins.mjs.
 // Foreign keys are off, so a yes shows the schema's own rules keep stock and money right (production may run either way).
 
@@ -12,13 +12,17 @@ import { fileURLToPath } from 'node:url'
 import { randomUUID } from 'node:crypto'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const schemaPath = resolve(here, '..', '..', 'features/checkout/adapters/turso/schema.sql')
+const turso = resolve(here, '..', '..', 'features/checkout/adapters/turso')
 
+// Both files, in the order the live database runs them.
 function schema() {
-  if (!existsSync(schemaPath)) {
-    throw new Error('schema not built yet: features/checkout/adapters/turso/schema.sql')
-  }
-  return readFileSync(schemaPath, 'utf8')
+  return ['schema.sql', 'shipments.sql']
+    .map((name) => {
+      const file = join(turso, name)
+      if (!existsSync(file)) throw new Error(`schema not built yet: features/checkout/adapters/turso/${name}`)
+      return readFileSync(file, 'utf8')
+    })
+    .join('\n')
 }
 
 // Rows as plain objects, keyed by column name.

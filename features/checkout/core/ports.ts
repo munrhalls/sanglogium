@@ -50,7 +50,14 @@ export type Store = {
   orderByPi(pi: string): Promise<OrderView | null>
   orderSummariesByPi(ids: string[]): Promise<Map<string, Pick<OrderView, "state" | "totalGrosz">>>
   endedHolds(now: number): Promise<string[]>
-  paidOrders(since: number): Promise<PaidOrder[]>
+  paidOrders(since: number): Promise<PaidOrder[]>                             // paid or sent since then, still to send, or unsent with money moved since then; newest first
+  ordersById(ids: string[]): Promise<PaidOrder[]>                             // the paid ones among them, newest first
+  buyers(): Promise<{ orderId: string; name: string; email: string }[]>       // of every paid order, newest first
+  markSent(orderId: string, tracking: string, at: number): Promise<boolean>   // false: not to send (sent already, or its money went back)
+  markEmailed(orderId: string, tracking: string): Promise<void>               // the email service took the buyer's email with this number
+  undoSent(orderId: string): Promise<boolean>                                 // false: it was not sent
+  shelf(): Promise<{ offerId: string; free: number; reserved: number }[]>     // units on the shelf = free + reserved
+  setShelf(offerId: string, seen: number, count: number): Promise<"set" | "changed" | "reserved">   // changed: the shelf no longer holds `seen`; reserved: `count` is below the reserved units
   ordersOf(email: string): Promise<PaidOrder[]>         // every order paid with this email, newest first
   moveOrders(from: string, to: string): Promise<void>   // a customer's confirmed email changed
   checks(expectedCharges?: ReadonlyMap<string, string>): Promise<string[]>

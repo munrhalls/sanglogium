@@ -27,12 +27,12 @@ flowchart LR
 | `GET /api/checkout/sweep` (daily cron) | `checkoutSweep` | `CRON_SECRET` |
 
 - `getReceipt` in `server.ts` serves the success page.
-- Store: `adapters/turso/store.ts` over `schema.sql`, the only writer of orders, stock and money (`DATABASE_URL`, `TURSO_AUTH_TOKEN`).
+- Store: `adapters/turso/store.ts` over `schema.sql` and `shipments.sql`, the only writer of orders, stock and money (`DATABASE_URL`, `TURSO_AUTH_TOKEN`).
 - Stock counts: after a sale, a rebuilt order or added units, `server.ts` writes the unsold count to the Sanity product (`stock`, `reservedStock` = 0) through `features/products/server.ts`; the daily sweep rewrites any that differ. Both fields are read-only in the Studio.
 - Environment: `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `CHECKOUT_SECRET`, `CRON_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`.
 ## Set up once (before the first live purchase)
-1. Schema: run `features/checkout/adapters/turso/schema.sql` once on the database `DATABASE_URL` names (`turso db shell <database> < features/checkout/adapters/turso/schema.sql`); a second run fails on purpose.
-2. Stock: one `addUnits(productId, stock)` per published Sanity product, stock 0 included (design.md §7, "Stock move").
+1. Schema: run `features/checkout/adapters/turso/schema.sql` once on the database `DATABASE_URL` names (`turso db shell <database> < features/checkout/adapters/turso/schema.sql`); a second run fails on purpose. Then run `shipments.sql` from the same folder the same way; a database made before it needs only that file.
+2. Stock: one `addUnits(productId, stock)` per published Sanity product, stock 0 included (design.md §7, "Stock move"). Later the owner sets counts on `/manager/stock`.
 3. Turnstile: a widget for the site's domain; its keys become `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`.
 4. Stripe: a webhook endpoint at `https://<site>/api/webhooks/stripe` with exactly the 6 event types of design.md §7; its signing secret becomes `STRIPE_WEBHOOK_SECRET`.
 5. Worker secrets (`npx wrangler secret put <NAME>`): the three above, and a random `CHECKOUT_SECRET` and `CRON_SECRET`.
@@ -40,13 +40,13 @@ flowchart LR
 7. After a database restore: run the sweep at once (`GET /api/checkout/sweep` with `Authorization: Bearer <CRON_SECRET>`); it rebuilds paid orders from Stripe.
 
 ## Proofs
-- `npm run proof:checkout`: proofs 0–18 ([proofs.md](proofs.md)).
+- `npm run proof:checkout`: proofs 0–19 ([proofs.md](proofs.md)).
 - The same script runs the address and shipping step proofs (`save`, `rates`, `basket` in `tests/checkout/`).
 
 ## Design
 - [audit.md](audit.md): the product-owner audit: 14 questions, ratings, every attack found and what fixed it.
 - [design.md](design.md): orders, payments, the ledger and stock in the Turso database; payment in Stripe's embedded Payment Element.
-- [proofs.md](proofs.md): its 19 yes/no proofs (0–18), written before the build.
+- [proofs.md](proofs.md): its 20 yes/no proofs (0–19), written before the build.
 
 ## Build order
 One pull request each, in this order; each starts only after the one before is merged.
@@ -57,6 +57,6 @@ One pull request each, in this order; each starts only after the one before is m
 5. Cleanup: remove what the new checkout replaced. (done)
 
 ## Done looks like
-- Anyone runs `npm run proof:checkout` with no setup and reads 19 yes answers, each with why it cannot lie, then the step proofs pass.
+- Anyone runs `npm run proof:checkout` with no setup and reads 20 yes answers, each with why it cannot lie, then the step proofs pass.
 - CI shows the same on every pull request.
 - On the live site, a Stripe test card buys an item and its order is paid, with one charge row in the ledger.

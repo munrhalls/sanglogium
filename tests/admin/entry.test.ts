@@ -78,8 +78,11 @@ export function adminFileProblems(files) {
       if (!GATE_IMPORT.test(text) || !PAGE_GATE.test(text)) problems.push(`${file} does not check the owner first`)
     } else if (/^layout\.[jt]sx?$/.test(base)) {
       if (/\bawait\b/.test(text) || /from\s*["']@\/features\//.test(text)) problems.push(`${file} reads data in the layout`)
+    } else if (/^not-found\.[jt]sx?$/.test(base)) {
+      // Strangers see this page, so it may use only the admin area's own doors, whose readers refuse strangers.
+      if (/from\s*["']@\/(?!features\/admin(\/server)?["'])/.test(text)) problems.push(`${file} may show a stranger data from outside the admin doors`)
     } else if (!/^route\.[jt]sx?$/.test(base)) {
-      problems.push(`${file} is not an admin page or layout`)
+      problems.push(`${file} is not an admin page, layout or closed door`)
     }
   }
   return problems
@@ -91,14 +94,16 @@ function rulerForFiles() {
     text: 'import { requireOwner } from "@/features/admin/server";\nexport default async function Manager() {\n  await requireOwner();\n  return null;\n}\n',
   }
   const layout = { file: 'app/(admin)/layout.tsx', text: 'export default function L({ children }) { return children }' }
+  const closedDoor = { file: 'app/(admin)/not-found.tsx', text: 'import { getDoorFault } from "@/features/admin/server"; export default async function N() { return await getDoorFault() }' }
   const bad = [
     { file: 'app/(admin)/x/page.tsx', text: 'export default async function X() { return null }' },
     { file: 'app/(admin)/x/page.tsx', text: good.text.replace('Manager()', 'Manager({ searchParams })') },
     { file: 'app/(admin)/x/route.ts', text: 'export async function GET() {}' },
     { file: 'app/(admin)/x/page.tsx', text: `"use client";\n${good.text}` },
     { file: 'app/(admin)/layout.tsx', text: 'import { x } from "@/features/admin/server"; export default async function L() { await x() }' },
+    { file: 'app/(admin)/not-found.tsx', text: 'import { paidOrders } from "@/features/checkout/server"; export default async function N() { return await paidOrders(0) }' },
   ]
-  if (adminFileProblems([good, layout]).length !== 0) throw broken('the file check refuses a correct admin page')
+  if (adminFileProblems([good, layout, closedDoor]).length !== 0) throw broken('the file check refuses a correct admin page')
   for (const sample of bad) {
     if (adminFileProblems([sample]).length === 0) throw broken(`the file check passes a bad sample: ${sample.file}`)
   }
@@ -193,6 +198,8 @@ export async function ask() {
   lines.push(await revokedSession())
   lines.push(everyPage())
   lines.push(await everyReader())
+  lines.push(await everyAction())
+  lines.push(await doorWords())
   return lines
 }
 
@@ -249,29 +256,89 @@ function everyPage() {
   return line(id, question, false, `It answered no: ${problems.join('; ')}.`)
 }
 
+// What one visitor gets from one call, and how often it asked anything past the sign-in.
+async function callAs(who, call) {
+  setOwnerList(OWNER)
+  signInAs(who)
+  calls.length = 0
+  let got = 'it answered'
+  try {
+    await call()
+  } catch (error) {
+    got = error?.standIn === 'not-found' ? 'page not found' : `it broke: ${firstLine(error)}`
+  }
+  return { got, asked: calls.filter((one) => one.system !== 'sign-in').length }
+}
+
+// Both strangers must get "page not found", and nothing past the sign-in may be asked for them.
+async function letsStrangersIn(name, call) {
+  const wrong = []
+  for (const [label, who] of [['signed out', null], ['a customer', facts({ email: CUSTOMER })]]) {
+    const { got, asked } = await callAs(who, call)
+    if (got !== 'page not found' || asked > 0) wrong.push(`${name} for ${label}: ${got}, ${asked} call(s) past the sign-in`)
+  }
+  return wrong
+}
+
+// The door itself, and the words it may say (entry-door-words).
+const DOOR = ['requireOwner', 'getDoorFault']
+
 async function everyReader() {
   const id = 'entry-every-reader'
-  const question = 'Does every admin data reader refuse a stranger before it asks Stripe or Sanity anything?'
+  const question = 'Does every admin data reader refuse a stranger before it asks the store, Stripe or Sanity anything?'
   const door = await adminDoor()
   if (door.missing) return line(id, question, false, `It could not be asked: ${door.missing}.`)
-  const readers = Object.entries(door.mod).filter(([name, value]) => typeof value === 'function' && name !== 'requireOwner')
+  const readers = Object.entries(door.mod).filter(([name, value]) => typeof value === 'function' && !DOOR.includes(name))
   const wrong = []
-  for (const [name, reader] of readers) {
-    for (const [label, who] of [['signed out', null], ['a customer', facts({ email: CUSTOMER })]]) {
-      setOwnerList(OWNER)
-      signInAs(who)
-      calls.length = 0
-      let got = 'it answered'
-      try {
-        await reader()
-      } catch (error) {
-        got = error?.standIn === 'not-found' ? 'page not found' : `it broke: ${firstLine(error)}`
-      }
-      const asked = calls.filter((call) => call.system === 'stripe' || call.system === 'sanity')
-      if (got !== 'page not found' || asked.length > 0) wrong.push(`${name} for ${label}: ${got}, ${asked.length} call(s) to Stripe or Sanity`)
+  for (const [name, reader] of readers) wrong.push(...(await letsStrangersIn(name, reader)))
+  if (wrong.length || readers.length === 0) return line(id, question, false, `It answered no: ${wrong.join('; ') || 'the admin door has no data reader'}.`)
+  return line(id, question, true, `It answered yes: ${readers.map(([name]) => name).join(', ')} refused both and asked nothing.`)
+}
+
+async function everyAction() {
+  const id = 'entry-every-action'
+  const question = 'Does every admin action refuse a stranger before it reads or changes anything?'
+  const dir = path.join(repoRoot, 'features', 'admin', 'actions')
+  const names = existsSync(dir) ? readdirSync(dir).sort().map((file) => file.replace(/\.ts$/, '')) : []
+  const wrong = names.length ? [] : ['there is no admin action']
+  for (const name of names) {
+    const action = await tryImport(`@/features/admin/actions/${name}`)
+    if (action.missing) {
+      wrong.push(action.missing)
+      continue
     }
+    const call = () => action.mod[name]('order-one', 'PROOF0001', '1')
+    wrong.push(...(await letsStrangersIn(name, call)))
+    const { asked } = await callAs(facts(), call)
+    if (asked === 0) wrong.push(`${name} asks nothing even for the owner, so its refusal proves nothing`)
   }
   if (wrong.length) return line(id, question, false, `It answered no: ${wrong.join('; ')}.`)
-  const names = readers.map(([name]) => name).join(', ')
-  return line(id, question, true, readers.length ? `It answered yes: ${names} refused both and asked nothing.` : 'It answered yes: the admin door has no data reader yet.')
+  return line(id, question, true, `It answered yes: ${names.join(', ')} refused both and asked nothing, and worked for the owner.`)
+}
+
+async function doorWords() {
+  const id = 'entry-door-words'
+  const question = 'Does the closed door say what is missing to an owner account only?'
+  const door = await adminDoor()
+  if (door.missing) return line(id, question, false, `It could not be asked: ${door.missing}.`)
+  const visitors = [
+    ['nobody', null, 'stranger'],
+    ['a customer', facts({ email: CUSTOMER }), 'stranger'],
+    ['a customer lacking every safety', facts({ email: CUSTOMER, twoFactorEnabled: false, providers: ['google'] }), 'stranger'],
+    ['the owner email, not confirmed', facts({ emailVerified: false, twoFactorEnabled: false }), 'stranger'],
+    ['the owner with Google only', facts({ providers: ['google'] }), 'no_password'],
+    ['the owner with a password and Google', facts({ providers: ['credential', 'google'] }), 'google'],
+    ['the owner without two-factor', facts({ twoFactorEnabled: false }), 'no_two_factor'],
+    ['the owner signed in 61 minutes ago', facts({ signedInAt: Date.now() - 61 * MINUTE }), 'old_sign_in'],
+    ['the owner', facts(), null],
+  ]
+  const wrong = []
+  for (const [label, who, want] of visitors) {
+    setOwnerList(OWNER)
+    signInAs(who)
+    const got = await door.mod.getDoorFault()
+    if (got !== want) wrong.push(`${label}: ${got} instead of ${want}`)
+  }
+  if (wrong.length) return line(id, question, false, `It answered wrong: ${wrong.join('; ')}.`)
+  return line(id, question, true, 'It answered yes: strangers learned nothing, and the owner account learned the one step it lacked.')
 }
