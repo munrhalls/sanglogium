@@ -10,4 +10,5 @@ export type PaymentWithoutOrder = {
   amount: number
   currency: string
   createdAt: string
+  orderState: 'awaiting_payment' | 'expired' | 'missing'
 }

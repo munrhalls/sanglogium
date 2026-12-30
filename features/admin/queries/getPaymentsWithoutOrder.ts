@@ -1,8 +1,9 @@
 import type { AdminLedgers } from '@/features/admin/core/ports'
 import type { PaymentWithoutOrder } from '@/features/admin/core/types/adminTypes'
 
-// Paid Stripe payments of the last 30 days that have no order, neither an old one in Sanity
-// nor one in the checkout's store, newest first.
+// Paid Stripe payments of the last 30 days that are not matched to an order, newest first.
+// Hidden: a payment with an order in Sanity (legacy), and a payment whose checkout order is paid.
+// Shown with its state: a checkout order awaiting payment or expired, or no order at all ('missing').
 export async function getPaymentsWithoutOrder(
   ports: AdminLedgers,
   now: number
@@ -14,12 +15,18 @@ export async function getPaymentsWithoutOrder(
   const notInSanity = payments.filter((p) => !orderedIds.includes(p.id))
   const stored = await Promise.all(notInSanity.map((p) => ports.orderForPayment(p.id)))
   return notInSanity
-    .filter((_, i) => !stored[i])
-    .sort((a, b) => b.created - a.created)
-    .map((p) => ({
+    .flatMap((p, i) => {
+      const state = stored[i]?.state
+      if (state === 'paid') return []
+      const orderState: PaymentWithoutOrder['orderState'] = state ?? 'missing'
+      return [{ p, orderState }]
+    })
+    .sort((a, b) => b.p.created - a.p.created)
+    .map(({ p, orderState }) => ({
       paymentIntentId: p.id,
       amount: p.amount,
       currency: p.currency,
       createdAt: new Date(p.created * 1000).toISOString(),
+      orderState,
     }))
 }
