@@ -1,6 +1,7 @@
 import type { BotCheck, Ports } from "@/features/checkout/core/ports";
 import type {
   Line,
+  Payment,
   PayInput,
   PayResult,
   ReserveInput,
@@ -33,7 +34,7 @@ export async function pay(
         return { ok: false, reason: "bank_unavailable" };
       }
       if (payment.status === "succeeded") {
-        await syncOrder(ports, pi);
+        if (!(await syncOrder(ports, pi))) return { ok: false, reason: "bank_unavailable" };
         return { ok: false, reason: "paid_already", paymentId: pi };
       }
       if (payment.status === "processing" || payment.status === "requires_capture") {
@@ -45,23 +46,32 @@ export async function pay(
         replaces = { orderId: open.id, pi: null };
       } else {
         const pi = open.stripePi;
-        let status: string | null = null;
+        let canceled: Payment | null = null;
         try {
-          status = (await ports.bank.cancelPayment(pi, "cancel-" + open.id)).status;
+          canceled = await ports.bank.cancelPayment(pi, "cancel-" + open.id);
         } catch {
-          status = null;
+          canceled = null;
         }
+        if (canceled && !matchesOrder(canceled, open)) {
+          return { ok: false, reason: "bank_unavailable" };
+        }
+        let status: string | null = canceled?.status ?? null;
         if (status !== "canceled") {
+          let payment: Payment;
           try {
-            status = (await ports.bank.readPayment(pi)).status;
+            payment = await ports.bank.readPayment(pi);
           } catch {
             return { ok: false, reason: "bank_unavailable" };
           }
+          if (!matchesOrder(payment, open)) {
+            return { ok: false, reason: "bank_unavailable" };
+          }
+          status = payment.status;
         }
         if (status === "canceled") {
           replaces = { orderId: open.id, pi };
         } else if (status === "succeeded") {
-          await syncOrder(ports, pi);
+          if (!(await syncOrder(ports, pi))) return { ok: false, reason: "bank_unavailable" };
           return { ok: false, reason: "paid_already", paymentId: pi };
         } else if (status === "processing" || status === "requires_capture") {
           return { ok: false, reason: "processing", paymentId: pi };
@@ -153,6 +163,9 @@ export async function pay(
       await ports.store.markExpired(order.id, now, null);
       return { ok: false, reason: "bank_unavailable" };
     }
+    if (!payment.id?.trim() || !matchesOrder(payment, order) || payment.currency !== "pln" || payment.amount !== order.totalGrosz) {
+      return { ok: false, reason: "bank_unavailable" };
+    }
     if (!(await ports.store.attachPi(order.id, payment.id))) {
       return { ok: false, reason: "bank_unavailable" };
     }
@@ -163,7 +176,7 @@ export async function pay(
     const sameOrder = input.sessionOrderId === order.id && matchesOrder(payment, order) && payment.currency === "pln" && payment.amount === order.totalGrosz;
     if (payment.status === "processing") return { ok: false, reason: "processing", ...(sameOrder && { paymentId: order.stripePi }) };
     if (payment.status === "succeeded") {
-      await syncOrder(ports, order.stripePi);
+      if (!(await syncOrder(ports, order.stripePi))) return { ok: false, reason: "bank_unavailable" };
       return { ok: false, reason: "paid_already", paymentId: order.stripePi };
     }
     if (payment.status === "canceled") {
@@ -176,6 +189,8 @@ export async function pay(
     }
     secret = payment.clientSecret;
   }
+
+  if (!secret.trim()) return { ok: false, reason: "bank_unavailable" };
 
   return {
     ok: true,
