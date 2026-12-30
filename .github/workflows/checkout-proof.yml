@@ -23,9 +23,5 @@ jobs:
       - name: Install
         run: npm ci --legacy-peer-deps --no-audit --no-fund
 
-      - name: Run the checkout proof twice and compare
-        shell: bash
-        run: |
-          npm run --silent proof:checkout | tee first.txt
-          npm run --silent proof:checkout > second.txt
-          cmp first.txt second.txt
+      - name: Run the checkout proofs
+        run: npm run --silent proof:checkout

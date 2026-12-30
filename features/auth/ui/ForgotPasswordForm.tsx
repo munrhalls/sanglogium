@@ -1,46 +1,32 @@
 "use client";
 
-import { useActionState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { authClient } from "@/features/auth/state/authClient";
+import { useSubmit } from "@/platform/utils/useSubmit";
+import { FormMessage } from "@/platform/design/ui/FormMessage";
 
 export default function ForgotPasswordForm() {
-  const [state, formAction, isPending] = useActionState(
-    async (_prevState: unknown, formData: FormData) => {
-      const email = formData.get("email") as string;
-
-      const result = await authClient.requestPasswordReset({
-        email,
-        redirectTo: "/reset-password",
-      });
-
-      if (result.error) {
-        return { error: result.error.message };
-      }
-
-      return { success: true };
-    },
-    null
-  );
+  const searchParams = useSearchParams();
+  const ask = useSubmit(async (form) => {
+    const { error } = await authClient.requestPasswordReset({ email: String(form.get("email")), redirectTo: "/reset-password" });
+    return error ? error.message ?? "The link could not be sent. Please try again." : null;
+  });
 
   return (
     <div className="card-base w-full max-w-[440px]">
       <h1 className="type-section-hed mb-6">Reset Password</h1>
 
-      {state?.error && (
-        <div className="mb-4 rounded border border-error-500 bg-error-500/10 p-3 text-error-500 type-caption">
-          {state.error}
-        </div>
-      )}
+      {ask.error && <FormMessage kind="error">{ask.error}</FormMessage>}
 
-      {state?.success && (
-        <div className="mb-4 rounded border border-success-500 bg-success-500/10 p-3 text-success-500 type-caption">
+      {ask.done && (
+        <FormMessage kind="success">
           If an account exists for this email, a reset link has been sent.
           Please check your inbox.
-        </div>
+        </FormMessage>
       )}
 
-      <form action={formAction} className="space-y-4">
+      <form {...ask.formProps} className="space-y-4">
         <div>
           <label htmlFor="email" className="type-caption text-text-caption mb-1 block">
             Email
@@ -50,16 +36,18 @@ export default function ForgotPasswordForm() {
             name="email"
             type="email"
             required
+            autoComplete="username"
+            defaultValue={searchParams.get("email") ?? ""}
             className="input-field"
           />
         </div>
 
         <button
           type="submit"
-          disabled={isPending}
+          disabled={ask.pending}
           className="btn-primary w-full py-3"
         >
-          {isPending ? "Sending..." : "Send Reset Link"}
+          {ask.pending ? "Sending..." : "Send Reset Link"}
         </button>
       </form>
 

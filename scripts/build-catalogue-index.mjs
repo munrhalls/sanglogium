@@ -266,14 +266,28 @@ async function buildCatalogueIndex() {
     // SC6: Validate all product catalogueLocationKeys point to valid VFS slots
     await validateProductKeys(slotMetadataMap, client);
 
-    const output = {
-      generatedAt: new Date().toISOString(),
-      slugToIdMap,
-      slotMetadataMap,
-      tree,
-    };
-
     const outputPath = path.join(process.cwd(), "data", "catalogue-index.json");
+
+    // Keep the previous generatedAt when the index content is unchanged, so a build does not dirty git.
+    const body = { slugToIdMap, slotMetadataMap, tree };
+    let previous = null;
+    try {
+      previous = JSON.parse(await fs.readFile(outputPath, "utf8"));
+    } catch {
+      previous = null;
+    }
+    const unchanged =
+      previous !== null &&
+      typeof previous.generatedAt === "string" &&
+      JSON.stringify({
+        slugToIdMap: previous.slugToIdMap,
+        slotMetadataMap: previous.slotMetadataMap,
+        tree: previous.tree,
+      }) === JSON.stringify(body);
+    const output = {
+      generatedAt: unchanged ? previous.generatedAt : new Date().toISOString(),
+      ...body,
+    };
 
     await fs.mkdir(path.dirname(outputPath), { recursive: true });
     await fs.writeFile(outputPath, JSON.stringify(output, null, 2));

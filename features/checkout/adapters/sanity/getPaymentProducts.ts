@@ -7,7 +7,7 @@ import type { PaymentProduct } from "@/features/checkout/core/types/checkoutType
 
 export async function getPaymentProducts(ids: string[]): Promise<PaymentProduct[]> {
   return client.fetch<PaymentProduct[]>(
-    groq`*[_type == "product" && _id in $ids]{ _id, name, price_data { unit_amount }, stock, "imageUrl": image.asset->url }`,
+    groq`*[_type == "product" && _id in $ids]{ _id, name, stock, "imageUrl": image.asset->url }`,
     { ids }
   );
 }

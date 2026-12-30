@@ -13,6 +13,7 @@ export const getProductBySlug = cache(async (slug: string): Promise<Product | nu
       brand->{ _id, name, slug },
       price_data,
       stock,
+      "reservedStock": coalesce(reservedStock, 0),
       sku,
       image,
       gallery,

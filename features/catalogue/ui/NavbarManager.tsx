@@ -1,6 +1,7 @@
 "use client";
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { cn } from "@/platform/utils/tailwind";
+import { useDismiss } from "@/platform/utils/useDismiss";
 import { NavContext } from "@/features/catalogue/state/useNavContext";
 import {
   CaretDownIcon,
@@ -18,8 +19,7 @@ function getCategoryIcon(label: string) {
   return SquaresFourIcon;
 }
 
-// BACKLOG TODO - make sure navbar manager is hidden on anything less than lg-desktop (including lg-touch)
-// BACKLOG TODO - make sure catalogue carousel drawer is not accessible on lg-desktop -> should result in normal homepage with navbar on lg-desktop
+const panelId = (id: string) => `catalogue-panel-${id}`;
 
 interface NavbarManagerProps {
   navLinks: { id: string; label: string }[];
@@ -32,25 +32,24 @@ export default function NavbarManager({
 }: NavbarManagerProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [displayIndex, setDisplayIndex] = useState(0);
-
-  const toggleId = (id: string) => {
-    setActiveId(prev => {
-      const isClosing = prev === id;
-      if (!isClosing) {
-        const newIndex = navLinks.findIndex((l: { id: string }) => l.id === id);
-        setDisplayIndex(newIndex);
-      }
-      return isClosing ? null : id;
-    });
-  };
-
-  const closeMenu = () => setActiveId(null);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   const isOpen = activeId !== null;
+  const closeMenu = useCallback(() => setActiveId(null), []);
+  const dismiss = useDismiss(rootRef, isOpen, closeMenu);
+
+  const toggleId = (id: string) => {
+    if (activeId === id) {
+      closeMenu();
+      return;
+    }
+    setActiveId(id);
+    setDisplayIndex(navLinks.findIndex((link) => link.id === id));
+  };
 
   return (
     <NavContext.Provider value={{ closeMenu }}>
-      <div className="w-full">
+      <div ref={rootRef} className="w-full">
       {/* 1. Navbar buttons */}
       <div className="flex justify-center gap-10 h-[var(--desktop-catalogue-nav-h)] items-center">
         {navLinks.map((link: { id: string; label: string }) => {
@@ -59,6 +58,9 @@ export default function NavbarManager({
           return (
             <button
               key={link.id}
+              type="button"
+              aria-expanded={isActive}
+              aria-controls={panelId(link.id)}
               onClick={() => toggleId(link.id)}
               className={cn(
                 "group flex items-center gap-2 text-xs font-medium tracking-[0.08em] uppercase transition-all duration-300 rounded-none",
@@ -84,7 +86,9 @@ export default function NavbarManager({
 
       {/* 2. Dropdown Viewport */}
       {/* z-[45]: below the sticky header (z-50) so the header search popup / account menu stay above an open menu; above the z-40 page overlays. */}
+      {/* inert: a closed menu, or a category off screen, takes no focus. Focusing one would drag the panel sideways. */}
       <div
+        inert={!isOpen}
         className={cn(
           "absolute left-0 right-0 top-[calc(var(--desktop-header-h)+var(--desktop-catalogue-nav-h))] bottom-0 z-[45] rounded-none",
           "bg-brand-700 shadow-2xl transition-[grid-template-rows,opacity] duration-300 ease-in-out grid",
@@ -106,6 +110,8 @@ export default function NavbarManager({
             {children?.map((child: React.ReactNode, idx: number) => (
               <div
                 key={navLinks[idx]?.id}
+                id={panelId(navLinks[idx]?.id)}
+                inert={activeId !== navLinks[idx]?.id}
                 className="w-full shrink-0 group/animation-settle overflow-hidden no-scrollbar"
                 data-active={activeId === navLinks[idx]?.id}
               >
@@ -119,7 +125,8 @@ export default function NavbarManager({
         {/* 4. Fixed Bottom Close Bar - Teraz jest jeden, stabilny */}
         <div className="absolute bottom-0 left-0 right-0 flex justify-center pb-8 pt-4 bg-gradient-to-t from-brand-700 via-brand-700/80 to-transparent pointer-events-none">
           <button
-            onClick={closeMenu}
+            type="button"
+            onClick={dismiss}
             className="pointer-events-auto group flex items-center gap-2 px-6 py-2 text-[10px] tracking-[0.3em] uppercase text-brand-500 transition-colors hover:text-accent-500 rounded-none"
           >
             <span>

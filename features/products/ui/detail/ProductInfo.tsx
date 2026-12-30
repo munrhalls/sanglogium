@@ -63,9 +63,10 @@ export function ProductInfo({ product, wishlistSlot }: { product: Product; wishl
   const [preAddQty, setPreAddQty] = useState(1);
   const displayPrice = centsToDisplay(product.price_data.unit_amount);
 
+  const available = product.stock - product.reservedStock;
   const getStockStatus = () => {
-    if (product.stock === 0) return { text: 'Out of Stock', color: 'text-error-500' };
-    if (product.stock <= 5) return { text: `Only ${product.stock} left`, color: 'text-warning-500' };
+    if (available <= 0) return { text: 'Out of Stock', color: 'text-error-500' };
+    if (available <= 5) return { text: `Only ${available} left`, color: 'text-warning-500' };
     return { text: 'In Stock', color: 'text-success-500' };
   };
   const stockStatus = getStockStatus();
@@ -94,6 +95,8 @@ export function ProductInfo({ product, wishlistSlot }: { product: Product; wishl
           <BasketControls
             productId={product._id}
             isBasketPage={false}
+            name={product.name}
+            maxQuantity={available}
             wrapperClassName="flex items-center gap-4"
           />
           {wishlistSlot}

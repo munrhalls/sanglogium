@@ -1,17 +1,18 @@
 "use client";
 
-import { useRef } from "react";
 import { PanelSectionBlock } from "./PanelSectionBlock";
 import { SectionRail, type RailTile } from "./SectionRail";
+import { useKeptPlace } from "@/features/product-filtering/state/keptPlace";
 import type { Panel, PanelClick } from "@/features/product-filtering/core/types/panel";
 
 // The panel as drawn: the rail (one tile per heading, none when no heading is authored) beside the scrolling sections.
 // A tile scrolls this panel's own scroll box to its heading, found inside the box (never by a page-wide id: the sidebar and the sheet are mounted at once)
 // and by exact offset (never scrollIntoView, which also moves the product grid).
 // The host gives this component a bounded height to scroll in.
+// How far it is scrolled and the control in use survive the first choice, which builds the page anew (state/keptPlace.ts).
 
 export function PanelBody({ panel, onClick }: { panel: Panel; onClick: (click: PanelClick) => void }) {
-  const box = useRef<HTMLDivElement>(null);
+  const box = useKeptPlace<HTMLDivElement>("panel");
   const tiles: RailTile[] = panel.sections.filter((section) => section.label !== "").map((section) => ({ key: section.key, label: section.label, icon: section.icon }));
 
   const jump = (key: string) => {

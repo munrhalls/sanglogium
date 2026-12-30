@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { BasketControls } from "@/features/basket";
 import { formatPrice } from "@/platform/utils/price";
+import { productPath } from "@/platform/utils/productPath";
 
 export default function DacCard({ item, idx }: { item: any; idx: number }) {
   if (!item) return null;
@@ -14,7 +15,7 @@ export default function DacCard({ item, idx }: { item: any; idx: number }) {
 
   return (
     <article className="group card-product-dark flex h-full min-w-0 flex-col overflow-hidden !p-0">
-      <Link href={`/product/${item.slug}`} className="flex flex-grow flex-col">
+      <Link href={productPath(item.slug)} className="flex flex-grow flex-col">
         <figure className="relative flex aspect-[4/3] lg:aspect-[3/2] lg-touch:aspect-[16/9] w-full items-center justify-center overflow-hidden bg-surface-productImage">
           <span className="type-product-brand absolute left-3 top-3 z-10 text-brand-900">
             {brandName}
@@ -24,7 +25,6 @@ export default function DacCard({ item, idx }: { item: any; idx: number }) {
             alt={productName}
             width={400}
             height={400}
-            priority={idx === 0}
             loading={idx === 0 ? "eager" : "lazy"}
             sizes="(max-width: 768px) 50vw, 25vw"
             className="h-full w-full object-contain mix-blend-multiply transition-transform duration-700 group-hover:scale-110"

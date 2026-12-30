@@ -1,18 +1,21 @@
 import "server-only";
+import { basketFault } from "@/features/checkout/core/rules/goods";
+import { MAX_UNITS_PER_ORDER } from "@/features/checkout/core/definitions/orderLimits";
 import { redirect } from "next/navigation";
 import type {
   CheckoutSessions,
   CheckoutCatalog,
   ShippingRates,
 } from "@/features/checkout/core/ports";
+import { findOffered } from "@/features/checkout/core/rules/shippingRate";
+import { getShippingRates } from "@/features/checkout/queries/getShippingRates";
 import type { ShippingOption } from "@/features/shipping";
-import { calculatePackages } from "@/features/shipping";
-import { logEvent } from "@/platform/utils/eventLogger";
 
 type ShippingPageData =
-  | { kind: "ok"; shippingOptions: ShippingOption[]; traceId: string }
-  | { kind: "error"; error: string; traceId: string };
+  | { kind: "ok"; shippingOptions: ShippingOption[]; savedRateId?: string }
+  | { kind: "error"; error: string };
 
+// Reads only: a page may not write the session while rendering.
 export async function getShippingPageData(ports: {
   sessions: CheckoutSessions;
   catalogue: CheckoutCatalog;
@@ -32,81 +35,15 @@ export async function getShippingPageData(ports: {
     redirect("/basket");
   }
 
-  const traceId = session.checkoutSessionId || 'unknown';
-
-  // Log shipping page load
-  await logEvent({ correlationId: traceId, slice: 'address-submit', event: 'shipping_page_load', data: { hasAddress: !!session.address, hasBasket: !!session.basket?.length }, outcome: 'success' });
-
-  // Fetch parcel data from Sanity
-  const basketIds = session.basket.map((item) => item.productId);
-  console.log("[SHIPPING PAGE] Fetching products for basket IDs:", basketIds);
-
-  const products = await ports.catalogue.getProductsByIds(basketIds);
-  console.log("[SHIPPING PAGE] Fetched products:", products.length);
-
-  await logEvent({ correlationId: traceId, slice: 'address-submit', event: 'shipping_products_fetched', data: { basketIds, productCount: products.length }, outcome: 'success' });
-
-  // Calculate packages using shared utility (handles quantity aggregation)
-  let packages: { weight: number; width: number; height: number; length: number }[] = [];
-  let packageError: string | null = null;
-  try {
-    packages = calculatePackages(session.basket, products);
-  } catch (err) {
-    packageError = err instanceof Error ? err.message : "Failed to calculate shipping packages";
-    console.error("[SHIPPING PAGE] Package calculation error:", packageError);
-    await logEvent({
-      correlationId: traceId,
-      slice: 'address-submit',
-      event: 'shipping_package_calculation_error',
-      data: { error: packageError, basketIds },
-      outcome: 'error',
-    });
+  const fault = basketFault(session.basket);
+  if (fault === "excessive_quantity") {
+    return { kind: "error", error: `An order holds at most ${MAX_UNITS_PER_ORDER} items. Reduce the quantity in your basket.` };
   }
+  if (fault) redirect(`/basket?error=${fault}`);
 
-  if (packageError) {
-    return { kind: "error", error: packageError, traceId };
-  }
+  const rates = await getShippingRates(ports, { basket: session.basket, address: session.address });
+  if (rates.kind === "error") return rates;
 
-  console.log("[SHIPPING PAGE] Calculated packages:", packages.length);
-  console.log("[SHIPPING PAGE] Parcel dimensions:", JSON.stringify(packages, null, 2));
-
-  await logEvent({ correlationId: traceId, slice: 'address-submit', event: 'shipping_packages_calculated', data: { packageCount: packages.length, totalWeight: packages.reduce((sum, p) => sum + p.weight, 0) }, outcome: 'success' });
-
-  // Call AlleKurier API
-  const senderZip = process.env.SENDER_ADDRESS_DEFAULT_ZIP || "00-001";
-  const ratesInput = {
-    fromCountry: "PL",
-    fromZip: senderZip,
-    toCountry: session.address.regionCode,
-    toZip: session.address.postalCode,
-    packages,
-  };
-
-  await logEvent({ correlationId: traceId, slice: 'address-submit', event: 'shipping_allekurier_request', data: { payload: ratesInput, packageCount: packages.length, totalWeight: packages.reduce((sum, p) => sum + p.weight, 0) }, outcome: 'success' });
-
-  const shippingOptions = await ports.shipping.fetchShippingOptions(ratesInput, traceId);
-
-  console.log("[SHIPPING PAGE] AlleKurier rates:", shippingOptions.length);
-
-  await logEvent({ correlationId: traceId, slice: 'address-submit', event: 'shipping_allekurier_response', data: { rateCount: shippingOptions.length, rates: shippingOptions.map((o) => ({ carrier: o.provider, service: o.servicelevel.name, price: o.amount })) }, outcome: 'success' });
-
-  const shippingOffers = [];
-  for (const option of shippingOptions) {
-    const priceInCents = Math.round(option.amount * 100);
-    if (typeof option.rateId === "string" && option.rateId !== "" && Number.isSafeInteger(priceInCents) && priceInCents >= 1) {
-      shippingOffers.push({ rateId: option.rateId, priceInCents });
-    }
-  }
-  session.shippingOffers = shippingOffers;
-  const stillOffered = shippingOffers.some((offer) => offer.rateId === session.shippingCode && offer.priceInCents === session.shippingCost);
-  if (!stillOffered) {
-    session.shippingCode = undefined;
-    session.shippingCost = undefined;
-    session.shippingMethodName = undefined;
-    session.shippingCarrier = undefined;
-    session.shippingEstimatedDays = undefined;
-  }
-  await session.save();
-
-  return { kind: "ok", shippingOptions, traceId };
+  const saved = findOffered(rates.shippingOptions, session.shippingCode, session.shippingCost);
+  return { ...rates, savedRateId: saved?.rateId };
 }

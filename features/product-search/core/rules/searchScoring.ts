@@ -15,11 +15,7 @@
 //  - Products that matched only through specs/overview text sort last.
 import type { CategoryLookup } from '@/features/catalogue';
 import { CATEGORIES, CATEGORY_LABELS, type Category } from '@/features/product-filtering';
-import { normalizeText } from './searchText';
-
-function tokenize(value: string): string[] {
-  return value.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-}
+import { normalizeText, tokenize, wordStarts } from './searchText';
 
 function getRootCategory(key: string, lookup: CategoryLookup): Category | null {
   let current = key;
@@ -96,17 +92,19 @@ export function scoreProduct(product: ScorableProduct, rawQuery: string, lookup:
     Math.min(nameNorm.length, 500) / 100;
 
   if (fullNameNorm === queryNorm) return 1000 * 1000 + tiebreak;
+  // Ahead of the names that only start with the same letters: "IFI-AUDIO-GO" is one product, "iFi Audio GO Blu" another.
+  if (skuNorm === queryNorm) return 950 * 1000 + tiebreak;
   if (fullNameNorm.startsWith(queryNorm)) return 900 * 1000 + tiebreak;
-  if (nameNorm === queryNorm) return 850 * 1000 + tiebreak;
-  if (skuNorm === queryNorm) return 820 * 1000 + tiebreak;
+  // The whole name without its brand: "AR5000 Headphones" is Aune Audio's, not the "AR5000 MK2 Headphones".
+  if (brandNorm + queryNorm === fullNameNorm) return 850 * 1000 + tiebreak;
   if (nameNorm.startsWith(queryNorm)) return 800 * 1000 + tiebreak;
   if (skuNorm.startsWith(queryNorm)) return 700 * 1000 + tiebreak;
 
   const tokens = tokenize(rawQuery);
-  const nameWords = tokenize(name);
+  const nameStarts = wordStarts(name);
 
   // One word: a name word that starts with it beats a mid-word substring.
-  if (tokens.length === 1 && nameWords.some((w) => w.startsWith(tokens[0]))) {
+  if (tokens.length === 1 && nameStarts.some((start) => start.startsWith(tokens[0]))) {
     return 650 * 1000 + positionBonus(nameNorm.indexOf(queryNorm)) + tiebreak;
   }
 
@@ -116,7 +114,7 @@ export function scoreProduct(product: ScorableProduct, rawQuery: string, lookup:
     let bonus = 0;
     let allFound = true;
     for (const token of tokens) {
-      if (nameWords.some((w) => w.startsWith(token))) bonus += 30;
+      if (nameStarts.some((start) => start.startsWith(token))) bonus += 30;
       else if (brandWords.some((w) => w.startsWith(token))) bonus += 25;
       else if (nameNorm.includes(token)) bonus += 15;
       else if (skuNorm.includes(token)) bonus += 10;

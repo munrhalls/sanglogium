@@ -27,12 +27,15 @@ const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled])';
  */
 export function SearchSheet({ search, onClose }: SearchSheetProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  // The control that opened the sheet.
+  const openerRef = useRef<Element | null>(null);
   const box = useVisualViewportBox();
   const listboxId = `${search.idBase}-listbox`;
   const showSuggestions = search.showSuggestions;
 
   // Focus the field on open and select a prefilled query so typing replaces it.
   useEffect(() => {
+    openerRef.current ??= document.activeElement;
     const input = inputRef.current;
     if (!input) return;
     input.focus({ preventScroll: true });
@@ -41,11 +44,10 @@ export function SearchSheet({ search, onClose }: SearchSheetProps) {
 
   const close = () => {
     onClose();
-    // Give focus back to the control that opened the sheet (dialog semantics).
-    (
-      document.getElementById("mobile-search-trigger") ??
-      document.getElementById("mobile-search-bar")
-    )?.focus();
+    // Give focus back to the control that opened the sheet (dialog semantics); the header bar when that is not known.
+    const opener = openerRef.current;
+    if (opener instanceof HTMLElement && opener !== document.body) opener.focus();
+    else document.getElementById("mobile-search-bar")?.focus();
   };
 
   const handleSubmit = (e: FormEvent) => {
@@ -178,7 +180,6 @@ export function SearchSheet({ search, onClose }: SearchSheetProps) {
             activeIndex={search.activeIndex}
             listboxId={listboxId}
             optionId={search.optionId}
-            onActiveChange={search.setActiveIndex}
             onProductClick={search.openProduct}
             onEntryClick={search.openEntry}
             onViewAll={() => search.submit()}

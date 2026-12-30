@@ -7,4 +7,5 @@ export { ProductGrid } from './ui/listing/ProductGrid';
 export { ProductGridSkeleton } from './ui/listing/ProductGridSkeleton';
 export { isValidProductId } from './core/rules/productId';
 export { ProductImage } from './ui/card/ProductImage';
+export { ProductTotal, ProductTotalRegion } from './ui/listing/ProductTotal';
 export { ShopHeaderSkeleton } from './ui/listing/ShopHeaderSkeleton';

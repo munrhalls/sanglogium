@@ -18,7 +18,7 @@ export default function CategoryHero({ data }: { data: NavigationItem }) {
       className={cn(
         "relative flex w-full flex-col items-center justify-center overflow-hidden bg-brand-900 px-8",
         "h-[clamp(96px,30dvh,256px)]",
-        "sm:h-1/2",
+        "lg:h-1/2",
         "landscape:h-full landscape:w-1/2 landscape:flex-row landscape:justify-between",
         "landscape:shrink-0 landscape:px-4 landscape:py-4",
         "lg-touch:landscape:max-w-[var(--catalogue-hero-max-w,400px)]",
