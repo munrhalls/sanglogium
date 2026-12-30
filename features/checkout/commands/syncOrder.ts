@@ -18,7 +18,9 @@ export async function syncOrder(ports: Ports, paymentId: string): Promise<void> 
       throw new Error("could not attach payment " + p.id);
     }
     await ports.store.markPaid(order.id, p.charge.id, p.charge.amount, now);
-    for (const move of await ports.bank.moneyMoves(p.id)) {
+    const moves = await ports.bank.moneyMoves(p.id);
+    if (moves.some((move) => move.paymentId !== p.id)) throw new Error("money move names another payment " + p.id);
+    for (const move of moves) {
       await ports.store.recordMoney(order.id, move.kind, move.amount, move.stripeId, move.at * 1000);
     }
   } else if (p.status === "canceled") {
