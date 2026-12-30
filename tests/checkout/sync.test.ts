@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { world, payInput, buyerOne, foreignPayment, START } from './fixture.mjs'
+import { world, payInput, buyerOne, buyerTwo, foreignPayment, START } from './fixture.mjs'
 import { createStore } from '@/features/checkout/adapters/turso/store'
 import { pay } from '@/features/checkout/commands/pay'
 import { syncOrder } from '@/features/checkout/commands/syncOrder'
@@ -93,6 +93,49 @@ test('markPaid with a wrong amount is refused and leaves the order unpaid; the s
 
   assert.equal(await w.store.markPaid(orderId, 'ch_wrong', 102500, w.clock.now()), 'paid')
   assert.equal(await state(w, orderId), 'paid')
+})
+
+async function payFuse(w: World) {
+  const r = await pay(w.ports, payInput(buyerTwo, { 'proof-fuse': 1 }, 6499))
+  if (!r.ok) throw new Error(`pay refused: ${r.reason}`)
+  return { orderId: r.orderId }
+}
+
+test('an exact charge replay with a later timestamp answers already and adds no ledger row', async () => {
+  const w = await world(createStore)
+  const { orderId } = await payAmp(w)
+  assert.equal(await w.store.markPaid(orderId, 'ch_1', 102500, w.clock.now()), 'paid')
+  assert.equal(await w.store.markPaid(orderId, 'ch_1', 102500, w.clock.now() + 60000), 'already')
+  assert.equal(await state(w, orderId), 'paid')
+  assert.deepEqual(await money(w), [{ kind: 'charge', amount_grosz: 102500, stripe_id: 'ch_1' }])
+})
+
+test('a different charge or a wrong amount on a paid order is refused and changes nothing', async () => {
+  const w = await world(createStore)
+  const { orderId } = await payAmp(w)
+  assert.equal(await w.store.markPaid(orderId, 'ch_1', 102500, w.clock.now()), 'paid')
+  await assert.rejects(w.store.markPaid(orderId, 'ch_2', 102500, w.clock.now()), /charge conflict/)
+  await assert.rejects(w.store.markPaid(orderId, 'ch_1', 102499, w.clock.now()), /charge conflict/)
+  assert.equal(await state(w, orderId), 'paid')
+  assert.deepEqual(await money(w), [{ kind: 'charge', amount_grosz: 102500, stripe_id: 'ch_1' }])
+})
+
+test('a charge ID reused from another order is refused, the second order stays awaiting payment, and its own charge then pays it', async () => {
+  const w = await world(createStore)
+  const { orderId: first } = await payAmp(w)
+  assert.equal(await w.store.markPaid(first, 'ch_1', 102500, w.clock.now()), 'paid')
+  const { orderId: second } = await payFuse(w)
+
+  await assert.rejects(w.store.markPaid(second, 'ch_1', 6499, w.clock.now()))
+  assert.equal(await state(w, second), 'awaiting_payment')
+  assert.deepEqual(await money(w), [{ kind: 'charge', amount_grosz: 102500, stripe_id: 'ch_1' }])
+
+  assert.equal(await w.store.markPaid(second, 'ch_2', 6499, w.clock.now()), 'paid')
+  assert.equal(await state(w, second), 'paid')
+  assert.deepEqual(await money(w), [
+    { kind: 'charge', amount_grosz: 102500, stripe_id: 'ch_1' },
+    { kind: 'charge', amount_grosz: 6499, stripe_id: 'ch_2' },
+  ])
 })
 
 test('an event for a payment that is not ours is answered 200 and no order is created', async () => {
