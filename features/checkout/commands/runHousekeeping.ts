@@ -24,9 +24,10 @@ export async function runHousekeeping(
     }
   };
 
+  const held: string[] = [];
   for (const id of await scan("endedHolds", () => ports.store.endedHolds(now))) {
     try {
-      await releaseOrder(ports, id);
+      if ((await releaseOrder(ports, id)) === "held") held.push(id);
     } catch {
       findings.push("failed " + id);
     }
@@ -88,6 +89,11 @@ export async function runHousekeeping(
     } catch {
       findings.push("failed " + paymentId);
     }
+  }
+
+  if (held.length > 0) {
+    const overdue = new Set(await scan("endedHolds", () => ports.store.endedHolds(now)));
+    for (const id of held) if (overdue.has(id)) findings.push("held " + id);
   }
 
   for (const line of await scan("checks", () => ports.store.checks())) findings.push(line);

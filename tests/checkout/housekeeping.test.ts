@@ -229,6 +229,52 @@ test('when all four reconciliation reads fail, each is named as failed and the r
   })
 })
 
+test('a processing payment is clean before its deadline, reported as held after it, and settles on the next sweep', async () => {
+  const w = await world(createStore)
+  const a = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.ok(a.ok)
+  const P = (await piOf(w, a.orderId)) ?? ''
+  w.bank.process(P)
+
+  assert.deepEqual(await runHousekeeping(w.ports, CRON_AUTH), { status: 200, findings: [] })
+
+  w.clock.advance(16 * MIN)
+  const held = await runHousekeeping(w.ports, CRON_AUTH)
+  assert.deepEqual(held, { status: 500, findings: ['held ' + a.orderId] })
+  assert.equal(await freeOf(w.sql, 'proof-amp'), 0)
+  assert.deepEqual(await moneyRows(w.sql), [])
+
+  w.bank.succeed(P)
+  assert.deepEqual(await runHousekeeping(w.ports, CRON_AUTH), { status: 200, findings: [] })
+  assert.equal((await w.store.orderView(a.orderId))?.state, 'paid')
+  assert.deepEqual(await moneyRows(w.sql), [{ kind: 'charge', amount_grosz: 102500, stripe_id: 'ch_1' }])
+  assert.equal(await freeOf(w.sql, 'proof-amp'), 0)
+})
+
+test('a processing payment that succeeds during the payment scan settles with no stale held finding', async () => {
+  const w = await world(createStore)
+  const a = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.ok(a.ok)
+  const P = (await piOf(w, a.orderId)) ?? ''
+  w.bank.process(P)
+  w.clock.advance(16 * MIN)
+  const ports = {
+    ...w.ports,
+    bank: {
+      ...w.ports.bank,
+      succeededSince: async (since) => {
+        w.bank.succeed(P)
+        return w.bank.succeededSince(since)
+      },
+    },
+  }
+
+  assert.deepEqual(await runHousekeeping(ports, CRON_AUTH), { status: 200, findings: [] })
+  assert.equal((await w.store.orderView(a.orderId))?.state, 'paid')
+  assert.deepEqual(await moneyRows(w.sql), [{ kind: 'charge', amount_grosz: 102500, stripe_id: 'ch_1' }])
+  assert.equal(await freeOf(w.sql, 'proof-amp'), 0)
+})
+
 test('when only the payment scan fails, a missed refund is still recorded and a stock discrepancy still reported', async () => {
   const w = await world(createStore)
   const a = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
