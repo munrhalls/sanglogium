@@ -15,7 +15,16 @@ export async function runHousekeeping(
   const findings: string[] = [];
   const since = Math.floor(now / 1000) - 30 * 24 * 60 * 60;
 
-  for (const id of await ports.store.endedHolds(now)) {
+  const scan = async <T>(label: string, read: () => Promise<T[]>): Promise<T[]> => {
+    try {
+      return await read();
+    } catch {
+      findings.push("failed " + label);
+      return [];
+    }
+  };
+
+  for (const id of await scan("endedHolds", () => ports.store.endedHolds(now))) {
     try {
       await releaseOrder(ports, id);
     } catch {
@@ -23,7 +32,7 @@ export async function runHousekeeping(
     }
   }
 
-  for (const p of await ports.bank.succeededSince(since)) {
+  for (const p of await scan("succeededSince", () => ports.bank.succeededSince(since))) {
     if (!p.metadata.order_id) continue;
     try {
       const order =
@@ -71,7 +80,7 @@ export async function runHousekeeping(
   }
 
   const paymentIds = [
-    ...new Set((await ports.bank.moneyMovesSince(since)).map((m) => m.paymentId)),
+    ...new Set((await scan("moneyMovesSince", () => ports.bank.moneyMovesSince(since))).map((m) => m.paymentId)),
   ];
   for (const paymentId of paymentIds) {
     try {
@@ -81,7 +90,7 @@ export async function runHousekeeping(
     }
   }
 
-  for (const line of await ports.store.checks()) findings.push(line);
+  for (const line of await scan("checks", () => ports.store.checks())) findings.push(line);
 
   return { status: findings.length > 0 ? 500 : 200, findings };
 }
