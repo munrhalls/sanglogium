@@ -179,7 +179,15 @@ export default function Footer() {
         )}
       >
         <p className={cn("type-caption", "text-secondary-300")}>
-          &copy; {new Date().getFullYear()} Sang Logium. All Rights Reserved.
+          &copy; {new Date().getFullYear()} Sang Logium. A portfolio project, not a real shop.{" "}
+          <a
+            href="https://github.com/munrhalls/sanglogium"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline underline-offset-4 transition-opacity duration-200 hover:opacity-70"
+          >
+            Source code
+          </a>
         </p>
         <div className={cn("flex items-center gap-3")}>
           <span className={cn("type-overline", "text-brand-400", "mr-1")}>
