@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { loadStripe, type StripePaymentElementOptions } from "@stripe/stripe-js";
 import { Elements, PaymentElement, useStripe, useElements } from "@stripe/react-stripe-js";
@@ -104,12 +104,19 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
   const { containerRef, token, reset } = useTurnstile(turnstileSiteKey);
   const [isLoading, setIsLoading] = useState(false);
   const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
-  const [refusal, setRefusal] = useState<{ text: string; toBasket?: boolean } | null>(null);
+  const [refusal, setRefusal] = useState<{ text: string; toBasket?: boolean; bot?: boolean } | null>(null);
   const [stillProcessing, setStillProcessing] = useState(false);
+  const actionRef = useRef<HTMLDivElement>(null);
+  const recovering = Boolean(refusal || unconfirmed || stillProcessing);
 
   useEffect(() => {
     getStripePromise().catch(() => setRefusal({ text: CARD_FORM_BLOCKED }));
   }, []);
+
+  // A bot refusal scrolls to the robot check widget instead (see handlePay).
+  useEffect(() => {
+    if (refusal && !refusal.bot) actionRef.current?.scrollIntoView({ block: "nearest" });
+  }, [refusal]);
 
   const handlePay = async () => {
     if (!stripe || !elements || isLoading || stillProcessing) return;
@@ -148,7 +155,7 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
 
       if (!token) {
         containerRef.current?.scrollIntoView({ block: "center" });
-        setRefusal({ text: payRefusalSentence({ ok: false, reason: "bot" }) });
+        setRefusal({ text: payRefusalSentence({ ok: false, reason: "bot" }), bot: true });
         return;
       }
 
@@ -187,7 +194,7 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
           setRefusal({ text: PROCESSING_NOTICE });
           return;
         }
-        setRefusal({ text: payRefusalSentence(answer), toBasket: startsFromBasket(answer) });
+        setRefusal({ text: payRefusalSentence(answer), toBasket: startsFromBasket(answer), bot: answer.reason === "bot" });
         if (answer.reason === "total_changed" || answer.reason === "checkout_changed") router.refresh();
         return;
       }
@@ -250,8 +257,8 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
     : `${isTestMode ? "Test payment" : "Pay"} · ${formatPrice(grandTotal)}`;
 
   const notice = refusal && (
-    <div role="alert" className="rounded border border-error-500/30 bg-error-500/10 px-3 py-2">
-      <p className="type-caption text-error-500">
+    <div id="payment-refusal" role="alert" className="min-w-0 rounded border border-error-500/30 bg-error-500/10 px-3 py-2">
+      <p className="type-caption text-error-500 min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere]">
         {refusal.text}
         {refusal.toBasket && (
           <>
@@ -275,10 +282,9 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
 
   return (
     <>
-      <div className={`card-base space-y-6 ${refusal ? "pb-44" : "pb-28"} lg-touch:pb-6 lg-desktop:pb-6`}>
+      <div className={`card-base space-y-6 ${recovering ? "pb-6" : "pb-28"} lg-touch:pb-6 lg-desktop:pb-6`}>
         <PaymentElement options={cardOnly} onLoadError={() => setRefusal({ text: CARD_FORM_BLOCKED })} />
         <div ref={containerRef} className="flex justify-center" />
-        {notice && <div className="hidden lg-touch:block lg-desktop:block">{notice}</div>}
         {/* Security trust signal — positioned at peak anxiety point, just above Pay button */}
         <div className="flex items-center justify-center gap-1.5 type-caption text-text-caption">
           <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-success-500">
@@ -287,20 +293,25 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
           </svg>
           Secure payment encrypted by Stripe
         </div>
-        {/* Form-card Pay button — hidden on mobile (sticky bar is primary CTA) */}
-        {stillProcessing ? (
-          <a href="/contact" target="_blank" rel="noopener noreferrer" className="btn-cart-large w-full justify-center py-4 hidden lg-touch:block lg-desktop:block">
-            Contact support (new tab)
-          </a>
-        ) : (
-          <button
-            onClick={handlePay}
-            disabled={isLoading || !stripe || !elements}
-            className="btn-cart-large w-full justify-center py-4 hidden lg-touch:block lg-desktop:block"
-          >
-            {unconfirmed && !isLoading ? "Check payment status" : payButtonLabel}
-          </button>
-        )}
+        {/* Single action wrapper: recovery notice plus the one support link or button. Mobile sticky bar shows only when not recovering. */}
+        <div ref={actionRef} className="min-w-0 space-y-3">
+          {notice}
+          {stillProcessing ? (
+            <a href="/contact" target="_blank" rel="noopener noreferrer" className={`btn-cart-large w-full justify-center py-4 min-w-0 ${recovering ? "" : "hidden lg-touch:block lg-desktop:block"}`}>
+              Contact support (new tab)
+            </a>
+          ) : (
+            <button
+              onClick={handlePay}
+              disabled={isLoading || !stripe || !elements}
+              aria-busy={isLoading}
+              aria-describedby={refusal ? "payment-refusal" : undefined}
+              className={`btn-cart-large w-full justify-center py-4 min-w-0 ${recovering ? "" : "hidden lg-touch:block lg-desktop:block"}`}
+            >
+              {unconfirmed && !isLoading ? "Check payment status" : payButtonLabel}
+            </button>
+          )}
+        </div>
         <div className="flex items-center justify-center gap-2 type-caption text-text-secondary pt-2">
           <span className="font-medium">Visa</span>
           <span>·</span>
@@ -309,25 +320,21 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
       </div>
 
       {/* Mobile sticky Pay bar */}
-      <div
-        className="lg-touch:hidden lg-desktop:hidden fixed bottom-0 left-0 w-full z-50 bg-brand-700 border-t border-border-secondary px-4 py-3"
-        style={{ boxShadow: "0 -4px 16px rgba(0,0,0,0.3)" }}
-      >
-        {notice && <div className="mb-3">{notice}</div>}
-        {stillProcessing ? (
-          <a href="/contact" target="_blank" rel="noopener noreferrer" className="btn-cart-large w-full justify-center py-4">
-            Contact support (new tab)
-          </a>
-        ) : (
+      {!recovering && (
+        <div
+          className="lg-touch:hidden lg-desktop:hidden fixed bottom-0 left-0 w-full z-50 bg-brand-700 border-t border-border-secondary px-4 py-3"
+          style={{ boxShadow: "0 -4px 16px rgba(0,0,0,0.3)" }}
+        >
           <button
             onClick={handlePay}
             disabled={isLoading || !stripe || !elements}
+            aria-busy={isLoading}
             className="btn-cart-large w-full justify-center py-4"
           >
-            {unconfirmed && !isLoading ? "Check payment status" : payButtonLabel}
+            {payButtonLabel}
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </>
   );
 }
