@@ -61,7 +61,7 @@ export default function IemCard({ product, badge }: IemCardProps) {
             maxQuantity={product.stock}
             size="sm"
             fullWidth
-            label="To cart"
+            label="Add"
             addClassName="btn-cart whitespace-nowrap"
             wrapperClassName="flex items-center gap-1"
           />

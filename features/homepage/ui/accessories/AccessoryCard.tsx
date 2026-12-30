@@ -56,7 +56,7 @@ export default function AccessoryCard({ item, badge }: AccessoryCardProps) {
             isBasketPage={false}
             size="sm"
             fullWidth
-            label="To cart"
+            label="Add"
             addClassName="btn-cart whitespace-nowrap"
             wrapperClassName="flex items-center gap-1"
           />

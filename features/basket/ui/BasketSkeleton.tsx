@@ -1,7 +1,7 @@
 export default function BasketSkeleton() {
   return (
     <div
-      className="grid grid-cols-1 gap-8 lg-desktop:grid-cols-[65%_1fr] lg-touch:grid-cols-[65%_1fr]"
+      className="grid grid-cols-1 gap-8 lg-desktop:grid-cols-[minmax(0,1fr)_minmax(22rem,34%)] lg-touch:grid-cols-[minmax(0,1fr)_minmax(22rem,34%)]"
       aria-busy="true"
       aria-label="Loading basket"
     >

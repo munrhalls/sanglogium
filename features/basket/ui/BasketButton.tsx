@@ -13,7 +13,7 @@ export function BasketButton() {
   return (
     <NavActionItem
       icon={<ShoppingCartIcon size={24} />}
-      label="Cart"
+      label="Basket"
       badgeCount={displayCount}
       href="/basket"
     />
