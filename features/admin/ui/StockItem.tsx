@@ -1,12 +1,13 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { setShelfAction } from "@/features/admin/actions/setShelfAction";
 import type { Answer, StockRow } from "@/features/admin/core/types/adminTypes";
 import { ask } from "@/features/admin/state/ask";
+import { useDesk } from "@/features/admin/state/desk";
 
 // onAnswer gets null when no answer came back.
 export function StockItem({ row, onAnswer }: { row: StockRow; onAnswer: (answer: Answer | null) => void }) {
+  const desk = useDesk();
   const [count, setCount] = useState("");
   const [busy, startSaving] = useTransition();
   const forSale = row.shelf - row.reserved;
@@ -14,7 +15,7 @@ export function StockItem({ row, onAnswer }: { row: StockRow; onAnswer: (answer:
   const save = () => {
     if (busy) return;
     startSaving(async () => {
-      const answer = await ask(() => setShelfAction(row.id, row.shelf, count));
+      const answer = await ask(() => desk.setShelf(row.id, row.shelf, count));
       if (answer?.ok) setCount("");
       onAnswer(answer);
     });
