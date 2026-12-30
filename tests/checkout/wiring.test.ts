@@ -383,6 +383,24 @@ test('a matching completed receipt still opens beside a new open order, and a se
   assert.equal((await getReceipt({ sessions: { getCheckoutSession: async () => legacy }, bank: w.bank, catalog: w.catalog }, pi)).kind, 'succeeded')
 })
 
+test('getReceipt checks the approved total: consistent bank copy that disagrees with it is unexpected, for open and completed orders', async () => {
+  const w: any = await world(createStore)
+  const s = session()
+  assert.equal((await checkout(w, s, body())).body.ok, true)
+  const pi = await piOf(w, s.orderId)
+  w.bank.succeed(pi)
+  const open = { sessions: { getCheckoutSession: async () => s }, bank: w.bank, catalog: w.catalog }
+  s.orderTotal = 6500
+  assert.deepEqual(await getReceipt(open, pi), { kind: 'unexpected' })
+  s.orderTotal = 6499
+  assert.equal((await getReceipt(open, pi)).kind, 'succeeded')
+  const done = session({ orderId: randomUUID(), orderTotal: 1, completedOrderId: s.orderId, completedOrderTotal: 6500, completedPaymentId: pi })
+  const completed = { sessions: { getCheckoutSession: async () => done }, bank: w.bank, catalog: w.catalog }
+  assert.deepEqual(await getReceipt(completed, pi), { kind: 'unexpected' })
+  done.completedOrderTotal = 6499
+  assert.equal((await getReceipt(completed, pi)).kind, 'succeeded')
+})
+
 test('withStockCounts writes the unsold count after a markPaid that answered paid', async () => {
   const w: any = await world(createStore)
   const s = session()
