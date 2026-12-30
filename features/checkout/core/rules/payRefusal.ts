@@ -18,6 +18,8 @@ const FROM_BASKET: ReadonlySet<Refusal["reason"]> = new Set([
   "sold",
   "no_price",
   "too_many_units",
+  "held",
+  "unknown_offer",
 ] as const);
 
 // Refusals the buyer can only solve from the basket.
@@ -25,19 +27,32 @@ export function startsFromBasket(refusal: Refusal): boolean {
   return FROM_BASKET.has(refusal.reason);
 }
 
+const HELD_NO_DEADLINE =
+  "An item is still reserved. Check availability again later or choose another item.";
+
+// A hold deadline is shown only when it is a valid time still in the future; otherwise no time is shown.
+function heldSentence(heldUntil: number | undefined, now: number): string {
+  if (heldUntil === undefined || !Number.isFinite(heldUntil)) return HELD_NO_DEADLINE;
+  const date = new Date(heldUntil);
+  if (Number.isNaN(date.getTime()) || heldUntil <= now) return HELD_NO_DEADLINE;
+  const time = date.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  });
+  return `An item is reserved. Check availability again after ${time}, or choose another item.`;
+}
+
 // One plain sentence for each reason a Pay is refused.
-export function payRefusalSentence(refusal: Refusal): string {
+export function payRefusalSentence(refusal: Refusal, now: number = Date.now()): string {
   switch (refusal.reason) {
     case "bot":
       return "Please complete the check above, then pay again.";
-    case "held": {
-      const time = new Date(refusal.heldUntil ?? 0).toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-        hourCycle: "h23",
-      });
-      return `Someone is paying for an item in your basket. It's back at ${time} if they don't.`;
-    }
+    case "held":
+      return heldSentence(refusal.heldUntil, now);
+    case "unknown_offer":
+      return "An item in your basket is not recognized. Review your basket, remove the unavailable item, then check out again.";
     case "sold":
       return "An item in your basket has just sold out.";
     case "checkout_changed":
