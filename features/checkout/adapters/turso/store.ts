@@ -210,8 +210,8 @@ export function createStore(db: Db): Store {
 
     async recordMoney(orderId, kind, amount, stripeId, at) {
       const res = await db.execute({
-        sql: "insert into money (order_id, kind, amount_grosz, stripe_id, at) values (?, ?, ?, ?, ?) on conflict (stripe_id, kind) do nothing",
-        args: [orderId, kind, amount, stripeId, at],
+        sql: "insert into money (order_id, kind, amount_grosz, stripe_id, at) select ?, ?, ?, ?, ? where not exists (select 1 from money where stripe_id = ? and kind = ? and order_id = ? and amount_grosz = ?)",
+        args: [orderId, kind, amount, stripeId, at, stripeId, kind, orderId, amount],
       });
       return res.rowsAffected === 1;
     },
