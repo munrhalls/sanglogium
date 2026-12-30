@@ -46,14 +46,20 @@ export async function runHousekeeping(
         if (!p.shipping || !p.receiptEmail || !copy || copy.total !== p.amount) {
           throw new Error("invalid copy of " + p.id);
         }
-        const titles = new Map(
-          (await ports.catalog.prices(copy.lines.map((l) => l.offerId))).map(
-            (x): [string, string] => [x.id, x.title]
-          )
-        );
+        let titles = new Map<string, string>();
+        let catalogDown = false;
+        try {
+          titles = new Map(
+            (await ports.catalog.prices(copy.lines.map((l) => l.offerId))).map(
+              (x): [string, string] => [x.id, x.title]
+            )
+          );
+        } catch {
+          catalogDown = true;
+        }
         const lines = copy.lines.map((l) => ({
           ...l,
-          title: titles.get(l.offerId) ?? l.offerId,
+          title: titles.get(l.offerId) || l.offerId,
         }));
         const { short } = await ports.store.rebuildPaid({
           orderId: p.metadata.order_id,
@@ -71,6 +77,7 @@ export async function runHousekeeping(
           now,
         });
         findings.push("rebuilt " + p.metadata.order_id);
+        if (catalogDown) findings.push("catalog unavailable " + p.id);
         for (const s of short) findings.push("short " + s.offerId + " " + s.units);
       } else if (order.state !== "paid") {
         await syncOrder(ports, p.id);
