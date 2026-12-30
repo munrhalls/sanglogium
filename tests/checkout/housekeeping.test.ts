@@ -101,6 +101,34 @@ test('a lost order is rebuilt from Stripe as paid, with its line and charge row,
   assert.equal(await freeOf(w.sql, 'proof-cable'), 1)
 })
 
+test('a lost order is rebuilt with its offer ID as title when the catalogue is down, and the next sweep is clean', async () => {
+  const w = await world(createStore)
+  w.bank.seed(lost('proof-cable:1:25000', 27500))
+  const ports = {
+    ...w.ports,
+    catalog: {
+      ...w.ports.catalog,
+      prices: async () => {
+        throw new Error('catalogue down')
+      },
+    },
+  }
+
+  const r = await runHousekeeping(ports, CRON_AUTH)
+  assert.deepEqual(r, { status: 500, findings: [`rebuilt ${ORDER_L}`, 'catalog unavailable pi_lost'] })
+  assert.equal((await w.store.orderView(ORDER_L))?.state, 'paid')
+  const lines = await orderLines(w.sql, ORDER_L)
+  assert.deepEqual(lines, [{ offer_id: 'proof-cable', title: 'proof-cable', unit_grosz: 25000, qty: 1 }])
+  const money = await moneyRows(w.sql)
+  assert.deepEqual(money, [{ kind: 'charge', amount_grosz: 27500, stripe_id: 'ch_lost' }])
+  assert.equal(await freeOf(w.sql, 'proof-cable'), 1)
+
+  assert.deepEqual(await runHousekeeping(w.ports, CRON_AUTH), { status: 200, findings: [] })
+  assert.deepEqual(await orderLines(w.sql, ORDER_L), lines)
+  assert.deepEqual(await moneyRows(w.sql), money)
+  assert.equal(await freeOf(w.sql, 'proof-cable'), 1)
+})
+
 test('a rebuilt order that takes units not free reports the shortfall after the rebuild', async () => {
   const w = await world(createStore)
   const a = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
@@ -262,7 +290,7 @@ test('a processing payment that succeeds during the payment scan settles with no
     ...w.ports,
     bank: {
       ...w.ports.bank,
-      succeededSince: async (since) => {
+      succeededSince: async (since: number) => {
         w.bank.succeed(P)
         return w.bank.succeededSince(since)
       },
