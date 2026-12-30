@@ -22,7 +22,7 @@ interface BasketActions {
   incrementQuantity: (productId: string) => void;
   decrementQuantity: (productId: string) => void;
   setQuantity: (productId: string, quantity: number) => void;
-  clear: () => void;
+  clearIfPurchased: (paid: BasketItem[]) => void;
   setHasHydrated: (state: boolean) => void;
 }
 
@@ -86,6 +86,20 @@ const createFallbackStorage = () => {
   };
   return storage;
 };
+
+const storageKey = "basket-storage";
+const basketStorage = createFallbackStorage();
+
+function matchesPurchase(items: BasketItem[], paid: BasketItem[]) {
+  const remaining = new Map<string, number>();
+  for (const { productId, quantity } of paid) {
+    remaining.set(productId, (remaining.get(productId) ?? 0) + quantity);
+  }
+  for (const { productId, quantity } of items) {
+    remaining.set(productId, (remaining.get(productId) ?? 0) - quantity);
+  }
+  return [...remaining.values()].every((quantity) => quantity === 0);
+}
 
 const useBasketStore = create<BasketStore>()(
   persist(
@@ -165,7 +179,18 @@ const useBasketStore = create<BasketStore>()(
           set({ items: [...items, result.data] });
         }
       },
-      clear: () => {
+      clearIfPurchased: (paid) => {
+        if (!paid.length || !matchesPurchase(get().items, paid)) return;
+        // Another tab may have changed storage while the receipt was loading.
+        // Rehydrating here would itself write the basket back to storage.
+        const raw = basketStorage.getItem(storageKey);
+        if (!raw) return;
+        try {
+          const saved = z.array(BasketItemSchema).safeParse(JSON.parse(raw)?.state?.items);
+          if (!saved.success || !matchesPurchase(saved.data, paid)) return;
+        } catch {
+          return;
+        }
         set({ items: [] });
       },
       setHasHydrated: (state) => {
@@ -173,8 +198,8 @@ const useBasketStore = create<BasketStore>()(
       },
     }),
     {
-      name: "basket-storage",
-      storage: createJSONStorage(() => createFallbackStorage()),
+      name: storageKey,
+      storage: createJSONStorage(() => basketStorage),
       onRehydrateStorage: () => (state) => {
         // Set hydration flag to prevent hydration errors in Next.js SSR
         state?.setHasHydrated(true);

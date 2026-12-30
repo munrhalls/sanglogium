@@ -27,7 +27,7 @@ const replaced = {
   'next/navigation': `export { notFound, redirect, permanentRedirect } from '${standins}'`,
   '@/features/auth/server': `export { getSignInFacts, getSession, requireSession, verifySession, isGoogleAuthEnabled, authRouteHandlers, updateUserName } from '${standins}'`,
   '@/platform/sanity/backendClient': `export { backendClient } from '${standins}'`,
-  '@/features/checkout/server': `export { orderForPayment, paidOrders, addUnits } from '${standins}'`,
+  '@/features/checkout/server': `export { ordersForPayments, paidOrders, addUnits } from '${standins}'`,
   '@/features/analytics/server': `export { analyticsReport } from '${standins}'`,
   stripe: `export { Stripe as default, Stripe } from '${standins}'`,
   '@next/bundle-analyzer': 'export default () => (config) => config',

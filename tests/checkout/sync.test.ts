@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { world, payInput, buyerOne, foreignPayment, START } from './fixture.mjs'
+import { world, payInput, buyerOne, buyerTwo, foreignPayment, START } from './fixture.mjs'
 import { createStore } from '@/features/checkout/adapters/turso/store'
 import { pay } from '@/features/checkout/commands/pay'
 import { syncOrder } from '@/features/checkout/commands/syncOrder'
@@ -33,6 +33,35 @@ const money = (w: World) => w.sql(LEDGER_ROWS, [])
 
 // Proof 10: Does an order become paid only from the bank's read, exactly once?
 
+test('a successful payment after interrupted attachment is linked and settled once', async () => {
+  const w = await world(createStore)
+  const store = { ...w.store, attachPi: async () => { throw new Error('interrupted') } }
+  await assert.rejects(pay({ ...w.ports, store }, payInput(buyerOne, { 'proof-amp': 1 }, 102500)), /interrupted/)
+  const payment = w.bank.peek('pi_1')
+  const orderId = payment.metadata.order_id
+  assert.equal((await w.store.orderView(orderId))?.stripePi, null)
+  w.bank.succeed(payment.id)
+  await syncOrder(w.ports, payment.id)
+  await syncOrder(w.ports, payment.id)
+  assert.equal((await w.store.orderView(orderId))?.stripePi, payment.id)
+  assert.equal(await state(w, orderId), 'paid')
+  assert.deepEqual(await money(w), [{ kind: 'charge', amount_grosz: 102500, stripe_id: 'ch_1' }])
+})
+
+test('conflicting order and payment identifiers cannot settle a held order', async () => {
+  const w = await world(createStore)
+  const { orderId, P } = await payAmp(w)
+  w.bank.succeed(P)
+  const paid = w.bank.peek(P)
+  w.bank.seed({ ...paid, id: 'pi_other' })
+  await assert.rejects(syncOrder(w.ports, 'pi_other'), /payment and order disagree/)
+  w.bank.seed({ ...paid, metadata: { ...paid.metadata, order_id: 'another-order' } })
+  await assert.rejects(syncOrder(w.ports, P), /payment and order disagree/)
+  assert.equal(await state(w, orderId), 'awaiting_payment')
+  assert.deepEqual(await money(w), [])
+  assert.equal(await freeOf(w, 'proof-amp'), 0)
+})
+
 test('an event that says succeeded before the bank did is answered 200 and pays nothing; after the bank succeeds it pays once, however often it repeats', async () => {
   const w = await world(createStore)
   const { orderId, P } = await payAmp(w)
@@ -64,6 +93,49 @@ test('markPaid with a wrong amount is refused and leaves the order unpaid; the s
 
   assert.equal(await w.store.markPaid(orderId, 'ch_wrong', 102500, w.clock.now()), 'paid')
   assert.equal(await state(w, orderId), 'paid')
+})
+
+async function payFuse(w: World) {
+  const r = await pay(w.ports, payInput(buyerTwo, { 'proof-fuse': 1 }, 6499))
+  if (!r.ok) throw new Error(`pay refused: ${r.reason}`)
+  return { orderId: r.orderId }
+}
+
+test('an exact charge replay with a later timestamp answers already and adds no ledger row', async () => {
+  const w = await world(createStore)
+  const { orderId } = await payAmp(w)
+  assert.equal(await w.store.markPaid(orderId, 'ch_1', 102500, w.clock.now()), 'paid')
+  assert.equal(await w.store.markPaid(orderId, 'ch_1', 102500, w.clock.now() + 60000), 'already')
+  assert.equal(await state(w, orderId), 'paid')
+  assert.deepEqual(await money(w), [{ kind: 'charge', amount_grosz: 102500, stripe_id: 'ch_1' }])
+})
+
+test('a different charge or a wrong amount on a paid order is refused and changes nothing', async () => {
+  const w = await world(createStore)
+  const { orderId } = await payAmp(w)
+  assert.equal(await w.store.markPaid(orderId, 'ch_1', 102500, w.clock.now()), 'paid')
+  await assert.rejects(w.store.markPaid(orderId, 'ch_2', 102500, w.clock.now()), /charge conflict/)
+  await assert.rejects(w.store.markPaid(orderId, 'ch_1', 102499, w.clock.now()), /charge conflict/)
+  assert.equal(await state(w, orderId), 'paid')
+  assert.deepEqual(await money(w), [{ kind: 'charge', amount_grosz: 102500, stripe_id: 'ch_1' }])
+})
+
+test('a charge ID reused from another order is refused, the second order stays awaiting payment, and its own charge then pays it', async () => {
+  const w = await world(createStore)
+  const { orderId: first } = await payAmp(w)
+  assert.equal(await w.store.markPaid(first, 'ch_1', 102500, w.clock.now()), 'paid')
+  const { orderId: second } = await payFuse(w)
+
+  await assert.rejects(w.store.markPaid(second, 'ch_1', 6499, w.clock.now()))
+  assert.equal(await state(w, second), 'awaiting_payment')
+  assert.deepEqual(await money(w), [{ kind: 'charge', amount_grosz: 102500, stripe_id: 'ch_1' }])
+
+  assert.equal(await w.store.markPaid(second, 'ch_2', 6499, w.clock.now()), 'paid')
+  assert.equal(await state(w, second), 'paid')
+  assert.deepEqual(await money(w), [
+    { kind: 'charge', amount_grosz: 102500, stripe_id: 'ch_1' },
+    { kind: 'charge', amount_grosz: 6499, stripe_id: 'ch_2' },
+  ])
 })
 
 test('an event for a payment that is not ours is answered 200 and no order is created', async () => {
@@ -145,4 +217,70 @@ test('each money movement is recorded once as its hand-written row, the sum is 1
   assert.deepEqual(await money(w), ledger)
   await assert.rejects(w.store.recordMoney('00000000-0000-4000-8000-00000000dead', 'refund', -100, 're_orphan', w.clock.now()), /unknown_order/)
   assert.deepEqual(await money(w), ledger)
+})
+
+test('a refund or dispute replay is answered false and adds no row; a same-ID movement with another order or amount is refused; a refund_failed reversal may reuse the refund ID', async () => {
+  const w = await world(createStore)
+  const { orderId, P } = await payAmp(w)
+  w.bank.succeed(P)
+  await syncOrder(w.ports, P)
+  const { orderId: second } = await payFuse(w)
+  assert.equal(await w.store.markPaid(second, 'ch_2', 6499, w.clock.now()), 'paid')
+  const at = START / 1000
+
+  assert.equal(await w.store.recordMoney(orderId, 'refund', -30000, 're_1', at), true)
+  assert.equal(await w.store.recordMoney(orderId, 'refund', -30000, 're_1', at + 60), false)
+  await assert.rejects(w.store.recordMoney(second, 'refund', -30000, 're_1', at))
+  await assert.rejects(w.store.recordMoney(orderId, 'refund', -100, 're_1', at))
+
+  assert.equal(await w.store.recordMoney(orderId, 'dispute', -102500, 'txn_1', at), true)
+  assert.equal(await w.store.recordMoney(orderId, 'dispute', -102500, 'txn_1', at + 60), false)
+  await assert.rejects(w.store.recordMoney(second, 'dispute', -102500, 'txn_1', at))
+  await assert.rejects(w.store.recordMoney(orderId, 'dispute', -1, 'txn_1', at))
+
+  assert.equal(await w.store.recordMoney(orderId, 'refund_failed', 30000, 're_1', at), true)
+  assert.deepEqual(await money(w), [
+    { kind: 'charge', amount_grosz: 102500, stripe_id: 'ch_1' },
+    { kind: 'charge', amount_grosz: 6499, stripe_id: 'ch_2' },
+    { kind: 'refund', amount_grosz: -30000, stripe_id: 're_1' },
+    { kind: 'refund_failed', amount_grosz: 30000, stripe_id: 're_1' },
+    { kind: 'dispute', amount_grosz: -102500, stripe_id: 'txn_1' },
+  ])
+  assert.equal(await state(w, orderId), 'paid')
+})
+
+test('a money move naming another payment is refused before any movement is written, and the confirmed charge remains', async () => {
+  const w = await world(createStore)
+  const { orderId, P } = await payAmp(w)
+  w.bank.succeed(P)
+  const bank = {
+    ...w.ports.bank,
+    moneyMoves: async () => [
+      { paymentId: P, kind: 'refund', amount: -30000, stripeId: 're_1', at: START / 1000 },
+      { paymentId: 'pi_foreign', kind: 'refund_failed', amount: 30000, stripeId: 're_2', at: START / 1000 },
+    ],
+  }
+  await assert.rejects(syncOrder({ ...w.ports, bank }, P), /money move names another payment/)
+  assert.equal(await state(w, orderId), 'paid')
+  assert.deepEqual(await money(w), [{ kind: 'charge', amount_grosz: 102500, stripe_id: 'ch_1' }])
+})
+
+test('orderSummariesByPi: no IDs cost no query; 200 unknown IDs, a real one and its duplicate cost 3 chunked queries and return only the real order, which follows its payment to paid', async () => {
+  const w = await world(createStore)
+  const { orderId, P } = await payAmp(w)
+
+  const beforeEmpty = w.statements()
+  assert.equal((await w.store.orderSummariesByPi([])).size, 0)
+  assert.equal(w.statements() - beforeEmpty, 0)
+
+  const unknown = Array.from({ length: 200 }, (_, i) => `pi_unknown_${i}`)
+  const beforeBatch = w.statements()
+  const summaries = await w.store.orderSummariesByPi([...unknown, P, P])
+  assert.equal(w.statements() - beforeBatch, 3)
+  assert.deepEqual([...summaries], [[P, { state: 'awaiting_payment', totalGrosz: 102500 }]])
+
+  w.bank.succeed(P)
+  await syncOrder(w.ports, P)
+  assert.deepEqual([...(await w.store.orderSummariesByPi([P]))], [[P, { state: 'paid', totalGrosz: 102500 }]])
+  assert.equal(await state(w, orderId), 'paid')
 })

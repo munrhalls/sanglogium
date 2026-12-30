@@ -1,12 +1,14 @@
 import type { BotCheck, Ports } from "@/features/checkout/core/ports";
 import type {
   Line,
+  Payment,
   PayInput,
   PayResult,
   ReserveInput,
 } from "@/features/checkout/core/types/order";
 import { releaseOrder } from "@/features/checkout/commands/releaseOrder";
 import { syncOrder } from "@/features/checkout/commands/syncOrder";
+import { matchesOrder } from "@/features/checkout/core/rules/paymentMatch";
 
 export async function pay(
   ports: Ports & { botCheck: BotCheck },
@@ -24,31 +26,55 @@ export async function pay(
     if (open?.state === "paid") {
       return { ok: false, reason: "paid_already", paymentId: open.stripePi ?? undefined };
     }
+    // Same session and key, payment already made: its bank state answers before the catalogue.
+    if (open && open.state === "awaiting_payment" && open.idemKey === input.idemKey && open.stripePi) {
+      const pi = open.stripePi;
+      const payment = await ports.bank.readPayment(pi).catch(() => null);
+      if (!payment || !matchesOrder(payment, open) || payment.currency !== "pln" || payment.amount !== open.totalGrosz) {
+        return { ok: false, reason: "bank_unavailable" };
+      }
+      if (payment.status === "succeeded") {
+        if (!(await syncOrder(ports, pi))) return { ok: false, reason: "bank_unavailable" };
+        return { ok: false, reason: "paid_already", paymentId: pi };
+      }
+      if (payment.status === "processing" || payment.status === "requires_capture") {
+        return { ok: false, reason: "processing", paymentId: pi };
+      }
+    }
     if(open && open.state === "awaiting_payment" && open.idemKey !== input.idemKey) {
       if (!open.stripePi) {
         replaces = { orderId: open.id, pi: null };
       } else {
         const pi = open.stripePi;
-        let status: string | null = null;
+        let canceled: Payment | null = null;
         try {
-          status = (await ports.bank.cancelPayment(pi, "cancel-" + open.id)).status;
+          canceled = await ports.bank.cancelPayment(pi, "cancel-" + open.id);
         } catch {
-          status = null;
+          canceled = null;
         }
+        if (canceled && !matchesOrder(canceled, open)) {
+          return { ok: false, reason: "bank_unavailable" };
+        }
+        let status: string | null = canceled?.status ?? null;
         if (status !== "canceled") {
+          let payment: Payment;
           try {
-            status = (await ports.bank.readPayment(pi)).status;
+            payment = await ports.bank.readPayment(pi);
           } catch {
             return { ok: false, reason: "bank_unavailable" };
           }
+          if (!matchesOrder(payment, open)) {
+            return { ok: false, reason: "bank_unavailable" };
+          }
+          status = payment.status;
         }
         if (status === "canceled") {
           replaces = { orderId: open.id, pi };
         } else if (status === "succeeded") {
-          await syncOrder(ports, pi);
+          if (!(await syncOrder(ports, pi))) return { ok: false, reason: "bank_unavailable" };
           return { ok: false, reason: "paid_already", paymentId: pi };
-        } else if (status === "processing") {
-          return { ok: false, reason: "processing" };
+        } else if (status === "processing" || status === "requires_capture") {
+          return { ok: false, reason: "processing", paymentId: pi };
         } else {
           return { ok: false, reason: "bank_unavailable" };
         }
@@ -116,6 +142,7 @@ export async function pay(
   const order = await ports.store.orderView(result.orderId);
   if (!order) throw new Error("no order " + result.orderId);
   let secret: string;
+  let paymentId: string;
   if (!order.stripePi) {
     const payment = await ports.bank
       .createPayment({
@@ -137,23 +164,36 @@ export async function pay(
       await ports.store.markExpired(order.id, now, null);
       return { ok: false, reason: "bank_unavailable" };
     }
+    if (!payment.id?.trim() || !matchesOrder(payment, order) || payment.currency !== "pln" || payment.amount !== order.totalGrosz) {
+      return { ok: false, reason: "bank_unavailable" };
+    }
     if (!(await ports.store.attachPi(order.id, payment.id))) {
       return { ok: false, reason: "bank_unavailable" };
     }
     secret = payment.clientSecret;
+    paymentId = payment.id;
   } else {
     const payment = await ports.bank.readPayment(order.stripePi).catch(() => null);
     if (!payment) return { ok: false, reason: "bank_unavailable" };
+    const sameOrder = input.sessionOrderId === order.id && matchesOrder(payment, order) && payment.currency === "pln" && payment.amount === order.totalGrosz;
+    if (payment.status === "processing") return { ok: false, reason: "processing", ...(sameOrder && { paymentId: order.stripePi }) };
     if (payment.status === "succeeded") {
-      await syncOrder(ports, order.stripePi);
+      if (!(await syncOrder(ports, order.stripePi))) return { ok: false, reason: "bank_unavailable" };
       return { ok: false, reason: "paid_already", paymentId: order.stripePi };
     }
     if (payment.status === "canceled") {
       await releaseOrder(ports, order.id);
       return { ok: false, reason: "bank_unavailable" };
     }
+    if (payment.status === "requires_capture") return { ok: false, reason: "processing", ...(sameOrder && { paymentId: order.stripePi }) };
+    if (!matchesOrder(payment, order) || payment.currency !== "pln" || payment.amount !== order.totalGrosz) {
+      return { ok: false, reason: "bank_unavailable" };
+    }
     secret = payment.clientSecret;
+    paymentId = payment.id;
   }
+
+  if (!secret.trim()) return { ok: false, reason: "bank_unavailable" };
 
   return {
     ok: true,
@@ -161,5 +201,6 @@ export async function pay(
     total: order.totalGrosz,
     clientSecret: secret,
     holdUntil: order.holdUntil,
+    paymentId,
   };
 }
