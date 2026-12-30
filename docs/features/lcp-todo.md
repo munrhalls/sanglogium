@@ -1,6 +1,6 @@
 # TODO: product-grid LCP is poor on mobile (research, decide, fix)
 
-**Status: not started. This is a concern to research and decide on, not a fix.**
+**Status: partly done (2026-12-30). The first row of product pictures now loads at high priority (PR 297) and pages are smaller (PR 352). Not measured again on the live shop since; the numbers below are from before.**
 
 ## Issue
 
