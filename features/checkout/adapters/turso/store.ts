@@ -176,19 +176,27 @@ export function createStore(db: Db): Store {
     },
 
     async markPaid(orderId, chargeId, amount, at) {
-      const [moved] = await db.batch(
+      const [moved, , charges] = await db.batch(
         [
           {
             sql: "update orders set state = 'paid', paid_at = ?, ip_hash = null where id = ? and state = 'awaiting_payment'",
             args: [at, orderId],
           },
           {
-            sql: "insert into money (order_id, kind, amount_grosz, stripe_id, at) values (?, 'charge', ?, ?, ?) on conflict (stripe_id, kind) do nothing",
-            args: [orderId, amount, chargeId, at],
+            sql: "insert into money (order_id, kind, amount_grosz, stripe_id, at) select ?, 'charge', ?, ?, ? where not exists (select 1 from money where order_id = ? and kind = 'charge')",
+            args: [orderId, amount, chargeId, at, orderId],
+          },
+          {
+            sql: "select stripe_id, amount_grosz from money where order_id = ? and kind = 'charge'",
+            args: [orderId],
           },
         ],
         "write",
       );
+      const matches = charges.rows.length === 1 &&
+        String(charges.rows[0].stripe_id) === chargeId &&
+        Number(charges.rows[0].amount_grosz) === amount;
+      if (!matches) throw new Error("charge conflict");
       return moved.rowsAffected === 1 ? "paid" : "already";
     },
 
