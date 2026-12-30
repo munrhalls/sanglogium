@@ -1,7 +1,7 @@
 import 'server-only';
 // Server-only entry: checkout session, payments, order placement and the step pages' data. Never import from client components or Node .mjs scripts.
 // Design: docs/features/checkout/design.md.
-import { createClient, type Client } from '@libsql/client/web';
+import { createClient } from '@libsql/client/web';
 import { setStockCounts, readStockCounts, readStockRevisions } from '@/features/products/server';
 import { fetchShippingOptions } from '@/features/shipping/server';
 import { getCheckoutSession } from './adapters/iron-session/checkoutSession';
@@ -25,12 +25,9 @@ import { withStockCounts } from './commands/withStockCounts';
 import type { CheckoutCatalog, CheckoutSessions, Db, Ports, ShippingRates } from './core/ports';
 import type { CheckoutSession, StockCounts } from './core/types/checkoutTypes';
 
-// Made on the first query, so a build needs no database settings.
-let client: Client | undefined;
-function database(): Client {
-  client ??= createClient({ url: process.env.DATABASE_URL ?? '', authToken: process.env.TURSO_AUTH_TOKEN });
-  return client;
-}
+// Every call gets a client of its own. One kept between requests lets twenty calls through and queues the rest,
+// and Cloudflare ends a request that waits for another visitor's request. Made at the call, so a build needs no settings.
+const database = () => createClient({ url: process.env.DATABASE_URL ?? '', authToken: process.env.TURSO_AUTH_TOKEN });
 const db: Db = {
   execute: (statement) => database().execute(statement),
   batch: (statements, mode) => database().batch(statements, mode),
