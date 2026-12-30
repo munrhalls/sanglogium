@@ -18,14 +18,18 @@ export async function sendEmail(data: {
   html: string;
 }): Promise<void> {
   if (!resend) {
+    // The printed link is a working key to the account, so it is printed on a developer's machine only.
+    if (process.env.NODE_ENV === "production") throw new Error(`[EMAIL] ${data.type} not sent: RESEND_API_KEY is not set`);
     logDevEmail(data.type, data.to, data.devLabel);
     return;
   }
 
-  await resend.emails.send({
+  // Resend reports a refusal in its answer; it does not throw.
+  const { error } = await resend.emails.send({
     from: resendFromEmail,
     to: data.to,
     subject: data.subject,
     html: data.html,
   });
+  if (error) throw new Error(`[EMAIL] ${data.type} not sent: ${error.name}`);
 }

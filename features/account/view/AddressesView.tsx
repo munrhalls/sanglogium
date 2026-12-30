@@ -9,10 +9,10 @@ export default function AddressesView({
 }) {
   return (
     <div className="p-6">
-      <h1 className="mb-4 text-2xl font-bold">My Addresses</h1>
+      <h1 className="type-section-hed mb-4">My Addresses</h1>
       <p className="mb-4">Manage your saved addresses for faster checkout.</p>
       <Addresses addresses={addresses} />
-      <Link href="/account" className="mt-4 inline-block text-blue-600 underline">
+      <Link href="/account" className="mt-4 inline-block text-text-accent underline hover:text-text-primary">
         Back to Account
       </Link>
     </div>

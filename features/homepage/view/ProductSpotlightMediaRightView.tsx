@@ -6,6 +6,7 @@ import { Carousel } from "@/platform/design/ui/carousel/CarouselRoot";
 import { CarouselTrack } from "@/platform/design/ui/carousel/CarouselTrack";
 import { CarouselSlide } from "@/platform/design/ui/carousel/CarouselSlide";
 import { CarouselPrevious, CarouselNext, CarouselDots } from "@/platform/design/ui/carousel/CarouselControls";
+import { productPath } from "@/platform/utils/productPath";
 
 interface ProductSpotlightMediaRightProps {
   spotlightData: SpotlightData | null;
@@ -29,7 +30,6 @@ export default async function ProductSpotlightMediaRightView({ spotlightData }: 
                                             alt={product.name}
                                             width={800}
                                             height={800}
-                                            priority={idx === 0}
                                             sizes="(max-width: 1024px) 100vw, 50vw"
                                             className="max-w-full max-h-full w-auto h-auto object-contain mix-blend-multiply"
                                         />
@@ -83,7 +83,7 @@ export default async function ProductSpotlightMediaRightView({ spotlightData }: 
                             </p>
                         </div>
                         <div className="mt-8 lg-touch:mt-4 flex justify-start relative z-10">
-                            <Link href={`/product/${product.slug}`} className="btn-secondary text-action uppercase inline-flex items-center px-6 py-3">
+                            <Link href={productPath(product.slug)} className="btn-secondary text-action uppercase inline-flex items-center px-6 py-3">
                                 See More
                             </Link>
                         </div>

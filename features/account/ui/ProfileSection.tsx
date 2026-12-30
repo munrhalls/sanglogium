@@ -1,31 +1,21 @@
 "use client";
 
-import { useActionState } from "react";
+import { NAME_MAX_LENGTH } from "@/features/auth";
 import { updateNameAction } from "@/features/account/actions/updateNameAction";
+import { FormMessage } from "@/platform/design/ui/FormMessage";
+import { useSubmit } from "@/platform/utils/useSubmit";
 
 export default function ProfileSection({ name }: { name: string }) {
-  const [nameState, nameAction, namePending] = useActionState(
-    async (_prevState: unknown, formData: FormData) => updateNameAction(formData),
-    null
-  );
+  const { error, done, pending, formProps } = useSubmit(async (form) => (await updateNameAction(form)).error ?? null);
 
   return (
     <section>
-      <h2 className="type-section-hed mb-4">Profile</h2>
+      <h2 className="type-section-sub mb-4">Profile</h2>
 
-      {nameState?.error && (
-        <div className="mb-4 rounded border border-error-500 bg-error-500/10 p-3 text-error-500 type-caption">
-          {nameState.error}
-        </div>
-      )}
+      {error && <FormMessage kind="error">{error}</FormMessage>}
+      {done && <FormMessage kind="success">Name updated successfully.</FormMessage>}
 
-      {nameState?.success && (
-        <div className="mb-4 rounded border border-success-500 bg-success-500/10 p-3 text-success-500 type-caption">
-          Name updated successfully.
-        </div>
-      )}
-
-      <form action={nameAction} className="space-y-4 max-w-[440px]">
+      <form {...formProps} className="space-y-4 max-w-[440px]">
         <div>
           <label htmlFor="name" className="type-caption text-text-caption mb-1 block">
             Display Name
@@ -34,19 +24,20 @@ export default function ProfileSection({ name }: { name: string }) {
             id="name"
             name="name"
             type="text"
-            defaultValue={nameState?.name ?? name}
+            defaultValue={name}
             required
+            autoComplete="name"
+            maxLength={NAME_MAX_LENGTH}
             className="input-field"
-            key={nameState?.name ?? name}
           />
         </div>
 
         <button
           type="submit"
-          disabled={namePending}
+          disabled={pending}
           className="btn-primary w-full py-3"
         >
-          {namePending ? "Saving..." : "Update Name"}
+          {pending ? "Saving..." : "Update Name"}
         </button>
       </form>
     </section>

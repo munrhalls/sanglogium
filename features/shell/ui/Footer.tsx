@@ -1,16 +1,5 @@
 import { cn } from "@/platform/utils/tailwind";
-import {
-  FaXTwitter,
-  FaFacebookF,
-  FaInstagram,
-  FaPinterestP,
-  FaYoutube,
-  FaCcVisa,
-  FaCcMastercard,
-  FaCcAmex,
-  FaCcPaypal,
-  FaCcApplePay,
-} from "react-icons/fa6";
+import { FaCcVisa, FaCcMastercard } from "react-icons/fa6";
 import Link from "next/link";
 import { NewsletterSignup } from "@/features/newsletter";
 
@@ -18,13 +7,9 @@ const SectionTitle = ({ title }: { title: string }) => (
   <div className={cn("type-overline", "text-brand-400")}>{title}</div>
 );
 
-const PlaceholderItem = ({ children }: { children: React.ReactNode }) => (
-  <span className={cn("type-body", "cursor-default")}>{children}</span>
-);
-
 const BrandLink = ({ brand }: { brand: string }) => (
   <Link
-    href={`/products?f=brand:${encodeURIComponent(brand)}`}
+    href={`/products?brand=${encodeURIComponent(brand)}`}
     className={cn(
       "type-body",
       "transition-opacity duration-200 hover:opacity-70"
@@ -52,46 +37,26 @@ const FooterLink = ({
   </Link>
 );
 
-const SocialIcon = ({
-  icon: Icon,
-  label,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-}) => (
-  <div
-    aria-label={`Follow us on ${label}`}
-    className={cn(
-      "flex h-8 w-8 items-center justify-center rounded-full",
-      "bg-secondary-800 text-secondary-400",
-      "type-caption",
-      "transition-opacity duration-200 hover:opacity-70"
-    )}
-  >
-    <Icon className="w-4 h-4" />
-  </div>
-);
-
 export default function Footer() {
   const brands = [
     "Sennheiser",
-    "Sony",
-    "Bose",
-    "AKG",
-    "Audio-Technica",
-    "Beyerdynamic",
-    "DPA",
-    "Dynaudio",
+    "HiFiMan",
     "Focal",
-    "Genelec",
-    "JBL",
-    "Klipsch",
-    "Mackie",
-    "Pioneer",
-    "Presonus",
-    "Roland",
-    "Shure",
-    "Universal Audio",
+    "Audeze",
+    "Meze Audio",
+    "Dan Clark Audio",
+    "Sony",
+    "Audio-Technica",
+    "Astell&Kern",
+    "FiiO",
+    "iFi Audio",
+    "Topping",
+    "Burson Audio",
+    "Chord Electronics",
+    "64 Audio",
+    "Moondrop",
+    "AudioQuest",
+    "Dekoni Audio",
   ];
 
   return (
@@ -113,7 +78,7 @@ export default function Footer() {
         <div>
           <p className="type-overline">New Arrivals. Exclusive Deals.</p>
           <p className="type-caption text-secondary-300 mt-1">
-            Subscribe and get 10% off your first order.
+            Be the first to hear about new gear and offers.
           </p>
         </div>
         <div className="max-w-[480px]">
@@ -135,7 +100,7 @@ export default function Footer() {
           <SectionTitle title="PURCHASES" />
           <ul className={cn("flex flex-col gap-2")}>
             <li>
-              <PlaceholderItem>Order Status</PlaceholderItem>
+              <FooterLink href="/account/orders">Order Status</FooterLink>
             </li>
             <li>
               <FooterLink href="/shipping-policy">Shipping Policy</FooterLink>
@@ -144,9 +109,7 @@ export default function Footer() {
               <FooterLink href="/returns-policy">Returns Policy</FooterLink>
             </li>
             <li>
-              <Link href="/account" className={cn("type-body", "cursor-default")}>
-                My Account
-              </Link>
+              <FooterLink href="/account">My Account</FooterLink>
             </li>
           </ul>
         </div>
@@ -187,39 +150,11 @@ export default function Footer() {
           </ul>
         </div>
 
-        {/* FIND US */}
-        <div
-          className={cn(
-            "flex flex-col gap-4",
-            "md:col-span-3 md:col-start-1 md:row-start-2"
-          )}
-        >
-          <SectionTitle title="FIND US" />
-          <ul className={cn("flex flex-wrap gap-4")}>
-            <li>
-              <SocialIcon icon={FaXTwitter} label="X" />
-            </li>
-            <li>
-              <SocialIcon icon={FaFacebookF} label="Facebook" />
-            </li>
-            <li>
-              <SocialIcon icon={FaInstagram} label="Instagram" />
-            </li>
-            <li>
-              <SocialIcon icon={FaPinterestP} label="Pinterest" />
-            </li>
-            <li>
-              <SocialIcon icon={FaYoutube} label="YouTube" />
-            </li>
-          </ul>
-        </div>
-
         {/* BEST BRANDS */}
         <div
           className={cn(
             "flex flex-col gap-4",
-            "md:col-span-1 md:col-start-4",
-            "md:row-span-2 md:row-start-1"
+            "md:col-span-1 md:col-start-4 md:row-start-1"
           )}
         >
           <SectionTitle title="BEST BRANDS" />
@@ -249,12 +184,8 @@ export default function Footer() {
           </span>
           <FaCcVisa className="h-9 w-auto text-secondary-400" aria-label="Visa" />
           <FaCcMastercard className="h-9 w-auto text-secondary-400" aria-label="Mastercard" />
-          <FaCcAmex className="h-9 w-auto text-secondary-400" aria-label="American Express" />
-          <FaCcPaypal className="h-9 w-auto text-secondary-400" aria-label="PayPal" />
-          <FaCcApplePay className="h-9 w-auto text-secondary-400" aria-label="Apple Pay" />
         </div>
       </div>
     </footer>
   );
 }
-

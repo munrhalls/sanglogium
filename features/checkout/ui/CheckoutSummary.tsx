@@ -101,18 +101,17 @@ export default function CheckoutSummary({
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  {item.condition && (
-                    <span className="inline-block mr-1.5 px-1.5 py-0.5 rounded-sm bg-warning-500/20 text-warning-500 type-caption font-medium">
-                      {item.condition}
-                    </span>
-                  )}
-                  <span className="type-card-title break-words" style={{ wordBreak: "break-word" }}>
-                    {item.name || "Product"} <span className="text-text-secondary">× {item.quantity}</span> <span className="ml-1">({formatPrice(item.unitPrice)} each)</span>
-                  </span>
-                </div>
-                <span className="type-price shrink-0 tabular-nums min-w-[72px] text-right">{formatPrice(item.lineTotal)}</span>
+              {item.condition && (
+                <span className="inline-block mr-1.5 px-1.5 py-0.5 rounded-sm bg-warning-500/20 text-warning-500 type-caption font-medium">
+                  {item.condition}
+                </span>
+              )}
+              <p className="type-card-title break-words">{item.name || "Product"}</p>
+              <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3">
+                <span className="type-caption whitespace-nowrap text-text-secondary tabular-nums">
+                  {item.quantity} × {formatPrice(item.unitPrice)}
+                </span>
+                <span className="type-price ml-auto whitespace-nowrap tabular-nums">{formatPrice(item.lineTotal)}</span>
               </div>
             </div>
           </div>

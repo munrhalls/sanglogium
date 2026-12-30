@@ -1,272 +1,173 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { unstable_rethrow } from "next/navigation";
 import { saveAddressAction } from "@/features/checkout/actions/saveAddressAction";
+import { isTestMode } from "@/features/checkout/core/definitions/stripeMode";
+import { missingTestDetails } from "@/features/checkout/core/rules/testDetails";
 import CheckoutStepper from "./CheckoutStepper";
-import type { Address } from "@/features/address";
+import { ADDRESS_FIELDS, REGIONS, type Address } from "@/features/address";
+import { Field } from "@/platform/design/ui/Field";
 
-const REGIONS = [{ code: "PL", label: "Poland" }] as const;
+type Form = Address & { email: string };
+type Fault = { field?: keyof Form; message: string };
+
+const EMAIL_FIELD = { label: "Email", maxLength: 254, type: "email", autoComplete: "email" };
 
 interface AddressFormProps {
-  traceId: string;
-  initialAddress?: Address;
+  initialAddress?: Partial<Address>;
+  initialEmail?: string;
 }
 
-export default function AddressForm({
-  traceId,
-  initialAddress,
-}: AddressFormProps) {
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState({
-    firstName: "",
-    lastName: "",
-    phone: "",
-    regionCode: "",
-    postalCode: "",
-    street: "",
-    streetNumber: "",
-    city: "",
-  });
+export default function AddressForm({ initialAddress, initialEmail }: AddressFormProps) {
+  // The inputs hold the typed text, not this component, so text typed before this code has loaded stays.
+  // `sent` is what the inputs fall back to if React resets the form.
+  const [sent, setSent] = useState<Form | null>(null);
+  const start: Partial<Form> = sent ?? { ...initialAddress, email: initialEmail };
+  const [fault, setFault] = useState<Fault | null>(null);
+  const [isSaving, startSaving] = useTransition();
 
-  const isDirty = useRef(false);
-  // Set by the "Continue with entered address" escape-hatch button before it
-  // submits, so the next handleSubmit call bypasses Google validation.
-  const skipValidationRef = useRef(false);
-
-  // Hydrate form from session address when user returns via Back button.
-  // regionCode is sanitized against REGIONS so a stale/legacy session address
-  // can never leave the country select in an unmatched (broken) state, and the
-  // dirty-guard prevents re-hydration from clobbering edits in the current visit.
+  // On a phone the field at fault can be screens away from the button, so the page moves to it.
   useEffect(() => {
-    if (!initialAddress || isDirty.current) return;
-    setForm({
-      firstName: initialAddress.firstName || "",
-      lastName: initialAddress.lastName || "",
-      phone: initialAddress.phone || "",
-      regionCode: REGIONS.some((r) => r.code === initialAddress.regionCode)
-        ? initialAddress.regionCode
-        : "",
-      postalCode: initialAddress.postalCode || "",
-      street: initialAddress.street || "",
-      streetNumber: initialAddress.streetNumber || "",
-      city: initialAddress.city || "",
-    });
-  }, [initialAddress]);
+    if (!fault?.field) return;
+    const input = document.getElementById(`address-${fault.field}`);
+    input?.scrollIntoView({ block: "center" });
+    input?.focus({ preventScroll: true });
+  }, [fault]);
 
-  const handleChange = (field: keyof typeof form, value: string) => {
-    isDirty.current = true;
-    setForm((prev) => ({ ...prev, [field]: value }));
-    setError(null);
-  };
-
-  const handleSubmit = async (formData: FormData, skip = false) => {
-    setIsLoading(true);
-    setError(null);
-
-    // The escape-hatch button resubmits with skip=true so a valid address can
-    // never dead-end on a strict Google validation verdict.
-    const skipValidation =
-      skip ||
-      skipValidationRef.current ||
-      formData.get("submitMode") === "skipValidation";
-    skipValidationRef.current = false;
-
-    const addressData = {
-      firstName: formData.get("firstName") as string,
-      lastName: formData.get("lastName") as string,
-      phone: formData.get("phone") as string,
-      regionCode: formData.get("regionCode") as string,
-      postalCode: formData.get("postalCode") as string,
-      street: formData.get("street") as string,
-      streetNumber: formData.get("streetNumber") as string,
-      city: formData.get("city") as string,
-    };
-
-    // CLICK TRACE — log exactly what happens when the user clicks the submit button
-    console.log("[ADDRESS FORM] Continue to Shipping clicked", {
-      traceId,
-      skipValidation,
-      addressData,
-      initialAddressInSession: initialAddress,
-    });
-
-    try {
-      const result = await saveAddressAction(addressData, { skipValidation });
-      console.log("[ADDRESS FORM] saveAddress resolved", result);
-      if (result && result.status === "FIX") {
-        console.log(
-          "[ADDRESS FORM] Address REJECTED by validation",
-          result.errors,
-        );
-        setError(
-          result.errors?.message ??
-            "Address could not be verified. Please check your details and try again.",
-        );
+  // The call stays inside a transition, so a redirect thrown by the action still reaches Next's redirect handling.
+  const save = (data: FormData) => {
+    const typed = Object.fromEntries(data) as unknown as Form;
+    const { email, ...address } = typed;
+    setSent(typed);
+    setFault(null);
+    startSaving(async () => {
+      try {
+        setFault(await saveAddressAction(address, email));
+      } catch (err) {
+        unstable_rethrow(err); // the redirect to the shipping step
+        setFault({ message: "The address could not be saved. Check your connection and try again." });
       }
-    } catch (err) {
-      // NEVER intercept Next.js redirect errors — let the framework handle navigation
-      console.log("[ADDRESS FORM] saveAddress threw", err);
-      unstable_rethrow(err);
-      setError(err instanceof Error ? err.message : "Failed to save address");
-    } finally {
-      setIsLoading(false);
-    }
+    });
   };
+
+  const field = (name: Exclude<keyof Form, "regionCode">) => (
+    <Field
+      id={`address-${name}`}
+      name={name}
+      {...(name === "email" ? EMAIL_FIELD : ADDRESS_FIELDS[name])}
+      required
+      defaultValue={start[name]}
+      fault={fault?.field === name ? fault.message : undefined}
+    />
+  );
 
   return (
     <div className="mx-auto w-full max-w-xl">
       <CheckoutStepper currentStep={1} />
       <h1 className="type-section-hed mb-10 text-center">Shipping Address</h1>
 
-      {error && (
-        <div className="rounded mb-4 border border-error-500/30 bg-error-500/10 p-3">
-          <p className="text-sm text-error-500">{error}</p>
-        </div>
-      )}
-
-      <form action={handleSubmit} className="space-y-4">
+      {/* onSubmit, because React empties a form after its action, and a refused address must stay typed.
+          action, because React keeps a press that comes before this code has loaded and runs it then; without it
+          the browser would put the whole address into the page's URL. */}
+      <form
+        action={save}
+        onSubmit={(event) => {
+          event.preventDefault();
+          save(new FormData(event.currentTarget));
+        }}
+        onChange={() => setFault(null)}
+        className="space-y-4"
+      >
         <p className="type-overline section-header-anchor mb-6">
           Contact Information
         </p>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div>
-            <label className="type-caption mb-1.5 block">First Name</label>
-            <input
-              name="firstName"
-              type="text"
-              value={form.firstName}
-              onChange={(e) => handleChange("firstName", e.target.value)}
-              required
-              className="input-field"
-            />
-          </div>
-          <div>
-            <label className="type-caption mb-1.5 block">Last Name</label>
-            <input
-              name="lastName"
-              type="text"
-              value={form.lastName}
-              onChange={(e) => handleChange("lastName", e.target.value)}
-              required
-              className="input-field"
-            />
-          </div>
-        </div>
+        {isTestMode && (
+          <aside className="rounded border border-white/20 p-4 text-sm">
+            <strong>Test checkout · No real charge</strong>
+            <p>We’ll show you a test card at payment. Leave all address fields blank to use the Warsaw example.</p>
+            <button
+              type="button"
+              disabled={isSaving}
+              className="mt-2 py-2 font-semibold underline underline-offset-4"
+              onClick={(event) => {
+                const form = event.currentTarget.form;
+                if (!form) return;
+                for (const [name, value] of missingTestDetails(new FormData(form))) {
+                  const input = form.elements.namedItem(name);
+                  if (input instanceof HTMLInputElement) input.value = value;
+                }
+                setFault(null);
+              }}
+            >
+              Fill empty fields with test details
+            </button>
+          </aside>
+        )}
 
-        <div>
-          <label className="type-caption mb-1.5 block">Phone Number</label>
-          <input
-            name="phone"
-            type="tel"
-            value={form.phone}
-            onChange={(e) => handleChange("phone", e.target.value)}
-            required
-            className="input-field"
-          />
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {field("firstName")}
+          {field("lastName")}
         </div>
+        {field("email")}
+        {field("phone")}
 
         <p className="type-overline section-header-anchor mb-6 mt-12">
           Shipping Address
         </p>
 
         <div>
-          <label className="type-caption mb-1.5 block">Country</label>
+          <label htmlFor="address-regionCode" className="type-caption mb-1.5 block">
+            {ADDRESS_FIELDS.regionCode.label}
+          </label>
           <select
+            id="address-regionCode"
             name="regionCode"
-            value={form.regionCode}
-            onChange={(e) => handleChange("regionCode", e.target.value)}
+            autoComplete={ADDRESS_FIELDS.regionCode.autoComplete}
+            defaultValue={start.regionCode}
             required
             className="input-select w-full"
           >
-            <option value="" disabled>
-              Select country
-            </option>
-            {REGIONS.map((r) => (
-              <option key={r.code} value={r.code}>
-                {r.label}
+            {REGIONS.map((region) => (
+              <option key={region.code} value={region.code}>
+                {region.label}
               </option>
             ))}
           </select>
+          {fault?.field === "regionCode" && (
+            <p role="alert" className="mt-1.5 text-sm text-error-500">
+              {fault.message}
+            </p>
+          )}
         </div>
 
-        <div>
-          <label className="type-caption mb-1.5 block">City</label>
-          <input
-            name="city"
-            type="text"
-            value={form.city}
-            onChange={(e) => handleChange("city", e.target.value)}
-            required
-            className="input-field"
-          />
-        </div>
-
+        {field("city")}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-[2fr_1fr]">
-          <div>
-            <label className="type-caption mb-1.5 block">Street</label>
-            <input
-              name="street"
-              type="text"
-              value={form.street}
-              onChange={(e) => handleChange("street", e.target.value)}
-              required
-              className="input-field"
-            />
-          </div>
-          <div>
-            <label className="type-caption mb-1.5 block">Number</label>
-            <input
-              name="streetNumber"
-              type="text"
-              value={form.streetNumber}
-              onChange={(e) => handleChange("streetNumber", e.target.value)}
-              required
-              className="input-field"
-            />
-          </div>
+          {field("street")}
+          {field("streetNumber")}
         </div>
+        {field("postalCode")}
 
-        <div>
-          <label className="type-caption mb-1.5 block">Postal Code</label>
-          <input
-            name="postalCode"
-            type="text"
-            value={form.postalCode}
-            onChange={(e) => handleChange("postalCode", e.target.value)}
-            required
-            className="input-field"
-          />
-        </div>
+        {fault && !fault.field && (
+          <p
+            role="alert"
+            className="rounded border border-error-500/30 p-3 text-sm text-error-500"
+          >
+            {fault.message}
+          </p>
+        )}
 
-        <button
-          type="submit"
-          disabled={isLoading}
-          className="btn-cart-large mt-8 w-full"
-        >
-          {isLoading ? (
+        <button type="submit" disabled={isSaving} className="btn-cart-large mt-8 w-full">
+          {isSaving ? (
             <span className="inline-flex items-center gap-2">
               <span className="rounded-full inline-block h-4 w-4 animate-spin border-2 border-brand-700/40 border-t-brand-700" />
-              Verifying...
+              Saving...
             </span>
           ) : (
             "Continue to Shipping"
           )}
         </button>
-
-        {error && !isLoading && (
-          <button
-            type="submit"
-            onClick={() => {
-              skipValidationRef.current = true;
-            }}
-            className="btn-secondary mt-3 w-full py-3"
-          >
-            Continue with entered address
-          </button>
-        )}
       </form>
     </div>
   );

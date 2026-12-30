@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState } from "react";
-import { changeEmail, requireFreshSession } from "@/features/auth";
+import { changeEmail } from "@/features/auth";
+import { FormMessage } from "@/platform/design/ui/FormMessage";
+import { useSubmit } from "@/platform/utils/useSubmit";
 
 export default function EmailSection({
   email,
@@ -10,53 +11,22 @@ export default function EmailSection({
   email: string;
   showEmailChangedBanner?: boolean;
 }) {
-  const [emailState, emailAction, emailPending] = useActionState(
-    async (_prevState: unknown, formData: FormData) => {
-      const fresh = await requireFreshSession();
-      if (!fresh) return { error: "Redirecting to sign in..." };
-
-      const newEmail = (formData.get("newEmail") as string)?.trim();
-      if (!newEmail) return { error: "Email cannot be empty." };
-
-      const result = await changeEmail({
-        newEmail,
-        callbackURL: "/account?emailChanged=true",
-      });
-
-      if (result.error) {
-        return { error: result.error.message };
-      }
-
-      return { success: true };
-    },
-    null
+  const { error, done, pending, formProps } = useSubmit(
+    async (form) => (await changeEmail(String(form.get("newEmail")).trim())).error,
+    { clearWhenDone: true }
   );
 
   return (
     <section>
-      <h2 className="type-section-hed mb-4">Email Address</h2>
+      <h2 className="type-section-sub mb-4">Email Address</h2>
 
-      {showEmailChangedBanner && (
-        <div className="mb-4 rounded border border-success-500 bg-success-500/10 p-3 text-success-500 type-caption">
-          Your email address has been updated.
-        </div>
-      )}
-
-      {emailState?.error && (
-        <div className="mb-4 rounded border border-error-500 bg-error-500/10 p-3 text-error-500 type-caption">
-          {emailState.error}
-        </div>
-      )}
-
-      {emailState?.success && (
-        <div className="mb-4 rounded border border-success-500 bg-success-500/10 p-3 text-success-500 type-caption">
-          Check your new inbox to confirm the change. Your email won&apos;t update until you click the confirmation link.
-        </div>
-      )}
+      {showEmailChangedBanner && <FormMessage kind="success">Your email address has been updated.</FormMessage>}
+      {error && <FormMessage kind="error">{error}</FormMessage>}
+      {done && <FormMessage kind="success">Check your new inbox to confirm the change. Your email won&apos;t update until you click the confirmation link.</FormMessage>}
 
       <p className="type-body text-text-caption mb-4">Current: {email}</p>
 
-      <form action={emailAction} className="space-y-4 max-w-[440px]">
+      <form {...formProps} className="space-y-4 max-w-[440px]">
         <div>
           <label htmlFor="newEmail" className="type-caption text-text-caption mb-1 block">
             New Email
@@ -66,16 +36,17 @@ export default function EmailSection({
             name="newEmail"
             type="email"
             required
+            autoComplete="email"
             className="input-field"
           />
         </div>
 
         <button
           type="submit"
-          disabled={emailPending}
+          disabled={pending}
           className="btn-primary w-full py-3"
         >
-          {emailPending ? "Requesting..." : "Change Email"}
+          {pending ? "Requesting..." : "Change Email"}
         </button>
       </form>
     </section>
