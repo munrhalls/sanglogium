@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation'
 import { getReceipt, PaymentConfirmedView } from '@/features/checkout/server'
 import { PaymentVerificationFailed, PaymentDeclined, PaymentCanceled, PaymentProcessing, PaymentUnexpectedStatus } from '@/features/checkout'
 
@@ -6,7 +7,9 @@ export default async function SuccessPage({
 }: {
   searchParams: Promise<{ payment_intent?: string }>
 }) {
-  const { payment_intent: paymentIntentId = '' } = await searchParams
+  const { payment_intent: paymentIntentId } = await searchParams
+  // Opened without a payment: there is no receipt to show.
+  if (!paymentIntentId) redirect('/basket')
 
   const result = await getReceipt(paymentIntentId)
 

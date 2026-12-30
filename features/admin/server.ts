@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { getSignInFacts } from "@/features/auth/server";
-import { orderForPayment, paidOrders, addUnits as addCheckoutUnits } from "@/features/checkout/server";
+import { ordersForPayments, paidOrders, addUnits as addCheckoutUnits } from "@/features/checkout/server";
 import type { PaidOrder } from "@/features/checkout";
 import { analyticsReport } from "@/features/analytics/server";
 import type { AnalyticsReport } from "@/features/analytics";
@@ -14,7 +14,7 @@ import { getPaymentsWithoutOrder as getPaymentsWithoutOrderQuery } from "./queri
 import { listSucceededPayments } from "./adapters/stripe/listSucceededPayments";
 import { findOrderedPaymentIds } from "./adapters/sanity/findOrderedPaymentIds";
 
-const ledgers: AdminLedgers = { listSucceededPayments, findOrderedPaymentIds, orderForPayment };
+const ledgers: AdminLedgers = { listSucceededPayments, findOrderedPaymentIds, ordersForPayments };
 
 // Anyone but the owner gets "page not found": no page, no data, no hint.
 export const requireOwner = cache(async (): Promise<void> => {

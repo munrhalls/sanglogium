@@ -1,17 +1,13 @@
 "use server";
 
+import { redirect } from "next/navigation";
 import { getCheckoutSession, getShippingRates } from "@/features/checkout/server";
 import { goodsOf } from "@/features/checkout/core/rules/goods";
-import { isOffered } from "@/features/checkout/core/rules/shippingRate";
-import { redirect } from "next/navigation";
+import { findOffered } from "@/features/checkout/core/rules/shippingRate";
 
-export async function saveShippingAction(
-  shippingCode: string,
-  priceInCents: number,
-  shippingMethodName?: string,
-  shippingCarrier?: string,
-  shippingEstimatedDays?: number
-) {
+// Saves the chosen service and goes on to payment. A refusal is returned, not thrown: a production build
+// replaces a thrown error's text.
+export async function saveShippingAction(rateId: string, shownGrosz: number): Promise<{ error: string }> {
   const session = await getCheckoutSession();
 
   // Guard: Ensure basket and address exist
@@ -25,28 +21,21 @@ export async function saveShippingAction(
     redirect("/checkout/address");
   }
 
-  // Validate priceInCents is a positive integer
-  if (!Number.isInteger(priceInCents) || priceInCents < 1) {
-    throw new Error("Invalid shipping price");
-  }
-
-  // The browser's choice counts only if the carrier offers it now, for these goods and this address.
+  // The browser's choice counts only if the carrier offers it now, at the price shown, for these goods and
+  // this address. Everything saved about it is the carrier's answer.
   const rates = await getShippingRates({ basket: session.basket, address: session.address });
-  if (rates.kind === "error") throw new Error(rates.error);
-  if (!isOffered(rates.shippingOptions, shippingCode, priceInCents)) {
-    throw new Error("Invalid shipping price");
-  }
+  if (rates.kind === "error") return { error: rates.error };
+  const chosen = findOffered(rates.shippingOptions, rateId, shownGrosz);
+  if (!chosen) return { error: "This service or its price has just changed. Please choose again." };
 
-  // Save shipping details to session
-  session.shippingCode = shippingCode;
-  session.shippingCost = priceInCents;
-  session.shippingMethodName = shippingMethodName;
-  session.shippingCarrier = shippingCarrier;
-  session.shippingEstimatedDays = shippingEstimatedDays;
+  session.shippingCode = chosen.rateId;
+  session.shippingCost = shownGrosz;
+  session.shippingMethodName = chosen.servicelevel.name;
+  session.shippingCarrier = chosen.provider;
+  session.shippingEstimatedDays = chosen.estimatedDays;
   session.shippingFor = goodsOf(session.basket);
 
   await session.save();
 
-  // Redirect to payment
   redirect("/checkout/payment");
 }

@@ -4,6 +4,7 @@ import { ShopHeader } from '@/features/products/ui/listing/ShopHeader';
 import { NoResults } from '@/features/products/ui/listing/NoResults';
 import { Pagination, PaginationLinks } from '@/features/products/ui/listing/Pagination';
 import { ChunkedProductGrid } from '@/features/products/ui/listing/ChunkedProductGrid';
+import { ProductTotal } from '@/features/products/ui/listing/ProductTotal';
 import { ProductChunkView } from './ProductChunkView';
 import { FilterPanel, FilterSheet, ActiveFilters, SortControl } from '@/features/product-filtering';
 import type { FilterPanelData } from '@/features/product-filtering';
@@ -62,7 +63,7 @@ export default function ListingView({
           {filtersActive && (
             <div className="mb-4">
               <Suspense fallback={null}>
-                <ActiveFilters key={filter.scope} model={filter.model} chips={filter.chips} />
+                <ActiveFilters key={filter.scope} model={filter.model} />
               </Suspense>
             </div>
           )}
@@ -73,12 +74,10 @@ export default function ListingView({
                   <FilterSheet key={filter.scope} model={filter.model} panel={filter.panel} />
                 </Suspense>
               )}
-              <span className="type-caption text-text-caption" aria-live="polite">
-                {totalCount} {totalCount === 1 ? 'product' : 'products'}
-              </span>
+              <ProductTotal count={totalCount} />
             </div>
             <Suspense fallback={null}>
-              <SortControl key={filter.scope} model={filter.model} sort={filter.sort} />
+              <SortControl key={filter.scope} model={filter.model} />
             </Suspense>
           </div>
           {totalCount === 0 ? (

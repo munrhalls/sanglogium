@@ -7,7 +7,7 @@ import { getSitemapSlugs } from './adapters/sanity/getSitemapSlugs';
 import { getListingPage as getListingPageQuery, getListingMetadata as getListingMetadataQuery } from './queries/getListingPage';
 import { getProductPage as getProductPageQuery, getProductMetadata as getProductMetadataQuery } from './queries/getProductPage';
 import { getSitemapEntries as getSitemapEntriesQuery } from './queries/getSitemapEntries';
-import { resolveSlugToId, unrollDescendantKeys, getAllLeafKeys, getAllCategoryPaths, getCategoryMetadata, getBreadcrumbLabels } from '@/features/catalogue/server';
+import { resolveSlugToId, unrollDescendantKeys, getAllLeafKeys, getAllCategoryPaths, getCategoryPath, getCategoryMetadata, getBreadcrumbLabels } from '@/features/catalogue/server';
 import { getFilterPanel } from '@/features/product-filtering/server';
 import type { CatalogPorts } from './core/ports';
 import type { ListingPorts } from './queries/getListingPage';
@@ -22,7 +22,7 @@ const catalog: CatalogPorts = {
 };
 
 const listingPorts: ListingPorts = {
-  catalogue: { resolveSlugToId, unrollDescendantKeys, getAllLeafKeys, getBreadcrumbLabels },
+  catalogue: { resolveSlugToId, getCategoryPath, unrollDescendantKeys, getAllLeafKeys, getBreadcrumbLabels },
   filtering: { getFilterPanel },
   catalog,
 };
@@ -38,5 +38,5 @@ export { default as ListingView } from './view/ListingView';
 export { default as ProductView } from './view/ProductView';
 export { buildProductJsonLd, buildProductBreadcrumbJsonLd, serializeJsonLd } from './core/rules/buildProductJsonLd';
 // Products owns every write to a product; the checkout writes its stock counts through these.
-export { setStockCounts } from './adapters/sanity/setStockCounts';
+export { setStockCounts, readStockRevisions } from './adapters/sanity/setStockCounts';
 export { readStockCounts } from './adapters/sanity/readStockCounts';
