@@ -34,7 +34,7 @@ Sanity returns products with matching catalogueLocationKeys
 Render ProductGrid with products
 ```
 
-- A request without a query string, or with only Next's internal `_rsc` parameter, is served by the pre-rendered page `app/(store)/(lists)/products/[...slug]/page.tsx`. `generateStaticParams` builds one path per catalogue node with a slug from `getAllCategoryPaths()` (`features/catalogue/server.ts`); other URLs that resolve today (leaf aliases) are rendered on first request. The page revalidates every 300 s (the literal in `export const revalidate = 300` equals `FACET_REVALIDATE_SECONDS` in `features/product-filtering/adapters/sanity/catalogueCache.ts`) and immediately on a publish, through the `catalogue-index` tag that `app/api/revalidate/route.ts` revalidates.
+- A request without a query string, or with only Next's internal `_rsc` parameter, is served by the pre-rendered page `app/(store)/(lists)/products/[...slug]/page.tsx`. `generateStaticParams` builds one path per catalogue node with a slug from `getAllCategoryPaths()` (`features/catalogue/server.ts`); other URLs that resolve today (leaf aliases) are rendered on first request, with the canonical tag of the category's one address. The page revalidates every 300 s (the literal in `export const revalidate = 300` equals `FACET_REVALIDATE_SECONDS` in `features/product-filtering/adapters/sanity/catalogueCache.ts`) and immediately on a publish, through the `catalogue-index` tag that `app/api/revalidate/route.ts` revalidates.
 - A request with any other query parameter (filters, sort, page) is rewritten by `middleware.ts` to `app/(store)/(lists)/products-faceted/[...slug]/page.tsx`, which renders per request from the search params. The browser URL does not change.
 - A direct request to `/products-faceted/<path>` is redirected (308) to `/products/<path>`, query kept.
 - Both routes sit in `app/(store)/(lists)/`. A choice that moves the shopper from one route to the other builds a new page, so the group's `layout.tsx` holds one Suspense above both: the old list stays on screen until the new one is ready. A `loading.tsx` inside the group would undo that, because a new route shows its own at once.
@@ -103,6 +103,7 @@ This query uses array intersection — returns products where at least one `cata
 | URL Pattern | Example | Resolves To |
 |-------------|---------|-------------|
 | `/products/[category]/[leaf]` | `/products/headphones/open-back` | Leaf node products |
+| `/products/[category]/[group]/[leaf]` | `/products/audio-electronics/digital-sources/standalone-dacs` | Leaf node products, where the group has its own page |
 | `/products/[category]` | `/products/headphones` | All products in category (all leaves) |
 | `/brand/[slug]` | `/brand/sennheiser` | Brand page (separate system) |
 
