@@ -49,5 +49,5 @@ export type PayInput = {
   sessionOrderId: string | null
 }
 export type PayResult =
-  | { ok: true; orderId: string; total: number; clientSecret: string; holdUntil: number }   // holdUntil and heldUntil: epoch ms
+  | { ok: true; orderId: string; total: number; clientSecret: string; holdUntil: number; paymentId: string }   // holdUntil and heldUntil: epoch ms; paymentId: the validated bank payment for this order
   | { ok: false; reason: "bot" | "no_price" | "processing" | "bank_unavailable" | ReserveRefusal; total?: number; heldUntil?: number; paymentId?: string }   // paymentId: with paid_already, the paid payment; with processing, the payment to check (only for the same session and order)

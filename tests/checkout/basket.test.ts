@@ -234,6 +234,18 @@ const groups = [
       ['A different purchase keeps its key even for the same basket', () => retryKeys('current', true)],
       ['Reopening an old receipt preserves the current retry key', () => retryKeys('previous')],
       ['Finishing the current order allows a repeat purchase and keeps newer keys', () => retryKeys('current')],
+      ['Finishing moves the saved bank payment ID to the completed order and clears the open one', async () => {
+        const row = beginSession({ basket: ONE, orderId: 'paid', orderPaymentId: 'pi_paid', orderTotal: 6499 })
+        row.orderRequestKey = await checkoutKey(row, 6499)
+        await finishCheckoutAction('paid')
+        return row.completedPaymentId === 'pi_paid' && row.orderPaymentId === undefined ? null : 'payment ID not moved'
+      }],
+      ['Finishing without a saved bank ID drops an older completed payment ID', async () => {
+        const row = beginSession({ basket: ONE, orderId: 'paid', completedOrderId: 'old', completedPaymentId: 'pi_old', orderTotal: 6499 })
+        row.orderRequestKey = await checkoutKey(row, 6499)
+        await finishCheckoutAction('paid')
+        return row.completedPaymentId === undefined ? null : 'stale payment ID kept'
+      }],
     ],
   },
   {

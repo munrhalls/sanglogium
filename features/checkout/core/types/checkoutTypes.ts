@@ -27,8 +27,10 @@ export interface CheckoutSession {
   orderRequestKey?: string; // checkout reviewed when orderId was created
   orderTotal?: number;
   orderIdemKey?: string;
+  orderPaymentId?: string; // the bank payment saved for orderId at Pay
   completedRetry?: { requestKey: string; idemKey: string };
   completedOrderId?: string; // the last order whose payment succeeded
+  completedPaymentId?: string; // the bank payment saved for completedOrderId
 }
 
 // What POST /api/checkout/orders answers. holdUntil and heldUntil: epoch ms.

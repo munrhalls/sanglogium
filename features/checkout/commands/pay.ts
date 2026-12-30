@@ -142,6 +142,7 @@ export async function pay(
   const order = await ports.store.orderView(result.orderId);
   if (!order) throw new Error("no order " + result.orderId);
   let secret: string;
+  let paymentId: string;
   if (!order.stripePi) {
     const payment = await ports.bank
       .createPayment({
@@ -170,6 +171,7 @@ export async function pay(
       return { ok: false, reason: "bank_unavailable" };
     }
     secret = payment.clientSecret;
+    paymentId = payment.id;
   } else {
     const payment = await ports.bank.readPayment(order.stripePi).catch(() => null);
     if (!payment) return { ok: false, reason: "bank_unavailable" };
@@ -188,6 +190,7 @@ export async function pay(
       return { ok: false, reason: "bank_unavailable" };
     }
     secret = payment.clientSecret;
+    paymentId = payment.id;
   }
 
   if (!secret.trim()) return { ok: false, reason: "bank_unavailable" };
@@ -198,5 +201,6 @@ export async function pay(
     total: order.totalGrosz,
     clientSecret: secret,
     holdUntil: order.holdUntil,
+    paymentId,
   };
 }
