@@ -194,6 +194,7 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
           setRefusal({ text: PROCESSING_NOTICE });
           return;
         }
+        if (answer.reason === "bot") containerRef.current?.scrollIntoView({ block: "center" });
         setRefusal({ text: payRefusalSentence(answer), toBasket: startsFromBasket(answer), bot: answer.reason === "bot" });
         if (answer.reason === "total_changed" || answer.reason === "checkout_changed") router.refresh();
         return;
@@ -294,10 +295,10 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
           Secure payment encrypted by Stripe
         </div>
         {/* Single action wrapper: recovery notice plus the one support link or button. Mobile sticky bar shows only when not recovering. */}
-        <div ref={actionRef} className="min-w-0 space-y-3">
+        <div ref={actionRef} className={recovering ? "min-w-0 space-y-3" : "min-w-0 fixed bottom-0 left-0 w-full z-50 bg-brand-700 border-t border-border-secondary px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] min-[1024px]:static min-[1024px]:z-auto min-[1024px]:bg-transparent min-[1024px]:border-0 min-[1024px]:p-0"}>
           {notice}
           {stillProcessing ? (
-            <a href="/contact" target="_blank" rel="noopener noreferrer" className={`btn-cart-large w-full justify-center py-4 min-w-0 ${recovering ? "" : "hidden lg-touch:block lg-desktop:block"}`}>
+            <a href="/contact" target="_blank" rel="noopener noreferrer" aria-describedby={refusal ? "payment-refusal" : undefined} className="btn-cart-large w-full justify-center py-4 min-w-0 whitespace-normal h-auto text-center">
               Contact support (new tab)
             </a>
           ) : (
@@ -306,7 +307,7 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
               disabled={isLoading || !stripe || !elements}
               aria-busy={isLoading}
               aria-describedby={refusal ? "payment-refusal" : undefined}
-              className={`btn-cart-large w-full justify-center py-4 min-w-0 ${recovering ? "" : "hidden lg-touch:block lg-desktop:block"}`}
+              className="btn-cart-large w-full justify-center py-4 min-w-0 whitespace-normal h-auto text-center"
             >
               {unconfirmed && !isLoading ? "Check payment status" : payButtonLabel}
             </button>
@@ -319,22 +320,6 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
         </div>
       </div>
 
-      {/* Mobile sticky Pay bar */}
-      {!recovering && (
-        <div
-          className="lg-touch:hidden lg-desktop:hidden fixed bottom-0 left-0 w-full z-50 bg-brand-700 border-t border-border-secondary px-4 py-3"
-          style={{ boxShadow: "0 -4px 16px rgba(0,0,0,0.3)" }}
-        >
-          <button
-            onClick={handlePay}
-            disabled={isLoading || !stripe || !elements}
-            aria-busy={isLoading}
-            className="btn-cart-large w-full justify-center py-4"
-          >
-            {payButtonLabel}
-          </button>
-        </div>
-      )}
     </>
   );
 }
