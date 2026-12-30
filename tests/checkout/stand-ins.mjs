@@ -87,6 +87,7 @@ export function bank(clock) {
       const id = 'pi_' + n
       payments.set(id, {
         id,
+        testMode: true,
         status: 'requires_payment_method',
         amount: p.amount,
         currency: 'pln',

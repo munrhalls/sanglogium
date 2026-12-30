@@ -26,7 +26,6 @@ interface AutocompletePanelProps {
   activeIndex: number;
   listboxId: string;
   optionId: (index: number) => string;
-  onActiveChange: (index: number) => void;
   onProductClick: (product: AutocompleteProduct) => void;
   onEntryClick: (entry: SuggestionEntry) => void;
   onViewAll: () => void;
@@ -50,7 +49,9 @@ function SuggestionSkeleton() {
  * `listbox` (products, then a final "see all results" option); headings, empty
  * and error copy sit outside it. Options are anchors with real hrefs, so
  * middle-click / open-in-new-tab keep working; plain clicks are routed through
- * the controller so the history entry is handled correctly.
+ * the controller so the history entry is handled correctly. The highlight follows
+ * the arrow keys only; a pointer over an option just tints it, so it never
+ * changes what Enter does.
  */
 export function AutocompletePanel({
   variant,
@@ -62,7 +63,6 @@ export function AutocompletePanel({
   activeIndex,
   listboxId,
   optionId,
-  onActiveChange,
   onProductClick,
   onEntryClick,
   onViewAll,
@@ -107,9 +107,6 @@ export function AutocompletePanel({
         aria-selected={isActive}
         href={entry.href}
         tabIndex={-1}
-        onMouseMove={() => {
-          if (!isActive) onActiveChange(index);
-        }}
         onClick={handleClick(() => onEntryClick(entry))}
         className={cn(
           optionBase,
@@ -144,7 +141,7 @@ export function AutocompletePanel({
 
       {showEmpty && (
         <div className="px-3 pb-2 pt-3">
-          <p className="type-body text-secondary">
+          <p className="type-body break-words text-secondary">
             No quick matches for &lsquo;{trimmed}&rsquo;.
           </p>
         </div>
@@ -186,9 +183,6 @@ export function AutocompletePanel({
               aria-selected={isActive}
               href={productHref(product.slug.current)}
               tabIndex={-1}
-              onMouseMove={() => {
-                if (!isActive) onActiveChange(index);
-              }}
               onClick={handleClick(() => onProductClick(product))}
               className={cn(
                 optionBase,
@@ -228,9 +222,6 @@ export function AutocompletePanel({
           aria-selected={activeIndex === viewAllIndex}
           href={searchHref(trimmed)}
           tabIndex={-1}
-          onMouseMove={() => {
-            if (activeIndex !== viewAllIndex) onActiveChange(viewAllIndex);
-          }}
           onClick={handleClick(onViewAll)}
           className={cn(
             optionBase,

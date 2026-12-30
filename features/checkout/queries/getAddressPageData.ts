@@ -1,3 +1,4 @@
+import { basketFault } from "@/features/checkout/core/rules/goods";
 import { redirect } from "next/navigation";
 import type { CheckoutSessions } from "@/features/checkout/core/ports";
 import type { CheckoutSession } from "@/features/checkout/core/types/checkoutTypes";
@@ -13,8 +14,8 @@ export async function getAddressPageData(ports: {
     redirect("/basket");
   }
 
-  // TRACER: Log session state to server console for verification
-  console.log("[ADDRESS PAGE] session.basket:", session.basket);
+  const fault = basketFault(session.basket);
+  if (fault) redirect(`/basket?error=${fault}`);
 
   return { initialAddress: session.address, initialEmail: session.email };
 }

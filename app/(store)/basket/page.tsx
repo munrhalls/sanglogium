@@ -19,6 +19,11 @@ export default async function BasketPage({
           Basket
         </h1>
       </div>
+      {error === "out_of_stock" ? (
+        <p role="alert" className="type-body text-error-500 mb-6">
+          Stock changed during checkout. Review the available quantities below before continuing.
+        </p>
+      ) : null}
       {error === "invalid_total" ? <BasketTotalRefusal /> : null}
       {error === "excessive_quantity" ? <BasketQuantityRefusal /> : null}
       {error === "invalid_basket" ? <BasketInvalidRefusal /> : null}

@@ -1,17 +1,17 @@
 "use server";
 
-import { getCheckoutSession } from "@/features/checkout/server";
 import { redirect } from "next/navigation";
 import type { Address } from "@/features/address";
-import { addressFault } from "@/features/checkout/core/rules/address";
+import { getCheckoutSession } from "@/features/checkout/server";
+import { readCheckoutAddress } from "@/features/checkout/core/rules/address";
 import { isEmail } from "@/features/checkout/core/rules/email";
-import { checkAddress } from "@/features/address/server";
 
+// Saves the address and the email and goes on to shipping. A refusal is returned, not thrown: a production
+// build replaces a thrown error's text.
 export async function saveAddressAction(
   address: Address,
-  email: string,
-  opts?: { skipValidation?: boolean }
-) {
+  email: string
+): Promise<{ field: keyof Address | "email"; message: string }> {
   const session = await getCheckoutSession();
 
   // Guard: Ensure basket exists
@@ -20,34 +20,14 @@ export async function saveAddressAction(
     redirect("/basket");
   }
 
-  if (!isEmail(email)) {
-    return { status: "FIX" as const, errors: { message: "Please enter a valid email address." } };
-  }
+  if (!isEmail(email)) return { field: "email", message: "Email must look like name@example.com." };
+  const reading = readCheckoutAddress(address);
+  if (!reading.ok) return { field: reading.field, message: reading.message };
 
-  const fault = addressFault(address);
-  if (fault) {
-    return { status: "FIX" as const, errors: { message: fault } };
-  }
-
-  // Check the address (TERYT registry; Google only when ADDRESS_VERIFY_MODE=google)
-  const validationResult = await checkAddress(address, opts);
-  console.log("[SAVE ADDRESS] validationResult.status:", validationResult.status);
-
-  // Only proceed if validation succeeds
-  if (validationResult.status !== "ACCEPT") {
-    return validationResult;
-  }
-
-  // Save validated address to session, preserving contact info from the original input
-  session.address = {
-    ...address,
-    ...(validationResult.address || {}),
-    geocode: validationResult.geocode,
-    placeId: validationResult.placeId,
-  };
+  session.address = reading.address;
   session.email = email;
 
-  // Cascade invalidation: Delete downstream shipping data
+  // Cascade invalidation: the shipping choice was quoted for the old address
   session.shippingCode = undefined;
   session.shippingCost = undefined;
   session.shippingMethodName = undefined;
@@ -57,6 +37,5 @@ export async function saveAddressAction(
 
   await session.save();
 
-  // Redirect to shipping page
   redirect("/checkout/shipping");
 }

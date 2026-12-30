@@ -60,7 +60,7 @@ export default function BasketItem({ productId, name, quantity, displayPrice, im
               <span className="type-metadata">{variant}</span>
             )}
             {isOutOfStock && (
-              <span className="type-caption text-error-700 font-medium">Out of Stock</span>
+              <span className="type-caption text-error-500 font-medium">Out of Stock</span>
             )}
             <span className="type-caption text-text-secondary tabular-nums">
               {formatPriceMajor(displayPrice)}
@@ -70,8 +70,8 @@ export default function BasketItem({ productId, name, quantity, displayPrice, im
 
         {/* Column 2 — quantity & total */}
         <div className="flex flex-row items-center gap-8 justify-end mt-5">
-          {originalQuantity && originalQuantity > quantity && (
-            <span className="type-caption text-text-caption line-through">{originalQuantity}</span>
+          {!isOutOfStock && originalQuantity !== undefined && originalQuantity > quantity && (
+            <span className="type-caption text-warning-500">Only {availableStock} left</span>
           )}
           <fieldset disabled={isOutOfStock} className="border-0 p-0 m-0 min-w-0">
             <BasketControls
@@ -128,7 +128,7 @@ export default function BasketItem({ productId, name, quantity, displayPrice, im
               <span className="type-metadata">{variant}</span>
             )}
             {isOutOfStock && (
-              <span className="text-xs text-error-700 font-medium">Out of Stock</span>
+              <span className="text-xs text-error-500 font-medium">Out of Stock</span>
             )}
             <span className="type-caption text-text-secondary tabular-nums">
               {formatPriceMajor(displayPrice)}
@@ -139,8 +139,8 @@ export default function BasketItem({ productId, name, quantity, displayPrice, im
         {/* Zone B — Controls strip */}
         <div className="flex flex-row items-center justify-between flex-wrap gap-4 pt-3 border-t border-border-secondary/30">
           <div className="flex items-center gap-2">
-            {originalQuantity && originalQuantity > quantity && (
-              <span className="type-caption text-text-caption line-through">{originalQuantity}</span>
+            {!isOutOfStock && originalQuantity !== undefined && originalQuantity > quantity && (
+              <span className="type-caption text-warning-500">Only {availableStock} left</span>
             )}
             <fieldset disabled={isOutOfStock} className="border-0 p-0 m-0 min-w-0">
               <BasketControls

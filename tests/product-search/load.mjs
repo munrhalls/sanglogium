@@ -25,7 +25,11 @@ const module = (text) => ({ url: `data:text/javascript,${encodeURIComponent(text
 
 const SWAPS = {
   'server-only': '',
-  'next-sanity': 'export const groq = (s, ...v) => s.reduce((a, c, i) => a + c + (v[i] ?? ""), "")',
+  // createClient: other slices make a write client while they load; no search proof writes, so using it throws.
+  'next-sanity': [
+    'export const groq = (s, ...v) => s.reduce((a, c, i) => a + c + (v[i] ?? ""), "")',
+    'export const createClient = () => new Proxy({}, { get() { throw new Error("a search proof does not write") } })',
+  ].join('\n'),
   '@/platform/sanity/client': [
     'const read = (query, params = {}) => { if (typeof globalThis.__searchRead !== "function") throw new Error("no catalogue set"); return globalThis.__searchRead(query, params) }',
     'export const sanityFetch = ({ query, params = {} }) => read(query, params)',

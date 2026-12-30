@@ -2,7 +2,7 @@ import 'server-only';
 // Server-only entry: checkout session, payments, order placement and the step pages' data. Never import from client components or Node .mjs scripts.
 // Design: docs/features/checkout/design.md.
 import { createClient, type Client } from '@libsql/client/web';
-import { setStockCounts, readStockCounts } from '@/features/products/server';
+import { setStockCounts, readStockCounts, readStockRevisions } from '@/features/products/server';
 import { fetchShippingOptions } from '@/features/shipping/server';
 import { getCheckoutSession } from './adapters/iron-session/checkoutSession';
 import { getPaymentProducts } from './adapters/sanity/getPaymentProducts';
@@ -35,7 +35,7 @@ const db: Db = {
   batch: (statements, mode) => database().batch(statements, mode),
 };
 
-const stockCounts: StockCounts = { set: setStockCounts, read: readStockCounts };
+const stockCounts: StockCounts = { set: setStockCounts, read: readStockCounts, revisions: readStockRevisions };
 
 const ports: Ports = {
   store: withStockCounts({ stockCounts }, createStore(db)),
@@ -52,12 +52,12 @@ const sessions: CheckoutSessions = { getCheckoutSession };
 
 export const getAddressPageData = () => getAddressPageDataQuery({ sessions });
 export const getShippingPageData = () => getShippingPageDataQuery({ sessions, catalogue, shipping });
-export const getPaymentPageData = () => getPaymentPageDataQuery({ sessions, catalogue, catalog });
+export const getPaymentPageData = () => getPaymentPageDataQuery({ sessions, catalogue, catalog, store: ports.store });
 export const getShippingRates = (input: { basket: CheckoutSession['basket']; address: NonNullable<CheckoutSession['address']> }) =>
   getShippingRatesQuery({ catalogue, shipping }, input);
 
 // For the owner page (admin slice). The store's writes keep the storefront counts.
-export const orderForPayment = (paymentId: string) => ports.store.orderByPi(paymentId);
+export const ordersForPayments = (ids: string[]) => ports.store.orderSummariesByPi(ids);
 export const paidOrders = (sinceMs: number) => ports.store.paidOrders(sinceMs);
 export const addUnits = (offerId: string, n: number) => ports.store.addUnits(offerId, n);
 export const productExists = async (id: string) => (await catalog.prices([id])).some((p) => p.id === id);

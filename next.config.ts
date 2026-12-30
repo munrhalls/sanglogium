@@ -102,9 +102,11 @@ const nextConfig: NextConfig = {
       },
       // 2. ADMIN: owner-only pages are never stored by any cache (Must come AFTER global)
       { source: "/manager/:path*", headers: [{ key: "Cache-Control", value: "private, no-store, max-age=0" }] },
+      // SEARCH PAGE: an outage or "too many searches" must not be shown again once it is over (Must come AFTER global)
+      { source: "/search", headers: [{ key: "Cache-Control", value: "private, no-cache" }] },
       // 3. DYNAMIC APIs: No-Store Safety (Must come AFTER global)
       {
-        source: "/api/(checkout|order|shipping|webhook)(.*)",
+        source: "/api/(checkout|order|search|shipping|webhook)(.*)",
         headers: [
           {
             key: "Cache-Control",

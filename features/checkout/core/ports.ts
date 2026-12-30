@@ -48,9 +48,10 @@ export type Store = {
   stock(): Promise<{ offerId: string; unsold: number }[]>
   orderView(orderId: string): Promise<OrderView | null>
   orderByPi(pi: string): Promise<OrderView | null>
+  orderSummariesByPi(ids: string[]): Promise<Map<string, Pick<OrderView, "state" | "totalGrosz">>>
   endedHolds(now: number): Promise<string[]>
   paidOrders(since: number): Promise<PaidOrder[]>
-  checks(): Promise<string[]>
+  checks(expectedCharges?: ReadonlyMap<string, string>): Promise<string[]>
 }
 export type Bank = {
   createPayment(p: { amount: number; metadata: Record<string, string>; shipping: { name: string; phone: string; address: ShipTo }; receiptEmail: string; idempotencyKey: string }): Promise<Payment>
