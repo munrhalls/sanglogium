@@ -37,7 +37,10 @@ export async function getReceipt(
   if (payment.status !== "succeeded") return { kind: "unexpected" };
 
   const copy = readPaymentCopy(payment.metadata);
+  // The total the session approved for this order, when one was saved, must be the amount the bank took.
+  const approved = orderId === session.orderId ? session.orderTotal : session.completedOrderTotal;
   if (!copy || !hasMatchingCharge(payment, copy.total)) return { kind: "unexpected" };
+  if (approved !== undefined && approved !== payment.amount) return { kind: "unexpected" };
   // A catalog that is down costs the titles, never the receipt.
   const titles = new Map<string, string>();
   try {

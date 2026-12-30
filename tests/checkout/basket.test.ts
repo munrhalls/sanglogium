@@ -246,6 +246,18 @@ const groups = [
         await finishCheckoutAction('paid')
         return row.completedPaymentId === undefined ? null : 'stale payment ID kept'
       }],
+      ['Finishing moves the approved total to the completed order and clears the open one', async () => {
+        const row = beginSession({ basket: ONE, orderId: 'paid', orderTotal: 6499 })
+        row.orderRequestKey = await checkoutKey(row, 6499)
+        await finishCheckoutAction('paid')
+        return row.completedOrderTotal === 6499 && row.orderTotal === undefined ? null : 'approved total not moved'
+      }],
+      ['Finishing without a saved total replaces an older completed total', async () => {
+        const row = beginSession({ basket: ONE, orderId: 'paid', completedOrderId: 'old', completedOrderTotal: 100 })
+        row.orderRequestKey = await checkoutKey(row, 6499)
+        await finishCheckoutAction('paid')
+        return row.completedOrderTotal === undefined ? null : 'stale total kept'
+      }],
     ],
   },
   {
