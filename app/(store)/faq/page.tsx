@@ -15,6 +15,11 @@ export const metadata: Metadata = {
 
 const faqs: { question: string; answer: string }[] = [
   {
+    question: "Is this a real shop?",
+    answer:
+      "No. Sang Logium is a portfolio project. Everything works, but payments run in Stripe's test mode and no parcel is sent. The other answers describe how the shop would run.",
+  },
+  {
     question: "How long will my order take to arrive?",
     answer:
       "Orders are processed within 1–2 business days. Delivery then takes 1–3 business days within Poland. See our Shipping Policy for full details.",
@@ -32,12 +37,12 @@ const faqs: { question: string; answer: string }[] = [
   {
     question: "Are your products genuine and warranty-backed?",
     answer:
-      "Absolutely. We are an authorised retailer for every brand we carry, and all products include the full manufacturer's warranty alongside your statutory rights.",
+      "The catalogue describes real products, but none are sold here, and Sang Logium has no connection with their makers.",
   },
   {
     question: "Which payment methods do you accept?",
     answer:
-      "We accept major credit and debit cards, PayPal, and Apple Pay. All payments are processed securely, and we never store your full card details.",
+      "Visa and Mastercard. Stripe handles the card details; they never reach this shop. To try it, use the test card shown at checkout.",
   },
   {
     question: "Do you ship internationally?",
