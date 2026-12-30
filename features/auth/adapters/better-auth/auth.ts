@@ -5,7 +5,7 @@ import { betterAuth } from "better-auth";
 import { kyselyAdapter } from "@better-auth/kysely-adapter";
 import { Kysely } from "kysely";
 import { LibsqlDialect } from "kysely-libsql";
-import { createClient } from "@libsql/client/web";
+import { createClient, type Client, type InStatement } from "@libsql/client/web";
 import { nextCookies } from "better-auth/next-js";
 import { twoFactor } from "better-auth/plugins";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
@@ -44,7 +44,13 @@ function createDatabase() {
     );
   }
 
-  const client = createClient({ url: databaseUrl, authToken: process.env.TURSO_AUTH_TOKEN });
+  // Every call gets a client of its own; a shared one queues calls between visitors, and Cloudflare ends those.
+  const fresh = () => createClient({ url: databaseUrl, authToken: process.env.TURSO_AUTH_TOKEN });
+  // The two calls the dialect makes.
+  const client = {
+    execute: (statement: InStatement) => fresh().execute(statement),
+    transaction: () => fresh().transaction("write"),
+  } as unknown as Client;
   return new Kysely({ dialect: new LibsqlDialect({ client }) });
 }
 
