@@ -3,6 +3,7 @@ export type PaidPayment = {
   amount: number
   currency: string
   created: number
+  liveMode: boolean
 }
 
 export type PaymentWithoutOrder = {
@@ -11,4 +12,5 @@ export type PaymentWithoutOrder = {
   currency: string
   createdAt: string
   orderState: 'awaiting_payment' | 'expired' | 'missing'
+  liveMode: boolean
 }

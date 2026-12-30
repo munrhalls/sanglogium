@@ -16,7 +16,7 @@ export default async function Manager() {
       <h2 className="mt-6 text-lg font-semibold">Paid orders (last 30 days)</h2>
       <PaidOrdersTable orders={orders} />
       <h2 className="mt-6 text-lg font-semibold">Payments to review (last 30 days)</h2>
-      <p className="mt-1 text-sm text-gray-600">Money taken with no paid order behind it. The state column shows where the order stands.</p>
+      <p className="mt-1 text-sm text-gray-600">Stripe marked these payments succeeded, but no paid order matches them. Check settlement and refunds before taking action. Don&apos;t charge again.</p>
       <PaymentsWithoutOrderTable payments={payments} />
       <h2 className="mt-6 text-lg font-semibold">Add units</h2>
       <AddUnitsForm />
