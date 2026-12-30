@@ -1,37 +1,26 @@
 "use client";
 
-import Link from "next/link";
 import "./globals.css";
+import { useEffect } from "react";
+import { Montserrat } from "next/font/google";
+import { ErrorPanel } from "@/platform/design/ui/ErrorPanel";
 
-export default function GlobalError({
-  error,
-  reset,
-}: {
-  error: Error & { digest?: string };
-  reset: () => void;
-}) {
+const montserrat = Montserrat({
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-montserrat",
+});
+
+// The last resort: the page frame itself failed, so this page brings its own.
+export default function GlobalError({ error }: { error: Error & { digest?: string } }) {
+  useEffect(() => {
+    console.error("Page frame error:", error);
+  }, [error]);
+
   return (
-    <html lang="en">
-      <body className="flex min-h-screen flex-col items-center justify-center bg-gray-50 px-4 text-center">
-        <h1 className="mb-2 text-6xl font-bold text-gray-900">500</h1>
-        <p className="mb-6 text-lg text-gray-600">Something went wrong on our end.</p>
-        {error.digest && (
-          <p className="mb-6 text-sm text-gray-400">Error ID: {error.digest}</p>
-        )}
-        <div className="flex gap-4">
-          <button
-            onClick={() => reset()}
-            className="rounded bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700"
-          >
-            Try again
-          </button>
-          <Link
-            href="/"
-            className="rounded bg-gray-600 px-4 py-2 font-medium text-white hover:bg-gray-700"
-          >
-            Back to Home
-          </Link>
-        </div>
+    <html lang="en" className={`${montserrat.variable} antialiased`}>
+      <body className="flex min-h-dvh flex-col justify-center bg-brand-800 font-sans text-brand-100">
+        <ErrorPanel message="The shop could not load. Please try again in a moment." />
       </body>
     </html>
   );

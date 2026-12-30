@@ -1,9 +1,14 @@
 import { scoreProduct, ROOT_CATEGORIES, rootCategoriesOf } from './searchScoring';
 import type { CategoryLookup } from '@/features/catalogue';
 import type { FilterPanelData } from '@/features/product-filtering';
-import type { AutocompleteProduct, FeatureProduct, SearchProduct, SearchResult } from '@/features/product-search/core/types/searchTypes';
+import type { AutocompleteProduct, FeatureProduct, SearchProblem, SearchProduct, SearchResult } from '@/features/product-search/core/types/searchTypes';
 
 const MAX_AUTOCOMPLETE = 6;
+
+/** A search with no products; `problem` says why when it is not simply that nothing matches. */
+export function emptyResult(problem?: SearchProblem): SearchResult {
+  return { products: [], page: 1, totalCount: 0, unfilteredCount: 0, problem };
+}
 
 export function rankAutocomplete(
   candidates: AutocompleteProduct[],
@@ -112,6 +117,7 @@ export function buildSearchResult(input: {
 
   return {
     products: pageProducts,
+    page: effectivePage,
     totalCount,
     unfilteredCount,
     filter,

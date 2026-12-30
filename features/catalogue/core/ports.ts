@@ -6,6 +6,7 @@ export interface CatalogueIndex {
   unrollDescendantKeys(nodeId: string): string[];
   getAllLeafKeys(): string[];
   getAllCategoryPaths(): string[][];
+  getCategoryPath(nodeId: string): string[] | undefined;
   getCatalogueForNavigation(): NavigationItem[];
   getCategoryLookup(): CategoryLookup;
   getCategoryMetadata(key: string): Promise<CategoryMetadata | null>;

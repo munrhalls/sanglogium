@@ -9,7 +9,7 @@ export default function CategoryTitle({ label }: { label: string }) {
         "sm:items-center landscape:items-center"
       )}
     >
-      <h1
+      <p
         className={cn(
           "relative z-10 translate-y-2 pb-6 text-center text-h4 font-bold uppercase tracking-[0.3em] text-brand-400 opacity-0 transition-all duration-500 text-cap",
           "group-data-[active=true]/animation-settle:translate-y-0 group-data-[active=true]/animation-settle:opacity-100 group-data-[active=true]/animation-settle:delay-150",
@@ -20,7 +20,7 @@ export default function CategoryTitle({ label }: { label: string }) {
         )}
       >
         {label}
-      </h1>
+      </p>
     </div>
   );
 }

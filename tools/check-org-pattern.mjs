@@ -19,7 +19,7 @@
 export const name = "org-pattern";
 
 const ROOT_ENTRY = /^(middleware\.ts|instrumentation\.ts|instrumentation-client\.ts|sentry\.[a-z]+\.config\.ts)$/;
-const ROOT_OTHER = /^(package(-lock)?\.json|tsconfig\.json|next\.config\.ts|postcss\.config\.mjs|tailwind\.config\.ts|eslint\.config\.mjs|\.prettierrc|\.prettierignore|\.node-version|\.gitignore|\.codeiumignore|\.env\.example|sanity\.cli\.ts|schema\.json|skills-lock\.json|vercel\.json|\.no-mistakes\.yaml|README\.md|CLAUDE\.md|AGENTS\.md)$/;
+const ROOT_OTHER = /^(package(-lock)?\.json|tsconfig\.json|next\.config\.ts|postcss\.config\.mjs|tailwind\.config\.ts|eslint\.config\.mjs|\.prettierrc|\.prettierignore|\.node-version|\.gitignore|\.codeiumignore|\.env\.example|sanity\.cli\.ts|schema\.json|skills-lock\.json|vercel\.json|wrangler\.jsonc|open-next\.config\.ts|worker\.ts|\.no-mistakes\.yaml|README\.md|CLAUDE\.md|AGENTS\.md)$/;
 const APP_ROUTE = /^(page|layout|loading|error|global-error|not-found|template|default|route|sitemap|robots|manifest|icon|apple-icon|opengraph-image|twitter-image)\.(ts|tsx|js|jsx)$/;
 const PARTS = ["ui", "state", "url", "view", "queries", "commands", "actions"];
 const Z = (plane, extra) => ({ plane, home: null, slice: null, part: null, system: null, clientSafe: false, ...extra });
@@ -70,8 +70,8 @@ function zone(p) {
     case "data": return Z("runtime", { home: "leaf" });
     case "scripts": case "tools": case "tests": return Z("tooling");
     case "docs":
-      return p === "docs/organizational-pattern.md" || a === "features" || a === "adr" ? Z("other") : null;
-    case "_project": case ".github": case ".claude": case ".codex": case ".devin": case "public": return Z("other");
+      return p === "docs/organizational-pattern.md" || a === "features" ? Z("other") : null;
+    case "_project": case ".github": case ".claude": case ".codex": case ".devin": case "public": case "adr": return Z("other");
     default: return null;
   }
 }

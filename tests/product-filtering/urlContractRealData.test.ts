@@ -6,7 +6,7 @@
 //   3. hand-written writes give the written address: foreign keys kept, 'page' removed, a default writes nothing, options in the model's order
 // No flakiness: each real model is judged against itself, no clock, no randomness, nothing is compared across two reads.
 //
-// Human-run: node --env-file=/home/jan/work/sanglogium/.env.local --experimental-strip-types --import ./tools/alias-loader.mjs tests/product-filtering/urlContractRealData.test.ts
+// Human-run: node --env-file=/home/jan/work/projects/sanglogium/.env.local --experimental-strip-types --import ./tools/alias-loader.mjs tests/product-filtering/urlContractRealData.test.ts
 // (it imports nuqs, so node_modules must be reachable)
 // Exit 0 PASS. Exit 1 NO, every finding is printed. Exit 2 no verdict: it could not read, or the proof itself is broken.
 //
@@ -62,6 +62,7 @@ const readRange = (v: string | null): UrlState[string] => {
   const parts = v.split(',');
   if (parts.length !== 2 || !parts.every((p) => STRICT_NUMBER.test(p))) return null;
   const [min, max] = parts.map(Number);
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return null; // a number too big to hold reads as Infinity
   return min <= max ? { min, max } : null;
 };
 
@@ -203,6 +204,9 @@ function decodeCases(contract: UrlContract): string[] {
     ["'?zinkLevel=%205,6'", '?zinkLevel=%205,6', {}],
     ["'?zinkLevel=Infinity,5'", '?zinkLevel=Infinity,5', {}],
     ["'?zinkLevel=NaN,1'", '?zinkLevel=NaN,1', {}],
+    ["'?zinkLevel=0,1e999' (a number too big to hold)", '?zinkLevel=0,1e999', {}],
+    ["'?zinkLevel=-1e999,5'", '?zinkLevel=-1e999,5', {}],
+    ["'?zinkLevel=1e400,1e401'", '?zinkLevel=1e400,1e401', {}],
     ["'?zinkLevel=-4.5,30'", '?zinkLevel=-4.5,30', { zinkLevel: { min: -4.5, max: 30 } }],
     ["'?plinkRate=2.5,2.5'", '?plinkRate=2.5,2.5', { plinkRate: { min: 2.5, max: 2.5 } }],
     ["'?sort=ghost:asc'", '?sort=ghost:asc', {}],

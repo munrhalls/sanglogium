@@ -24,11 +24,20 @@ export interface UserOrderSummary {
   };
 }
 
+// The signed-in person, as the session knows them.
+export interface AccountPerson {
+  id: string;
+  email: string;
+  emailVerified: boolean;
+}
+
 export type OrderDetail = {
   orderNumber?: string;
   status?:
+    | "paid"
     | "pending_payment"
     | "processing"
+    | "short_of_stock"
     | "packed"
     | "shipped"
     | "out_for_delivery"

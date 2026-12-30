@@ -1,4 +1,5 @@
 import { detectSearchRedirect } from '@/features/product-search/core/rules/detectSearchRedirect';
+import { wordsOf } from '@/features/product-search/core/rules/searchText';
 import type { SearchSource } from '@/features/product-search/core/ports';
 import type { SearchResult } from '@/features/product-search/core/types/searchTypes';
 import { searchProductsFullQuery } from '@/features/product-search/queries/searchProductsFull';
@@ -12,8 +13,7 @@ export type SearchPage =
 const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 
 export function getSearchPage(source: SearchSource, params: SearchParams): SearchPage {
-  const qValue = first(params.q);
-  const q = typeof qValue === 'string' ? qValue : '';
+  const q = wordsOf(params.q);
 
   const redirectTo = detectSearchRedirect(q);
   if (redirectTo) {

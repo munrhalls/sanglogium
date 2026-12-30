@@ -17,7 +17,7 @@ const faqs: { question: string; answer: string }[] = [
   {
     question: "How long will my order take to arrive?",
     answer:
-      "Orders are processed within 1–2 business days. Delivery then takes 1–3 business days within Poland, 3–6 across the EU, and 7–14 for the rest of the world. See our Shipping Policy for full details.",
+      "Orders are processed within 1–2 business days. Delivery then takes 1–3 business days within Poland. See our Shipping Policy for full details.",
   },
   {
     question: "Can I track my order?",
@@ -42,7 +42,7 @@ const faqs: { question: string; answer: string }[] = [
   {
     question: "Do you ship internationally?",
     answer:
-      "Yes, we ship worldwide. Orders outside the EU may be subject to import duties and taxes set by the destination country, which are the recipient's responsibility.",
+      "Not yet. We deliver to addresses in Poland.",
   },
   {
     question: "How do I get product advice before buying?",

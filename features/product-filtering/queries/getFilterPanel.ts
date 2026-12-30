@@ -1,6 +1,6 @@
 // Read use case: everything a listing route needs from the filter feature, from one read of the route's controls and one decoded URL state. Takes its ports as the first parameter.
 // Order: the route answer (controls, labels, sorts and the route's products), the control model, the state decoded from the address, the sections, the counts of the snapshot,
-// the panel, the chips, the current sort and the narrowing. Nothing here is a rule; each step is a rule or a use case proven on its own. A failed read of the controls or of the
+// the panel, the chips and the narrowing. Nothing here is a rule; each step is a rule or a use case proven on its own. A failed read of the controls or of the
 // sections degrades to a smaller panel (no controls, or no headings), never to an error: the products request still works from the narrowing.
 
 import { getRouteControls } from '@/features/product-filtering/queries/getRouteControls';
@@ -14,7 +14,7 @@ import type { ControlModel } from '@/features/product-filtering/core/types/contr
 import type { FilterPanelResult } from '@/features/product-filtering/core/types/filterPanel';
 import type { Narrowing } from '@/features/product-filtering/core/types/narrowing';
 import type { PicklistScope } from '@/features/product-filtering/core/types/picklist';
-import type { SortSelection, UrlInput, UrlState } from '@/features/product-filtering/core/types/urlState';
+import type { UrlInput, UrlState } from '@/features/product-filtering/core/types/urlState';
 
 export interface FilterPanelPorts extends RouteMapPorts, SectionPorts {
   /** The URL state of an address under the control model's contract. */
@@ -32,15 +32,11 @@ export async function getFilterPanel(
   const state = ports.decode(model, query);
   const sections = await getRouteSections(ports, { scope, controlPaths: model.controls.map((control) => control.path) });
   const counts = buildCounts(model, state, answer.products, answer.onProduct);
-  const sort = state.sort;
-  const selection: SortSelection | null =
-    sort !== null && typeof sort === 'object' && !Array.isArray(sort) && 'field' in sort && 'direction' in sort ? { field: sort.field, direction: sort.direction } : null;
   return {
     scope,
     model,
     panel: buildPanel(model, sections, counts, state),
     chips: buildChips(model, state),
-    sort: selection,
     narrowing: ports.narrow(model, state, answer.onProduct),
   };
 }

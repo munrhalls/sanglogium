@@ -3,9 +3,9 @@
  */
 
 /**
- * Convert cents to display price (dollars)
- * @param cents - Price in cents (e.g., 1999 for $19.99)
- * @returns Price in dollars (e.g., 19.99)
+ * Convert cents to display price (zloty)
+ * @param cents - Price in cents (e.g., 1999 for PLN 19.99)
+ * @returns Price in zloty (e.g., 19.99)
  */
 export function centsToDisplay(cents: number): number {
   return cents / 100;
@@ -18,16 +18,20 @@ export function centsToDisplay(cents: number): number {
  * through the helpers below so the currency and number format never diverge
  * between surfaces.
  */
-const STORE_CURRENCY = "USD";
+export const STORE_CURRENCY = "PLN";
 const STORE_LOCALE = "en-US";
 
-const priceFormatter = new Intl.NumberFormat(STORE_LOCALE, {
+// Whole amounts hide the grosze. Fractional amounts show every grosz.
+// No surface rounds a fractional price to whole units.
+const wholeAmount = new Intl.NumberFormat(STORE_LOCALE, {
   style: "currency",
   currency: STORE_CURRENCY,
-  // Whole amounts show as "$1,299"; fractional amounts show every cent
-  // ("$1,299.99"). No surface rounds a fractional price to whole units.
   minimumFractionDigits: 0,
-  maximumFractionDigits: 2,
+  maximumFractionDigits: 0,
+});
+const amountWithGrosze = new Intl.NumberFormat(STORE_LOCALE, {
+  style: "currency",
+  currency: STORE_CURRENCY,
 });
 
 /**
@@ -35,13 +39,14 @@ const priceFormatter = new Intl.NumberFormat(STORE_LOCALE, {
  * Sanity `price_data.unit_amount` and in Stripe / order amounts.
  */
 export function formatPrice(cents: number): string {
-  return priceFormatter.format((cents ?? 0) / 100);
+  const grosze = Math.round(cents ?? 0);
+  return (grosze % 100 === 0 ? wholeAmount : amountWithGrosze).format(grosze / 100);
 }
 
 /**
- * Format a price already expressed in major units (dollars) — e.g. the output
+ * Format a price already expressed in major units (zloty) — e.g. the output
  * of `centsToDisplay`, or price-slider bound values.
  */
 export function formatPriceMajor(amount: number): string {
-  return priceFormatter.format(amount ?? 0);
+  return formatPrice((amount ?? 0) * 100);
 }

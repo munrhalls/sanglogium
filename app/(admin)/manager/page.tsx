@@ -1,16 +1,15 @@
-import Link from "next/link";
+import { AdminShell, OrdersBoard, PaymentsWithoutOrder } from "@/features/admin";
+import { getOrders, getPaymentsWithoutOrder, requireOwner } from "@/features/admin/server";
 
-export default function Manager() {
+export default async function Manager() {
+  await requireOwner();
+  // Payments first: this may confirm a late one, and its order then joins the list below.
+  const payments = await getPaymentsWithoutOrder();
+  const orders = await getOrders();
   return (
-    <div className="p-6">
-      <h1 className="text-2xl font-bold">Manager</h1>
-      <ul className="mt-4 list-disc pl-5">
-        <li>
-          <Link href="/manager/performance" className="text-blue-600 hover:underline">
-            Performance baseline
-          </Link>
-        </li>
-      </ul>
-    </div>
+    <AdminShell title="Orders">
+      <PaymentsWithoutOrder payments={payments} />
+      <OrdersBoard orders={orders} />
+    </AdminShell>
   );
 }

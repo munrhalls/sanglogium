@@ -1,5 +1,5 @@
-import { getPaymentPageData } from "@/features/checkout/server";
-import { CheckoutSummary, CheckoutStepper, PaymentForm, PaymentNav } from "@/features/checkout";
+import { getPaymentPageData, PaymentForm } from "@/features/checkout/server";
+import { CheckoutSummary, CheckoutStepper, PaymentNav } from "@/features/checkout";
 
 export default async function Page() {
   const {
@@ -11,8 +11,8 @@ export default async function Page() {
     shippingEstimatedDays,
     shippingLabel,
     address,
-    metadata,
-    traceId,
+    email,
+    requestKey,
   } = await getPaymentPageData();
 
   return (
@@ -34,7 +34,13 @@ export default async function Page() {
           <PaymentNav />
         </div>
         <div className="min-w-0">
-          <PaymentForm grandTotal={grandTotal} metadata={metadata} address={address} traceId={traceId} />
+          <PaymentForm
+            grandTotal={grandTotal}
+            requestKey={requestKey}
+            address={address}
+            email={email}
+            turnstileSiteKey={process.env.TURNSTILE_SITE_KEY ?? ""}
+          />
         </div>
       </div>
     </div>

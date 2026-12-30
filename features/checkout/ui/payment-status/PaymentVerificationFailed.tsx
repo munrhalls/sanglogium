@@ -10,14 +10,13 @@ export default function PaymentVerificationFailed({ paymentIntentId }: { payment
             <h1 className="type-section-sub">We couldn&apos;t verify your payment status</h1>
           </div>
           <p className="type-body text-text-caption">
-            Your card may have been charged. Contact support with this reference:
+            Open the receipt in the browser you used at checkout. Please don’t pay again. If you still need help, give support this reference.
           </p>
-          <code className="block font-mono type-caption text-brand-400 bg-surface-elevated rounded-md px-3 py-2">
+          <code className="block min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere] select-all font-mono type-caption text-brand-400 bg-surface-elevated rounded-md px-3 py-2">
             {paymentIntentId}
           </code>
-          <div className="flex flex-wrap gap-3">
-            <a href="/basket" className="btn-primary px-6 py-2.5">Return to basket</a>
-            <a href="/support" className="btn-secondary px-6 py-2.5">Contact support</a>
+          <div className="flex flex-wrap gap-3 min-w-0 max-w-full">
+            <a href="/contact" className="btn-primary px-6 py-2.5">Contact support</a>
           </div>
         </div>
       </section>

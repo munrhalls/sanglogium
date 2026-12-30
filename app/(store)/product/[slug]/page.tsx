@@ -1,30 +1,45 @@
 import { notFound } from 'next/navigation';
-import { getProductPage, getProductMetadata, ProductView } from '@/features/products/server';
-import { getWishlistProductIds, WishlistToggleView } from '@/features/wishlist/server';
+import { getProductPage, getProductMetadata, ProductView, buildProductJsonLd, buildProductBreadcrumbJsonLd, serializeJsonLd } from '@/features/products/server';
+import { WishlistToggle } from '@/features/wishlist';
+import { urlFor } from '@/platform/sanity/imageUrl';
 
 interface ProductPageProps {
   params: Promise<{ slug: string }>;
 }
 
+// Next reads this as a literal; it must equal FACET_REVALIDATE_SECONDS.
+export const revalidate = 300;
+
 export default async function ProductPage({ params }: ProductPageProps) {
-  const { slug } = await params;
-  const wishlist = getWishlistProductIds();
+  const slug = decodeURIComponent((await params).slug);
   const result = await getProductPage(slug);
 
   if (!result.product) {
     notFound();
   }
 
+  const siteUrl = 'https://sanglogium.com';
+  const jsonLd = serializeJsonLd({
+    '@context': 'https://schema.org',
+    '@graph': [
+      buildProductJsonLd(result.product, siteUrl, (source) => urlFor(source).url()),
+      buildProductBreadcrumbJsonLd(result.product, siteUrl),
+    ],
+  });
+
   return (
-    <ProductView
-      product={result.product}
-      relatedProducts={result.relatedProducts}
-      wishlistSlot={<WishlistToggleView productId={result.product._id} wishlistPromise={wishlist} />}
-    />
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
+      <ProductView
+        product={result.product}
+        relatedProducts={result.relatedProducts}
+        wishlistSlot={<WishlistToggle productId={result.product._id} variant="quiet" />}
+      />
+    </>
   );
 }
 
 export async function generateMetadata({ params }: ProductPageProps) {
-  const { slug } = await params;
-  return getProductMetadata(slug);
+  const slug = decodeURIComponent((await params).slug);
+  return getProductMetadata(slug, (source) => urlFor(source).width(1200).url());
 }
