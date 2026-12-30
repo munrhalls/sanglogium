@@ -34,11 +34,13 @@ export async function runHousekeeping(
   }
 
   for (const p of await scan("succeededSince", () => ports.bank.succeededSince(since))) {
-    if (!p.metadata.order_id) continue;
     try {
-      const order =
-        (await ports.store.orderByPi(p.id)) ??
-        (await ports.store.orderView(p.metadata.order_id));
+      const linked = await ports.store.orderByPi(p.id);
+      if (!p.metadata.order_id) {
+        if (linked) throw new Error("payment missing order reference " + p.id);
+        continue;
+      }
+      const order = linked ?? (await ports.store.orderView(p.metadata.order_id));
       if (order && !matchesOrder(p, order)) throw new Error("payment and order disagree " + p.id);
       if (!hasMatchingCharge(p, order?.totalGrosz ?? p.amount)) throw new Error("invalid charge " + p.id);
       if (!order) {
