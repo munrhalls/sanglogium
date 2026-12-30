@@ -228,6 +228,29 @@ test('a stock count that no longer matches its holds and sales is reported', asy
   assert.deepEqual(r.findings, ['stock proof-fuse'])
 })
 
+test('a paid order whose Stripe charge ID differs from its ledger charge, at the same amount, is reported without any write, and clean once restored', async () => {
+  const w = await world(createStore)
+  const a = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.ok(a.ok)
+  const P = (await piOf(w, a.orderId)) ?? ''
+  w.bank.succeed(P)
+  await syncOrder(w.ports, P)
+  const original = w.bank.peek(P)
+  const ledgerBefore = await moneyRows(w.sql)
+  const stockBefore = await freeOf(w.sql, 'proof-amp')
+  w.bank.seed({ ...original, charge: { id: 'ch_other', amount: 102500 } })
+
+  const r = await runHousekeeping(w.ports, CRON_AUTH)
+  assert.deepEqual(r, { status: 500, findings: [`charge ${a.orderId}`] })
+  assert.equal((await w.store.orderView(a.orderId))?.state, 'paid')
+  assert.deepEqual(await moneyRows(w.sql), ledgerBefore)
+  assert.equal(await freeOf(w.sql, 'proof-amp'), stockBefore)
+
+  w.bank.seed(original)
+  assert.deepEqual(await runHousekeeping(w.ports, CRON_AUTH), { status: 200, findings: [] })
+  assert.deepEqual(await moneyRows(w.sql), ledgerBefore)
+})
+
 test('a second charge row for a paid order is reported', async () => {
   const w = await world(createStore)
   const a = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
