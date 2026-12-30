@@ -211,3 +211,48 @@ test('damaged order copies cannot create an order or consume inventory', async (
     assert.deepEqual(await moneyRows(w.sql), [])
   }
 })
+
+test('when all four reconciliation reads fail, each is named as failed and the run still answers 500', async () => {
+  const w = await world(createStore)
+  const boom = async () => {
+    throw new Error('stripe down')
+  }
+  const ports = {
+    ...w.ports,
+    store: { ...w.ports.store, endedHolds: boom, checks: boom },
+    bank: { ...w.ports.bank, succeededSince: boom, moneyMovesSince: boom },
+  }
+
+  assert.deepEqual(await runHousekeeping(ports, CRON_AUTH), {
+    status: 500,
+    findings: ['failed endedHolds', 'failed succeededSince', 'failed moneyMovesSince', 'failed checks'],
+  })
+})
+
+test('when only the payment scan fails, a missed refund is still recorded and a stock discrepancy still reported', async () => {
+  const w = await world(createStore)
+  const a = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.ok(a.ok)
+  const P = await piOf(w, a.orderId)
+  w.bank.succeed(P ?? '')
+  await syncOrder(w.ports, P ?? '')
+  w.bank.addMove({ paymentId: P ?? '', kind: 'refund', amount: -10000, stripeId: 're_9', at: START / 1000 })
+  await w.sql('update offers set free = free + 1 where id = ?', ['proof-fuse'])
+  const ports = {
+    ...w.ports,
+    bank: {
+      ...w.ports.bank,
+      succeededSince: async () => {
+        throw new Error('stripe down')
+      },
+    },
+  }
+
+  const r = await runHousekeeping(ports, CRON_AUTH)
+  assert.equal(r.status, 500)
+  assert.deepEqual(r.findings, ['failed succeededSince', 'stock proof-fuse'])
+  assert.deepEqual(await moneyRows(w.sql), [
+    { kind: 'charge', amount_grosz: 102500, stripe_id: 'ch_1' },
+    { kind: 'refund', amount_grosz: -10000, stripe_id: 're_9' },
+  ])
+})
