@@ -14,8 +14,8 @@ interface WishlistButtonProps {
   onChange?: (next: boolean) => void;
   /**
    * "default" = the PDP appearance (filled chip, border). "quiet" = a chrome-less
-   * corner mark for listing cards: plain heart, no fill/border, but a >= 44px
-   * hit area (min-h-11 min-w-11) so the small visual mark stays easily tappable.
+   * corner mark for listing cards: a small heart on a dark disc, so it shows on light
+   * and dark pictures alike, in a >= 44px hit area (min-h-11 min-w-11).
    */
   variant?: "default" | "quiet";
 }
@@ -87,10 +87,12 @@ export function WishlistButton({
           title={inWishlist ? "Remove from wishlist" : "Add to wishlist"}
           className={VARIANT_CLASSES[variant]}
         >
-          <Heart
-            weight={inWishlist ? "fill" : "regular"}
-            className={`${variant === "quiet" ? "h-4 w-4" : "h-5 w-5"} ${inWishlist ? "text-error-500" : "text-brand-400"}`}
-          />
+          <span className={variant === "quiet" ? "flex h-7 w-7 items-center justify-center rounded-full bg-brand-900/70" : "contents"}>
+            <Heart
+              weight={inWishlist ? "fill" : "regular"}
+              className={`${variant === "quiet" ? "h-4 w-4" : "h-5 w-5"} ${inWishlist ? "text-error-500" : "text-brand-400"}`}
+            />
+          </span>
         </button>
         {failed && (
           <span

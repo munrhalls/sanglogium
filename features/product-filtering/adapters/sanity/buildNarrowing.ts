@@ -30,7 +30,7 @@ export function buildNarrowing(model: ControlModel, state: UrlState, onProduct: 
       params[`narrow_${i}_in`] = value;
       parts.push(holds(e, (x) => `${x} in $narrow_${i}_in`));
     } else if (control.kind === 'toggle' && value === true) {
-      parts.push(holds(e, (x) => `${x} == true`));
+      parts.push(holds(e, (x) => `(${x} == true || ${x} > 0)`));
     } else if (
       control.kind === 'range' &&
       typeof value === 'object' &&

@@ -286,7 +286,7 @@ function derive(products: Record<string, unknown>[], model: ControlModel, state:
       }
       if (c.kind === 'toggle') {
         if (sel !== true) return true;
-        return valuesAt(p, c.path, onProduct).some((v) => v === true);
+        return valuesAt(p, c.path, onProduct).some((v) => v === true || (typeof v === 'number' && v > 0));
       }
       if (sel === null || typeof sel !== 'object' || !('min' in sel)) return true;
       const { min, max } = sel as { min: number; max: number };
