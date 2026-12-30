@@ -1,6 +1,10 @@
 name: Build
 
-# The type-check runs inside next build. The keys below are made up: a build must never need a real one.
+# The type-check runs inside next build. The secrets below are made up: a build must never need a real one.
+# The NEXT_PUBLIC values are real, and public: every visitor's browser gets them.
+# A push to main also keeps the finished build, so a deploy only uploads it, from a checkout of the same commit:
+#   gh run download <run> -n open-next && tar xf open-next.tar
+#   npx wrangler versions upload --keep-vars, then npx wrangler versions deploy
 on:
   pull_request: {}
   push:
@@ -22,7 +26,7 @@ jobs:
       NEXT_PUBLIC_BASE_URL: https://sanglogium.com
       NEXT_PUBLIC_SANITY_PROJECT_ID: 2tdmkpky
       NEXT_PUBLIC_SANITY_DATASET: production
-      NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: pk_test_build_only
+      NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: pk_test_51SIsQqEQ2a2vW56gauM5s2jJrK77lPLRiOQcO1NmbLfDBVA221ibgdSuESUfegfHGQWjITUc9hfVQv9y8AiENTgT00fzeeMvkq
       STRIPE_SECRET_KEY: sk_test_build_only
       DATABASE_URL: libsql://build-only.invalid
       TURSO_AUTH_TOKEN: build-only
@@ -39,4 +43,16 @@ jobs:
         run: npm ci --legacy-peer-deps --no-audit --no-fund
 
       - name: Build and type-check
-        run: npm run build
+        run: npx opennextjs-cloudflare build
+
+      - name: Pack the build
+        if: github.ref == 'refs/heads/main'
+        run: tar cf open-next.tar .open-next
+
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: open-next
+          path: open-next.tar
+          retention-days: 7
+          if-no-files-found: error
