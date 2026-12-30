@@ -21,7 +21,8 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
     // content's max-content width (the auto-fill grid then overflows past sm).
     <div className="mx-auto w-full max-w-catalogue px-4 md:px-8 pt-4 sm:pt-6 pb-12">
       <SearchHeader query={search.query} />
-      <Suspense fallback={<SearchResultsSkeleton />}>
+      {/* key: new words show the skeleton at once instead of the old results. Filters, sort and pages keep the list on screen. */}
+      <Suspense key={search.query} fallback={<SearchResultsSkeleton />}>
         <SearchResultsView
           resultsPromise={search.resultsPromise}
           cardAction={(productId, className) => (

@@ -1,4 +1,5 @@
 import type { Db, Statement, Store } from "@/features/checkout/core/ports";
+import { MAX_UNITS_PER_ORDER } from "@/features/checkout/core/definitions/orderLimits";
 import type {
   OrderView,
   PaidOrder,
@@ -152,7 +153,7 @@ export function createStore(db: Db): Store {
       if (live) return answerLive(live, r.requestHash);
 
       const units = r.lines.reduce((sum, l) => sum + l.qty, 0);
-      if (units > 5) return { ok: false, reason: "too_many_units" };
+      if (units > MAX_UNITS_PER_ORDER) return { ok: false, reason: "too_many_units" };
 
       const total = itemsOf(r.lines) + r.shipGrosz;
       if (total !== r.expectedTotal) return { ok: false, reason: "total_changed", total };
@@ -209,19 +210,27 @@ export function createStore(db: Db): Store {
     },
 
     async markPaid(orderId, chargeId, amount, at) {
-      const [moved] = await db.batch(
+      const [moved, , charges] = await db.batch(
         [
           {
             sql: "update orders set state = 'paid', paid_at = ?, ip_hash = null where id = ? and state = 'awaiting_payment'",
             args: [at, orderId],
           },
           {
-            sql: "insert into money (order_id, kind, amount_grosz, stripe_id, at) values (?, 'charge', ?, ?, ?) on conflict (stripe_id, kind) do nothing",
-            args: [orderId, amount, chargeId, at],
+            sql: "insert into money (order_id, kind, amount_grosz, stripe_id, at) select ?, 'charge', ?, ?, ? where not exists (select 1 from money where order_id = ? and kind = 'charge')",
+            args: [orderId, amount, chargeId, at, orderId],
+          },
+          {
+            sql: "select stripe_id, amount_grosz from money where order_id = ? and kind = 'charge'",
+            args: [orderId],
           },
         ],
         "write",
       );
+      const matches = charges.rows.length === 1 &&
+        String(charges.rows[0].stripe_id) === chargeId &&
+        Number(charges.rows[0].amount_grosz) === amount;
+      if (!matches) throw new Error("charge conflict");
       return moved.rowsAffected === 1 ? "paid" : "already";
     },
 
@@ -235,8 +244,8 @@ export function createStore(db: Db): Store {
 
     async recordMoney(orderId, kind, amount, stripeId, at) {
       const res = await db.execute({
-        sql: "insert into money (order_id, kind, amount_grosz, stripe_id, at) values (?, ?, ?, ?, ?) on conflict (stripe_id, kind) do nothing",
-        args: [orderId, kind, amount, stripeId, at],
+        sql: "insert into money (order_id, kind, amount_grosz, stripe_id, at) select ?, ?, ?, ?, ? where not exists (select 1 from money where stripe_id = ? and kind = ? and order_id = ? and amount_grosz = ?)",
+        args: [orderId, kind, amount, stripeId, at, stripeId, kind, orderId, amount],
       });
       return res.rowsAffected === 1;
     },
@@ -342,6 +351,25 @@ export function createStore(db: Db): Store {
       );
     },
 
+    async orderSummariesByPi(ids) {
+      const unique = [...new Set(ids)];
+      const summaries = new Map<string, Pick<OrderView, "state" | "totalGrosz">>();
+      for (let i = 0; i < unique.length; i += 100) {
+        const chunk = unique.slice(i, i + 100);
+        const { rows } = await db.execute({
+          sql: `select stripe_pi, state, total_grosz from orders where stripe_pi in (${chunk.map(() => "?").join(", ")})`,
+          args: chunk,
+        });
+        for (const row of rows) {
+          summaries.set(String(row.stripe_pi), {
+            state: row.state as OrderView["state"],
+            totalGrosz: Number(row.total_grosz),
+          });
+        }
+      }
+      return summaries;
+    },
+
     async endedHolds(now) {
       const { rows } = await db.execute({
         sql: "select id from orders where state = 'awaiting_payment' and hold_until <= ? order by hold_until, id",
@@ -358,19 +386,30 @@ export function createStore(db: Db): Store {
       await db.execute({ sql: "update orders set email = ? where lower(email) = lower(?)", args: [to, from] });
     },
 
-    async checks() {
+    async checks(expectedCharges) {
+      const expected = JSON.stringify(Object.fromEntries(expectedCharges ?? []));
       const charges = await db.execute({
-        sql: "select o.id from orders o where o.state = 'paid' and not (select count(*) = 1 and min(m.amount_grosz) = o.total_grosz from money m where m.order_id = o.id and m.kind = 'charge') order by o.id",
-        args: [],
+        sql: `with expected as (
+  select key as order_id, value as charge_id from json_each(?)
+)
+select o.id
+from orders o
+left join expected x on x.order_id = o.id
+left join money m on m.order_id = o.id and m.kind = 'charge'
+where o.state = 'paid'
+group by o.id, o.total_grosz, x.charge_id
+having count(m.stripe_id) <> 1
+  or min(m.amount_grosz) <> o.total_grosz
+  or (x.charge_id is not null and min(m.stripe_id) is not x.charge_id)
+order by o.id`,
+        args: [expected],
       });
       const stock = await db.execute({
         sql: "select f.id from offers f where f.received <> f.free + coalesce((select sum(l.qty) from order_lines l join orders o on o.id = l.order_id where l.offer_id = f.id and o.state in ('awaiting_payment', 'paid')), 0) order by f.id",
         args: [],
       });
-      return [
-        ...charges.rows.map((row) => `charge ${String(row.id)}`),
-        ...stock.rows.map((row) => `stock ${String(row.id)}`),
-      ];
+      const badCharges = charges.rows.map((row) => `charge ${String(row.id)}`);
+      return [...badCharges, ...stock.rows.map((row) => `stock ${String(row.id)}`)];
     },
   };
 }
