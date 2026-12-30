@@ -95,6 +95,45 @@ test('a release that races a retried Pay cancels the new payment and expires the
   assert.equal((await w.sql("select free from offers where id = 'proof-amp'", []))[0].free, 1)
 })
 
+test('a canceled payment of another order is not trusted: the release holds and its unit stays held', async () => {
+  const w = await world(createStore)
+  const paid = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.equal(paid.ok, true)
+  const O = paid.orderId
+  const ports = { ...w.ports, bank: { ...w.bank, async cancelPayment(id, key) { return { ...(await w.bank.cancelPayment(id, key)), metadata: { order_id: 'other-order' } } } } }
+  assert.equal(await releaseOrder(ports, O), 'held')
+  assert.equal((await w.store.orderView(O)).state, 'awaiting_payment')
+  assert.equal((await w.sql("select free from offers where id = 'proof-amp'", []))[0].free, 0)
+})
+
+test('a failed cancel whose read shows a succeeded payment of another PI holds the release and its unit stays held', async () => {
+  const w = await world(createStore)
+  const paid = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.equal(paid.ok, true)
+  const O = paid.orderId
+  const ports = { ...w.ports, bank: { ...w.bank,
+    async cancelPayment() { throw new Error('bank cut') },
+    async readPayment(id) { return { ...(await w.bank.readPayment(id)), id: 'pi_other', status: 'succeeded' } },
+  } }
+  assert.equal(await releaseOrder(ports, O), 'held')
+  assert.equal((await w.store.orderView(O)).state, 'awaiting_payment')
+  assert.equal((await w.sql("select free from offers where id = 'proof-amp'", []))[0].free, 0)
+})
+
+test('a release that loses the expiry race to a paid order reports paid and its unit stays sold', async () => {
+  const w = await world(createStore)
+  const paid = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.equal(paid.ok, true)
+  const O = paid.orderId
+  const ports = { ...w.ports, store: { ...w.store, async markExpired(...args) {
+    await w.store.markPaid(O, 'ch_race', 102500, Date.now())
+    return w.store.markExpired(...args)
+  } } }
+  assert.equal(await releaseOrder(ports, O), 'paid')
+  assert.equal((await w.store.orderView(O)).state, 'paid')
+  assert.equal((await w.sql("select free from offers where id = 'proof-amp'", []))[0].free, 0)
+})
+
 test('a failed create leaves its order expired and its unit free, with no release', async () => {
   const w = await world(createStore)
   w.bank.dark()
