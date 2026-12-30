@@ -9,8 +9,8 @@ E-commerce platform for high-end audio gear, built and maintained solo over
 
 Checkout reserves stock in Turso before payment. On a webhook or retry, the shop checks Stripe before marking the order paid. The receipt reads Stripe independently of the order database. A daily sweep reconciles payments, checks the ledger and repairs stale storefront counts in Sanity.
 
-- [Session save fails before payment](tests/checkout/wiring.test.ts#L498-L552). Retrying the Eris purchase produces one payment, one paid order and one charge entry. The receipt matches PLN 259 + 23.10 shipping = PLN 282.10. Available stock falls from 41 to 40.
-- [The redirect is lost after payment](tests/checkout/wiring.test.ts#L175-L198). A retry finds the original payment before the webhook arrives.
+- [Session save fails before payment](tests/checkout/wiring.test.ts#L509-L567). Retrying the Eris purchase produces one payment, one paid order and one charge entry. The receipt matches PLN 259 + 23.10 shipping = PLN 282.10, and the full receipt and admin order references match. Available stock falls from 41 to 40.
+- [The redirect is lost after payment](tests/checkout/wiring.test.ts#L181-L204). A retry finds the original payment before the webhook arrives.
 - [Twenty requests compete for one unit](tests/checkout/race.test.ts#L27-L55). Only one succeeds. Ten requests with the same retry key share one order.
 
 See the [checkout design](docs/features/checkout/README.md) and [passing CI run on d1e2a13bf](https://github.com/munrhalls/sanglogium/actions/runs/52594549913). With Node 22, run `npm ci --legacy-peer-deps` then `npm run proof:checkout`.
