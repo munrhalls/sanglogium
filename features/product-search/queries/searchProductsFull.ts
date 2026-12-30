@@ -1,3 +1,4 @@
+import { correctSpelling } from '@/features/product-search/core/rules/correctSpelling';
 import { isTooShort, searchTerms } from '@/features/product-search/core/rules/searchText';
 import { buildSearchResult, emptyResult, scopeToCategory, toFeatureProducts } from '@/features/product-search/core/rules/searchResults';
 import type { SearchResult } from '@/features/product-search/core/types/searchTypes';
@@ -22,8 +23,15 @@ export async function searchProductsFullQuery(
 
   try {
     const lookup = source.getCategoryLookup();
-    const terms = searchTerms(words, await source.fetchNames());
-    const matched = (await source.fetchMatchedProducts(terms)) ?? [];
+    const names = await source.fetchNames();
+    let terms = searchTerms(words, names);
+    let matched = (await source.fetchMatchedProducts(terms)) ?? [];
+    // Only a search that finds nothing is read as a misspelling: words that match are never second-guessed.
+    const corrected = matched.length === 0 ? correctSpelling(words, names) : null;
+    if (corrected) {
+      terms = searchTerms(corrected, names);
+      matched = (await source.fetchMatchedProducts(terms)) ?? [];
+    }
     if (matched.length === 0) return emptyResult();
 
     const { category: activeCategory, scoped } = scopeToCategory({ matched, category, lookup });
@@ -36,19 +44,20 @@ export async function searchProductsFullQuery(
     const narrowedIds = await source.fetchNarrowedIds(terms, whole.narrowing);
     if (narrowedIds === null) throw new Error('narrowed ids read failed');
 
-    return buildSearchResult({
+    const result = buildSearchResult({
       matched,
       scoped,
       category: activeCategory,
       narrowedIds,
       filter,
       unfilteredCount: matched.length,
-      rawQuery: words,
+      rawQuery: corrected ?? words,
       sort,
       page: safePage,
       perPage: effectivePerPage,
       lookup,
     });
+    return corrected ? { ...result, corrected } : result;
   } catch (error) {
     console.error(`[searchProductsFull] Failed for "${words}", sort "${sort}", page ${page}:`, error);
     return emptyResult('failed');

@@ -46,6 +46,8 @@ export interface SearchResult {
   /** Set when `products` is empty for a reason other than "nothing matches". */
   problem?: SearchProblem;
   totalCount: number;
+  /** The words these products are for, when the words as typed match nothing and look misspelled. */
+  corrected?: string;
   /** Products matching the words alone, before any filter is applied. */
   unfilteredCount: number;
   /** The filter feature's panel, chips and sort for these results. */
@@ -80,4 +82,6 @@ export interface SearchTerms {
 export interface NamedProduct {
   _id: string;
   starts: string[];
+  /** The single words of its name and brand, for the spelling correction. */
+  words: string[];
 }
