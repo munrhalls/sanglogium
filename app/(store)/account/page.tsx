@@ -1,6 +1,8 @@
 import { getSignInFacts, verifySession } from "@/features/auth/server";
 import { getAccountOverview, AccountHomeView } from "@/features/account/server";
 
+export const metadata = { title: "Your Account — Sang Logium" };
+
 interface AccountPageProps {
   searchParams?: Promise<{ merge?: string; emailChanged?: string; error?: string; notice?: string }>;
 }

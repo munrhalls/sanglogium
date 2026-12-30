@@ -2,6 +2,8 @@ import { redirect } from 'next/navigation'
 import { getReceipt, PaymentConfirmedView } from '@/features/checkout/server'
 import { PaymentVerificationFailed, PaymentDeclined, PaymentCanceled, PaymentProcessing, PaymentUnexpectedStatus } from '@/features/checkout'
 
+export const metadata = { title: "Your Payment — Sang Logium" };
+
 export default async function SuccessPage({
   searchParams,
 }: {

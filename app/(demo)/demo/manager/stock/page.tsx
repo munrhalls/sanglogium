@@ -1,6 +1,6 @@
 import { AdminShell, DemoStock } from "@/features/admin";
 
-export const metadata = { robots: { index: false } };
+export const metadata = { title: "Owner Panel Demo: Stock — Sang Logium", robots: { index: false } };
 
 export default function DemoStockPage() {
   return (

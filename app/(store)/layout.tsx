@@ -55,7 +55,9 @@ export const metadata: Metadata = {
     siteName: "Sang Logium",
     type: "website",
     url: siteUrl,
+    images: ["/images/share.jpg"],
   },
+  twitter: { card: "summary_large_image" },
   robots: {
     index: true,
     follow: true,

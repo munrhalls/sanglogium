@@ -1,4 +1,5 @@
 import "@/app/globals.css";
+import type { Metadata } from "next";
 import { Montserrat } from "next/font/google";
 
 const montserrat = Montserrat({
@@ -6,6 +7,14 @@ const montserrat = Montserrat({
   display: "swap",
   variable: "--font-montserrat",
 });
+
+// What a shared link to the demo shows.
+export const metadata: Metadata = {
+  metadataBase: new URL("https://sanglogium.com"),
+  description: "The shop owner's side of Sang Logium on made-up orders: orders to send, stock counts and sales.",
+  openGraph: { siteName: "Sang Logium", type: "website", images: ["/images/share.jpg"] },
+  twitter: { card: "summary_large_image" },
+};
 
 // The public demo of the owner's panel. Outside (admin), where every page must check the owner first.
 export default function DemoLayout({ children }: { children: React.ReactNode }) {

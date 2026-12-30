@@ -1,6 +1,8 @@
 import { getShippingPageData } from "@/features/checkout/server";
 import { ShippingStep } from "@/features/checkout";
 
+export const metadata = { title: "Checkout: Shipping — Sang Logium" };
+
 export default async function Page() {
   const data = await getShippingPageData();
 

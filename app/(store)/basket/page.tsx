@@ -6,6 +6,8 @@ import { BasketUnconfirmedRefusal } from "@/features/checkout";
 import { Suspense } from "react";
 import Shelf from "@/platform/design/ui/Shelf";
 
+export const metadata = { title: "Your Basket — Sang Logium" };
+
 export default async function BasketPage({
   searchParams,
 }: {
