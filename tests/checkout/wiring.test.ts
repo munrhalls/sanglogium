@@ -216,6 +216,13 @@ test('retry after session save fails reuses the order and payment without holdin
   })
   await assert.rejects(quote(changed, 0), redirectsTo('/basket?error=out_of_stock&id=proof-fuse'))
   await assert.rejects(quote(saved, 0), redirectsTo(`/checkout/success?payment_intent=${pi}`))
+  const split = session({
+    basket: [{ productId: 'proof-fuse', quantity: 1 }, { productId: 'proof-fuse', quantity: 1 }], shippingFor: 'proof-fuse:2',
+  })
+  await assert.rejects(quote(split, 1), redirectsTo('/basket?error=out_of_stock&id=proof-fuse'))
+  const exact = await quote(split, 2)
+  assert.equal(exact.subtotal, 7998)
+  assert.equal(exact.grandTotal, 10498)
 })
 
 const refusals: [string, Record<string, any>, Record<string, any>][] = [
