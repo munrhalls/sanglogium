@@ -34,7 +34,7 @@ export function BasketControls({
   isBasketPage,
   maxQuantity,
   displayQuantity,
-  label = "Add to Cart",
+  label = "Add to basket",
   removeClassName,
   addClassName,
   wrapperClassName,

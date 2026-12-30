@@ -234,7 +234,7 @@ export default function BasketManager({ renderCheckout }: { renderCheckout: Rend
   };
 
   return (
-    <div className="grid grid-cols-1 gap-8 lg-touch:grid-cols-[65%_1fr] lg-desktop:grid-cols-[65%_1fr]">
+    <div className="grid grid-cols-1 gap-8 lg-touch:grid-cols-[minmax(0,1fr)_minmax(22rem,34%)] lg-desktop:grid-cols-[minmax(0,1fr)_minmax(22rem,34%)]">
       <div className="card-base overflow-hidden pb-48 lg-touch:pb-0 lg-desktop:pb-0">
         {/* Header */}
         <div className="hidden border-b border-border-secondary px-6 py-3 lg-touch:grid lg-touch:grid-cols-[minmax(0,1fr)_auto_auto] lg-desktop:grid lg-desktop:grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-[2rem]">
