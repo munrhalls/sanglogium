@@ -14,6 +14,8 @@ export function openStore(createStore) {
 export const outage = { moves: false }
 
 export const ordersOf = (email) => store.ordersOf(email)
+export const hasUnsent = (email) => store.hasUnsent(email)
+export const send = (orderId) => store.markSent(orderId, 'PROOF0001', Date.now())
 export async function moveOrders(from, to) {
   if (outage.moves) throw new Error('stand-in checkout database is down')
   return store.moveOrders(from, to)

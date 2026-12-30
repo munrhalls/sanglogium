@@ -7,6 +7,7 @@
 import { prove, customer, order, askToDelete, openDeleteLink, userRow } from './shop.test.ts'
 import { readFileSync } from 'node:fs'
 import { all } from './stand-ins/sanity.mjs'
+import { atCheckout, send } from './stand-ins/checkout.mjs'
 
 // Finished means nothing more will be sent or paid back. Every other status the order schema allows is still being fulfilled.
 const FINISHED = ['delivered', 'cancelled', 'refunded', 'failed']
@@ -26,6 +27,14 @@ prove('If Anna has an order still being fulfilled, is her deletion refused and h
     const profile = all('userProfile').find((p) => p.authId === who.userId)
     if (!(await userRow(who.email)) || !profile || kept?.userId !== who.userId) return `with an order ${status.replace(/_/g, ' ')}, her account was deleted or changed`
   }
+  const ida = await customer('ida')
+  const bought = await atCheckout(ida.email)
+  const early = await askToDelete(ida)
+  if (early.link) await openDeleteLink(ida, early.link)
+  if (!(await userRow(ida.email))) return 'with a paid order not sent yet, her account was deleted'
+  if (!(await send(bought.id))) throw new Error('control: the parcel was not marked sent')
+  await openDeleteLink(ida, (await askToDelete(ida)).link)
+  if (await userRow(ida.email)) throw new Error('control: with her parcel sent the deletion did not go through')
   const zoe = await customer('zoe')
   order(zoe)
   await openDeleteLink(zoe, (await askToDelete(zoe)).link)

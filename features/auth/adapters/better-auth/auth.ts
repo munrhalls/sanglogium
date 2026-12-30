@@ -305,7 +305,7 @@ export function createAuth(deps: AuthDeps) {
         throw new APIError("FORBIDDEN", { message: "Please sign in again to do this.", code: "SESSION_NOT_FRESH" });
       }
       if (ctx.path !== "/delete-user" && !deleteLink) return;
-      const openOrders = await deps.orders.hasOpenOrders(session.user.id).catch((error) => {
+      const openOrders = await deps.orders.hasOpenOrders(session.user).catch((error) => {
         if (deleteLink) throw ctx.redirect("/account?notice=try-again");
         throw error;
       });

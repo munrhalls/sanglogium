@@ -9,7 +9,7 @@ export type UserProfiles = {
 
 export type OrderLifecycle = {
   anonymizeUserOrders: (userId: string) => Promise<void>;
-  hasOpenOrders: (userId: string) => Promise<boolean>;
+  hasOpenOrders: (user: { id: string; email: string }) => Promise<boolean>;
   mergeGuestOrders: (
     userId: string,
     verifiedEmail: string

@@ -489,6 +489,18 @@ export function createStore(db: Db): Store {
       return withLines(rows, buyerOrder);
     },
 
+    async hasUnsent(email) {
+      const { rows } = await db.execute({
+        sql: `select 1 from orders o
+          where o.state = 'paid' and lower(o.email) = lower(?)
+            and not exists (select 1 from shipments where order_id = o.id)
+            and (select coalesce(sum(amount_grosz), 0) from money where order_id = o.id) > 0
+          limit 1`,
+        args: [email],
+      });
+      return rows.length > 0;
+    },
+
     async moveOrders(from, to) {
       await db.execute({ sql: "update orders set email = ? where lower(email) = lower(?)", args: [to, from] });
     },

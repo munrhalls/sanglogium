@@ -60,6 +60,7 @@ export type Store = {
   shelf(): Promise<{ offerId: string; free: number; reserved: number }[]>     // units on the shelf = free + reserved
   setShelf(offerId: string, seen: number, count: number): Promise<"set" | "changed" | "reserved">   // changed: the shelf no longer holds `seen`; reserved: `count` is below the reserved units
   ordersOf(email: string): Promise<BuyerOrder[]>         // every order paid with this email, newest first
+  hasUnsent(email: string): Promise<boolean>             // a paid order with this email waits for its parcel, and its money did not all go back
   moveOrders(from: string, to: string): Promise<void>   // a customer's confirmed email changed
   checks(expectedCharges?: ReadonlyMap<string, string>): Promise<string[]>
 }
