@@ -147,6 +147,9 @@ export default function Footer() {
             <li>
               <FooterLink href="/privacy-policy">Privacy Policy</FooterLink>
             </li>
+            <li>
+              <FooterLink href="/demo/manager">Owner Panel (demo)</FooterLink>
+            </li>
           </ul>
         </div>
 

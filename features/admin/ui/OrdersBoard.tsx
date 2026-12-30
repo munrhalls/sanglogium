@@ -2,14 +2,15 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import type { PaidOrder } from "@/features/checkout";
-import { findOrdersAction } from "@/features/admin/actions/findOrdersAction";
 import { groupOrders } from "@/features/admin/core/rules/groupOrders";
 import type { Answer } from "@/features/admin/core/types/adminTypes";
 import { ask, NO_ANSWER } from "@/features/admin/state/ask";
+import { useDesk } from "@/features/admin/state/desk";
 import { AnswerBar } from "./AnswerBar";
 import { OrderList } from "./OrderList";
 
 export function OrdersBoard({ orders }: { orders: PaidOrder[] }) {
+  const desk = useDesk();
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ query: string; orders: PaidOrder[] } | null>(null);
@@ -26,7 +27,7 @@ export function OrdersBoard({ orders }: { orders: PaidOrder[] }) {
   function find(text: string) {
     if (!text.trim()) return setFound(null);
     startFinding(async () => {
-      const matches = await ask(() => findOrdersAction(text));
+      const matches = await ask(() => desk.find(text));
       if (matches) setFound({ query: text, orders: matches });
       else setAnswer(NO_ANSWER);
     });

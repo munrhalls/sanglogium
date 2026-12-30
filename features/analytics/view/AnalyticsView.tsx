@@ -7,11 +7,11 @@ import { formatPrice } from "@/platform/utils/price";
 
 const count = (x: number) => x.toLocaleString("en-US");
 
-export default function AnalyticsView({ report }: { report: AnalyticsReport | null }) {
+export default function AnalyticsView({ report, demo = false }: { report: AnalyticsReport | null; demo?: boolean }) {
   const visitorsCounted = Boolean(report?.periods[0]?.visits);
   return (
     <>
-      <OwnVisitsOff />
+      {!demo && <OwnVisitsOff />}
       {report === null ? (
         <p className="mt-4">The sales records could not be read just now. Reload the page to try again.</p>
       ) : (
@@ -48,7 +48,8 @@ export default function AnalyticsView({ report }: { report: AnalyticsReport | nu
             }))}
           />
           <p className="mt-10 text-sm opacity-70">
-            {"Days follow Polish time and include today so far. Sales include shipping and are counted before Stripe's fees. A visitor is one device on one day, counted without cookies. Bots are left out, and so is this browser from now on. To see a visit of your own counted, use a private window."}
+            {"Days follow Polish time and include today so far. Sales include shipping and are counted before Stripe's fees. A visitor is one device on one day, counted without cookies. Bots are left out"}
+            {demo ? "." : ", and so is this browser from now on. To see a visit of your own counted, use a private window."}
           </p>
         </>
       )}

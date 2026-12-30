@@ -4,22 +4,23 @@ import { useState, useTransition } from "react";
 import type { PaidOrder } from "@/features/checkout";
 import { courierName, trackingUrl } from "@/features/shipping";
 import { formatPrice } from "@/platform/utils/price";
-import { markSentAction } from "@/features/admin/actions/markSentAction";
-import { undoSentAction } from "@/features/admin/actions/undoSentAction";
 import { moneyKept } from "@/features/admin/core/rules/groupOrders";
 import { countryName, shopTime } from "@/features/admin/core/rules/shopText";
 import type { Answer } from "@/features/admin/core/types/adminTypes";
 import { ask, NO_ANSWER } from "@/features/admin/state/ask";
+import { useDesk } from "@/features/admin/state/desk";
 import { StripePaymentLink } from "./StripePaymentLink";
 
 // Every address part is its own click-to-select piece, because the courier's form asks for them one by one.
 export function OrderCard({ order, onAnswer }: { order: PaidOrder; onAnswer: (answer: Answer) => void }) {
+  const desk = useDesk();
   const [tracking, setTracking] = useState("");
   const [busy, startAsking] = useTransition();
   const { shipTo, sent } = order;
   const number = order.id.slice(0, 8);
   const courier = courierName(order.shipMethod);
-  const parcelPage = sent && trackingUrl(order.shipMethod, sent.tracking);
+  // A made-up number has no parcel page.
+  const parcelPage = sent && !desk.demo && trackingUrl(order.shipMethod, sent.tracking);
   // A second press while the first is under way does nothing. The buttons are not `disabled` meanwhile: that drops the keyboard's place.
   const change = (action: () => Promise<Answer>) => {
     if (busy) return;
@@ -82,12 +83,12 @@ export function OrderCard({ order, onAnswer }: { order: PaidOrder; onAnswer: (an
               <span className="mt-1 block text-warning-500">Its buyer may not have been emailed this number. Write to them yourself, or undo it and mark it again.</span>
             )}
           </p>
-          <button type="button" aria-disabled={busy} onClick={() => change(() => undoSentAction(order.id))} className="btn-secondary px-4 py-2 aria-disabled:opacity-40">
+          <button type="button" aria-disabled={busy} onClick={() => change(() => desk.undoSent(order.id))} className="btn-secondary px-4 py-2 aria-disabled:opacity-40">
             Undo<span className="sr-only"> sending order {number}</span>
           </button>
         </div>
       ) : moneyKept(order) > 0 ? (
-        <form action={() => change(() => markSentAction(order.id, tracking))} className="flex flex-wrap items-end gap-3 border-t border-border-secondary pt-4">
+        <form action={() => change(() => desk.markSent(order.id, tracking))} className="flex flex-wrap items-end gap-3 border-t border-border-secondary pt-4">
           <label className="flex min-w-0 grow basis-64 flex-col gap-1 text-sm text-text-secondary">
             <span>
               Tracking number, sent with {courier ? `${courier} (${order.shipMethod})` : order.shipMethod}

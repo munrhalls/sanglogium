@@ -7,6 +7,8 @@ import { createSalesReader } from "./adapters/turso/salesReader";
 import { productNames } from "./adapters/sanity/productNames";
 import { recordVisit as recordVisitCmd } from "./commands/recordVisit";
 import { getReport } from "./queries/getReport";
+import { buildReport } from "./core/rules/buildReport";
+import { demoFacts } from "./core/definitions/demoFacts";
 import { REPORTS_PER_MINUTE } from "./core/definitions/analyticsDefinitions";
 import type { VisitRequest } from "./core/ports";
 import type { AnalyticsReport } from "./core/types/analyticsTypes";
@@ -25,5 +27,8 @@ export const recordVisit = (request: VisitRequest): Promise<void> =>
 // The admin door checks the owner before it calls this (features/admin/server.ts).
 export const analyticsReport = (): Promise<AnalyticsReport | null> =>
   getReport({ visits, sales, products: productNames, clock });
+
+// The public demo: the real report over made-up facts. Reads nothing.
+export const demoReport = (): AnalyticsReport => buildReport(demoFacts(clock.now()));
 
 export { default as AnalyticsView } from "./view/AnalyticsView";
