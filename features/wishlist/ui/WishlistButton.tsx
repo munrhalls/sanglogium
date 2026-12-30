@@ -51,7 +51,8 @@ export function WishlistButton({
     e.stopPropagation();
 
     if (!isSignedIn) {
-      window.location.href = `/sign-in?returnTo=${encodeURIComponent(pathname)}`;
+      // With the search part: search words and chosen filters live there.
+      window.location.href = `/sign-in?returnTo=${encodeURIComponent(pathname + window.location.search)}`;
       return;
     }
 
