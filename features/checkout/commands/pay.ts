@@ -153,6 +153,9 @@ export async function pay(
       await ports.store.markExpired(order.id, now, null);
       return { ok: false, reason: "bank_unavailable" };
     }
+    if (!payment.id?.trim() || !matchesOrder(payment, order) || payment.currency !== "pln" || payment.amount !== order.totalGrosz) {
+      return { ok: false, reason: "bank_unavailable" };
+    }
     if (!(await ports.store.attachPi(order.id, payment.id))) {
       return { ok: false, reason: "bank_unavailable" };
     }
