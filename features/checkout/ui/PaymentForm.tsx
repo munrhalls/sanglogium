@@ -295,7 +295,7 @@ function PaymentFormInner({ grandTotal, requestKey, address, email, turnstileSit
           Secure payment encrypted by Stripe
         </div>
         {/* Single action wrapper: recovery notice plus the one support link or button. Mobile sticky bar shows only when not recovering. */}
-        <div ref={actionRef} className={recovering ? "min-w-0 space-y-3" : "min-w-0 fixed bottom-0 left-0 w-full z-50 bg-brand-700 border-t border-border-secondary px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] min-[1024px]:static min-[1024px]:z-auto min-[1024px]:bg-transparent min-[1024px]:border-0 min-[1024px]:p-0"}>
+        <div ref={actionRef} className={recovering ? "min-w-0 space-y-3" : "min-w-0 fixed bottom-0 left-0 w-full z-50 bg-brand-700 border-t border-border-secondary px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg-touch:static lg-touch:z-auto lg-touch:bg-transparent lg-touch:border-0 lg-touch:p-0 lg-desktop:static lg-desktop:z-auto lg-desktop:bg-transparent lg-desktop:border-0 lg-desktop:p-0"}>
           {notice}
           {stillProcessing ? (
             <a href="/contact" target="_blank" rel="noopener noreferrer" aria-describedby={refusal ? "payment-refusal" : undefined} className="btn-cart-large w-full justify-center py-4 min-w-0 whitespace-normal h-auto text-center">
