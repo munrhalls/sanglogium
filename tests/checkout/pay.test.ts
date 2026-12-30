@@ -477,3 +477,68 @@ test('a real overdue hold, still processing, makes buyer two see held with the n
   assert.equal(r.ok ? 'ok' : r.reason, 'held')
   assert.equal(r.ok ? null : payRefusalSentence(r, r.ok ? 0 : (r.heldUntil ?? 0) + 1), HELD_NO_DEADLINE)
 })
+
+// The bank says succeeded on the first read; every later read shows `change` instead.
+function driftAfterSucceeded(w, change) {
+  const read = w.bank.readPayment.bind(w.bank)
+  let drifted = false
+  w.bank.readPayment = async (id) => {
+    const p = await read(id)
+    if (drifted) return { ...p, ...change }
+    if (p.status === 'succeeded') drifted = true
+    return p
+  }
+}
+const DRIFTS = [{ metadata: {} }, { status: 'processing' }]
+
+test('a same-session retry whose succeeded payment drifts before sync is refused bank_unavailable, not paid; the order stays awaiting', async () => {
+  for (const change of DRIFTS) {
+    const w = await world(createStore)
+    const input = payInput(buyerOne, { 'proof-amp': 1 }, 102500)
+    const first = await pay(w.ports, input)
+    assert.ok(first.ok)
+    const pi = await stripePiOf(w, first.orderId)
+    w.bank.succeed(pi)
+    driftAfterSucceeded(w, change)
+    assert.deepEqual(await pay(w.ports, { ...input, sessionOrderId: first.orderId }), { ok: false, reason: 'bank_unavailable' })
+    assert.equal(await stateOf(w, first.orderId), 'awaiting_payment')
+    assert.equal(countCalls(w, 'createPayment'), 1)
+    assert.equal(await freeOf(w, 'proof-amp'), 0)
+  }
+})
+
+test('a Pay that reads a succeeded payment whose later read drifts is refused bank_unavailable, not paid; no new payment', async () => {
+  for (const change of DRIFTS) {
+    const w = await world(createStore)
+    const input = payInput(buyerOne, { 'proof-amp': 1 }, 102500)
+    const first = await pay(w.ports, input)
+    assert.ok(first.ok)
+    const pi = await stripePiOf(w, first.orderId)
+    w.bank.succeed(pi)
+    driftAfterSucceeded(w, change)
+    assert.deepEqual(await pay(w.ports, input), { ok: false, reason: 'bank_unavailable' })
+    assert.equal(await stateOf(w, first.orderId), 'awaiting_payment')
+    assert.equal(countCalls(w, 'createPayment'), 1)
+    assert.equal(await freeOf(w, 'proof-amp'), 0)
+  }
+})
+
+test('a basket change whose old payment succeeds then drifts before sync is refused bank_unavailable, not paid; the old order stays awaiting', async () => {
+  for (const change of DRIFTS) {
+    const w = await world(createStore)
+    const o1 = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+    assert.ok(o1.ok)
+    w.bank.succeed((await w.store.orderView(o1.orderId)).stripePi)
+    w.bank.cancelPayment = async () => { throw new Error('bank cut') }
+    driftAfterSucceeded(w, change)
+    const r = await pay(
+      w.ports,
+      payInput(buyerOne, { 'proof-amp': 1, 'proof-fuse': 1 }, 106499, { sessionOrderId: o1.orderId }),
+    )
+    assert.deepEqual(r, { ok: false, reason: 'bank_unavailable' })
+    assert.equal(await stateOf(w, o1.orderId), 'awaiting_payment')
+    assert.equal(countCalls(w, 'createPayment'), 1)
+    assert.equal(await freeOf(w, 'proof-amp'), 0)
+    assert.equal(await freeOf(w, 'proof-fuse'), 5)
+  }
+})

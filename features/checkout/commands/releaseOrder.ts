@@ -48,8 +48,7 @@ export async function releaseOrder(
     return "held";
   }
   if (status === "succeeded") {
-    await syncOrder(ports, pi);
-    return "paid";
+    return (await syncOrder(ports, pi)) ? "paid" : "held";
   }
   return "held";
 }
