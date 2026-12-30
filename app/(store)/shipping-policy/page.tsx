@@ -18,7 +18,7 @@ export default function ShippingPolicyPage() {
     <ContentLayout
       title="Shipping Policy"
       intro="Everything you need to know about how your order reaches you, fully tracked from our warehouse to your door."
-      lastUpdated="June 2026"
+      lastUpdated="December 2026"
     >
       <ContentSection heading="Order processing">
         <p>
@@ -34,14 +34,13 @@ export default function ShippingPolicyPage() {
           Delivery estimates begin once your order has been dispatched, not from
           the time the order is placed.
         </p>
-        <ul className="list-disc pl-5 flex flex-col gap-2">
-          <li>Poland: 1&ndash;3 business days</li>
-          <li>European Union: 3&ndash;6 business days</li>
-          <li>Rest of the world: 7&ndash;14 business days</li>
-        </ul>
+        <p>
+          We deliver to addresses in Poland, usually within 1&ndash;3 business
+          days.
+        </p>
         <p>
           Delivery windows are estimates provided by our carriers and may vary
-          during peak periods or due to customs processing.
+          during peak periods.
         </p>
       </ContentSection>
 
@@ -59,15 +58,6 @@ export default function ShippingPolicyPage() {
           shipping confirmation email or from the Order Status section of your
           account. Please allow up to 24 hours for tracking information to
           become active.
-        </p>
-      </ContentSection>
-
-      <ContentSection heading="Customs, duties &amp; taxes">
-        <p>
-          Orders shipped outside the European Union may be subject to import
-          duties and taxes levied by the destination country. These charges are
-          the responsibility of the recipient and are not included in the order
-          total.
         </p>
       </ContentSection>
 

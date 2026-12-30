@@ -27,6 +27,7 @@ function toPayment(pi: Stripe.PaymentIntent): Payment {
   const charge = typeof pi.latest_charge === "object" ? pi.latest_charge : null;
   return {
     id: pi.id,
+    testMode: pi.livemode === false,
     status: pi.status,
     amount: pi.amount,
     currency: pi.currency,

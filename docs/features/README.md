@@ -6,15 +6,15 @@ Read **before** exploring, not after — this answers "where does X live" and "w
 
 - `catalogue`: build-time VFS catalogue (`data/catalogue-index.json`, read only by `adapters/catalogue-index/`) — headless CMS data pre-materialized at build time for sub-second navigation. See `features/catalogue/` and `docs/features/catalogue-architecture.md`.
 - `product-filtering`: URL-driven filter/sort state, category vocabulary, Sanity GROQ query builder. Outside code uses `@/features/product-filtering` (client) or `@/features/product-filtering/server` (`getFilterPanel`, `getFilterPanelOver`, `getControlLabels`).
-- `product-search`: header field, results view, `actions/fetchSearchSuggestionsAction.ts`. Search consumes filters only through `@/features/product-filtering` and draws the panel over its matched products via `getFilterPanelOver`.
+- `product-search`: header field, results view, suggestions (`app/api/search/suggestions/route.ts`). Search consumes filters only through `@/features/product-filtering` and draws the panel over its matched products via `getFilterPanelOver`.
 - `products`: PDP, listing grids, `productType`/`brandType` schemas.
 - `wishlist`: wishlist heart, its two Server Actions, page view, ids read.
 - `basket`: client store `state/basketStore.ts`, product hydration via `adapters/sanity/`.
-- `shipping`: courier rates, parcel rules, browser country detection.
-- `address`: address type, TERYT/Google checks and suggestions.
+- `shipping`: courier quotes to the door, the one packing rule.
+- `address`: the address type, its form fields, the one rule that reads an address.
 - `checkout`: checkout steps, session, vendor-neutral payments (`adapters/stripe/` maps Stripe).
 - `order`: order document (schema, ADR-002 placement transaction, guest-order merge, anonymisation).
-- `profile`: user profile document (schema and every write).
+- `profile`: user profile document (schema and every write), and what the checkout fills in from it.
 - `auth`: sign-in/up UI and flows, session guards, purpose-named account-security functions.
 - `account`: account pages and actions.
 - `homepage`: storefront sections, data via `adapters/sanity/`.

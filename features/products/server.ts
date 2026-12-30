@@ -38,5 +38,5 @@ export { default as ListingView } from './view/ListingView';
 export { default as ProductView } from './view/ProductView';
 export { buildProductJsonLd, buildProductBreadcrumbJsonLd, serializeJsonLd } from './core/rules/buildProductJsonLd';
 // Products owns every write to a product; the checkout writes its stock counts through these.
-export { setStockCounts } from './adapters/sanity/setStockCounts';
+export { setStockCounts, readStockRevisions } from './adapters/sanity/setStockCounts';
 export { readStockCounts } from './adapters/sanity/readStockCounts';

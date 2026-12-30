@@ -20,9 +20,9 @@ product_surface:
   - path: features/products/commands
     kind: api
     drives: Wishlist Server Actions (commands/*Action.ts) - add or remove a product from the signed-in user's wishlist.
-  - path: features/product-search/commands
+  - path: app/api/search/suggestions
     kind: api
-    drives: Search suggestions Server Action (commands/fetchSearchSuggestionsAction.ts) - header autocomplete.
+    drives: Search suggestions (GET route.ts) - header autocomplete.
 
 test:
   instructions: |

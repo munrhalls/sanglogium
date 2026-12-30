@@ -4,12 +4,8 @@ import { useState } from "react";
 import { addAddressAction } from "@/features/account/actions/addAddressAction";
 import { updateAddressAction } from "@/features/account/actions/updateAddressAction";
 import { removeAddressAction } from "@/features/account/actions/removeAddressAction";
-import type { Address } from "@/features/address";
-
-const REGIONS = [
-  { code: "PL", label: "Poland" },
-  { code: "GB", label: "United Kingdom" },
-] as const;
+import { ADDRESS_FIELDS, REGIONS, type Address } from "@/features/address";
+import { Field } from "@/platform/design/ui/Field";
 
 interface AddressesClientProps {
   addresses: (Address & { _key: string })[];
@@ -18,6 +14,8 @@ interface AddressesClientProps {
 export default function Addresses({ addresses }: AddressesClientProps) {
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [addFormKey, setAddFormKey] = useState("add");
+  // The inputs hold the typed text. `sent` is what they fall back to if React resets the form.
+  const [sent, setSent] = useState<Partial<Address> | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
@@ -25,133 +23,108 @@ export default function Addresses({ addresses }: AddressesClientProps) {
   const [removeError, setRemoveError] = useState<string | null>(null);
 
   const editingAddress = addresses.find((a) => a._key === editingKey);
+  const start = sent ?? editingAddress;
 
-  async function handleSave(formData: FormData) {
+  function edit(addressKey: string | null) {
+    setEditingKey(addressKey);
+    setSent(null);
+    setSaveError(null);
+    setSaveSuccess(null);
+  }
+
+  async function save(formData: FormData) {
     setIsSaving(true);
+    setSent(Object.fromEntries(formData) as Partial<Address>);
     setSaveError(null);
     setSaveSuccess(null);
 
-    const addressKey = (formData.get("addressKey") as string) || "";
-    const result = addressKey
-      ? await updateAddressAction(addressKey, formData)
-      : await addAddressAction(formData);
+    try {
+      const result = editingKey
+        ? await updateAddressAction(editingKey, formData)
+        : await addAddressAction(formData);
 
-    if ("error" in result && result.error) {
-      setSaveError(result.error);
-    } else {
-      setSaveSuccess(addressKey ? "Address updated." : "Address added.");
-      if (addressKey) {
-        setEditingKey(null);
+      if ("error" in result && result.error) {
+        setSaveError(result.error);
       } else {
+        setSaveSuccess(editingKey ? "Address updated." : "Address added.");
+        setEditingKey(null);
+        setSent(null);
         setAddFormKey(`add-${Date.now()}`);
       }
+    } catch {
+      setSaveError("The address could not be saved. Check your connection and try again.");
     }
 
     setIsSaving(false);
   }
 
-  async function handleRemove(formData: FormData) {
-    const addressKey = (formData.get("addressKey") as string) || "";
-    if (!addressKey) return;
-
+  async function handleRemove(addressKey: string) {
     setRemoveError(null);
     setRemovingKey(addressKey);
 
-    const result = await removeAddressAction(addressKey);
-    if (result.error) {
-      setRemoveError(result.error);
+    try {
+      const result = await removeAddressAction(addressKey);
+      if (result.error) {
+        setRemoveError(result.error);
+      } else if (addressKey === editingKey) {
+        edit(null);
+      }
+    } catch {
+      setRemoveError("The address could not be removed. Check your connection and try again.");
     }
 
     setRemovingKey(null);
   }
 
+  const field = (name: Exclude<keyof Address, "regionCode">) => (
+    <Field
+      id={`saved-${name}`}
+      name={name}
+      {...ADDRESS_FIELDS[name]}
+      required
+      defaultValue={start?.[name]}
+      // Edit is pressed in the list below the form: the page moves to the form it filled.
+      autoFocus={editingKey !== null && name === "firstName"}
+    />
+  );
+
   return (
     <div className="space-y-8">
-      {saveError && (
-        <div className="mb-4 rounded border border-error-500 bg-error-500/10 p-3 text-error-500 type-caption">
-          {saveError}
-        </div>
-      )}
-
-      {saveSuccess && (
-        <div className="mb-4 rounded border border-success-500 bg-success-500/10 p-3 text-success-500 type-caption">
-          {saveSuccess}
-        </div>
-      )}
-
-      {removeError && (
-        <div className="mb-4 rounded border border-error-500 bg-error-500/10 p-3 text-error-500 type-caption">
-          {removeError}
-        </div>
-      )}
-
       <section>
-        <h2 className="type-section-hed mb-4">
+        <h2 className="type-section-sub mb-4">
           {editingKey ? "Edit Address" : "Add New Address"}
         </h2>
 
+        {/* onSubmit, because React empties a form after its action, and a refused address must stay typed.
+            action, because React keeps a press that comes before this code has loaded and runs it then; without it
+            the browser would put the whole address into the page's URL. */}
         <form
           key={editingKey ?? addFormKey}
-          action={handleSave}
+          action={save}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save(new FormData(event.currentTarget));
+          }}
           className="space-y-4 max-w-[440px]"
         >
-          {editingKey && (
-            <input type="hidden" name="addressKey" value={editingKey} />
-          )}
-
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="type-caption text-text-caption mb-1 block">
-                First Name
-              </label>
-              <input
-                name="firstName"
-                type="text"
-                defaultValue={editingAddress?.firstName || ""}
-                required
-                className="input-field"
-              />
-            </div>
-            <div>
-              <label className="type-caption text-text-caption mb-1 block">
-                Last Name
-              </label>
-              <input
-                name="lastName"
-                type="text"
-                defaultValue={editingAddress?.lastName || ""}
-                required
-                className="input-field"
-              />
-            </div>
+            {field("firstName")}
+            {field("lastName")}
           </div>
+          {field("phone")}
 
           <div>
-            <label className="type-caption text-text-caption mb-1 block">
-              Phone Number
-            </label>
-            <input
-              name="phone"
-              type="tel"
-              defaultValue={editingAddress?.phone || ""}
-              required
-              className="input-field"
-            />
-          </div>
-
-          <div>
-            <label className="type-caption text-text-caption mb-1 block">
-              Country
+            <label htmlFor="saved-regionCode" className="type-caption mb-1.5 block">
+              {ADDRESS_FIELDS.regionCode.label}
             </label>
             <select
+              id="saved-regionCode"
               name="regionCode"
-              defaultValue={editingAddress?.regionCode || ""}
+              autoComplete={ADDRESS_FIELDS.regionCode.autoComplete}
+              defaultValue={start?.regionCode}
               required
               className="input-select w-full"
             >
-              <option value="" disabled>
-                Select country
-              </option>
               {REGIONS.map((r) => (
                 <option key={r.code} value={r.code}>
                   {r.label}
@@ -160,58 +133,21 @@ export default function Addresses({ addresses }: AddressesClientProps) {
             </select>
           </div>
 
-          <div>
-            <label className="type-caption text-text-caption mb-1 block">
-              City
-            </label>
-            <input
-              name="city"
-              type="text"
-              defaultValue={editingAddress?.city || ""}
-              required
-              className="input-field"
-            />
-          </div>
-
+          {field("city")}
           <div className="grid grid-cols-1 md:grid-cols-[2fr_1fr] gap-4">
-            <div>
-              <label className="type-caption text-text-caption mb-1 block">
-                Street
-              </label>
-              <input
-                name="street"
-                type="text"
-                defaultValue={editingAddress?.street || ""}
-                required
-                className="input-field"
-              />
-            </div>
-            <div>
-              <label className="type-caption text-text-caption mb-1 block">
-                Number
-              </label>
-              <input
-                name="streetNumber"
-                type="text"
-                defaultValue={editingAddress?.streetNumber || ""}
-                required
-                className="input-field"
-              />
-            </div>
+            {field("street")}
+            {field("streetNumber")}
           </div>
+          {field("postalCode")}
 
-          <div>
-            <label className="type-caption text-text-caption mb-1 block">
-              Postal Code
-            </label>
-            <input
-              name="postalCode"
-              type="text"
-              defaultValue={editingAddress?.postalCode || ""}
-              required
-              className="input-field"
-            />
-          </div>
+          {saveError && (
+            <p
+              role="alert"
+              className="rounded border border-error-500 p-3 text-error-500 type-caption"
+            >
+              {saveError}
+            </p>
+          )}
 
           <div className="flex gap-3">
             <button
@@ -231,11 +167,8 @@ export default function Addresses({ addresses }: AddressesClientProps) {
             {editingKey && (
               <button
                 type="button"
-                onClick={() => {
-                  setEditingKey(null);
-                  setSaveError(null);
-                  setSaveSuccess(null);
-                }}
+                onClick={() => edit(null)}
+                disabled={isSaving}
                 className="btn-secondary py-3 px-4"
               >
                 Cancel
@@ -243,13 +176,31 @@ export default function Addresses({ addresses }: AddressesClientProps) {
             )}
           </div>
         </form>
+
+        {/* Always on the page: a screen reader reads out only text that arrives in a region it already knows. */}
+        <div role="status" className="max-w-[440px]">
+          {saveSuccess && (
+            <p className="mt-4 rounded border border-success-500 bg-success-500/10 p-3 text-success-500 type-caption">
+              {saveSuccess}
+            </p>
+          )}
+        </div>
       </section>
 
       <section>
-        <h2 className="type-section-hed mb-4">Saved Addresses</h2>
+        <h2 className="type-section-sub mb-4">Saved Addresses</h2>
+
+        {removeError && (
+          <p
+            role="alert"
+            className="mb-4 rounded border border-error-500 p-3 text-error-500 type-caption"
+          >
+            {removeError}
+          </p>
+        )}
 
         {addresses.length === 0 ? (
-          <p className="text-gray-500">No saved addresses yet.</p>
+          <p className="text-text-secondary">No saved addresses yet.</p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {addresses.map((address) => (
@@ -257,14 +208,14 @@ export default function Addresses({ addresses }: AddressesClientProps) {
                 <p className="font-medium">
                   {address.firstName} {address.lastName}
                 </p>
-                <p className="text-sm text-gray-600">{address.phone}</p>
-                <p className="text-sm text-gray-600">
+                <p className="text-sm text-text-secondary">{address.phone}</p>
+                <p className="text-sm text-text-secondary">
                   {address.street} {address.streetNumber}
                 </p>
-                <p className="text-sm text-gray-600">
+                <p className="text-sm text-text-secondary">
                   {address.postalCode} {address.city}
                 </p>
-                <p className="text-sm text-gray-600">
+                <p className="text-sm text-text-secondary">
                   {REGIONS.find((r) => r.code === address.regionCode)?.label ||
                     address.regionCode}
                 </p>
@@ -272,26 +223,21 @@ export default function Addresses({ addresses }: AddressesClientProps) {
                 <div className="mt-4 flex gap-3">
                   <button
                     type="button"
-                    onClick={() => {
-                      setEditingKey(address._key);
-                      setSaveError(null);
-                      setSaveSuccess(null);
-                    }}
+                    onClick={() => edit(address._key)}
+                    disabled={isSaving}
                     className="btn-secondary py-2 px-4"
                   >
                     Edit
                   </button>
 
-                  <form action={handleRemove} className="inline">
-                    <input type="hidden" name="addressKey" value={address._key} />
-                    <button
-                      type="submit"
-                      disabled={removingKey === address._key}
-                      className="btn-secondary py-2 px-4"
-                    >
-                      {removingKey === address._key ? "Removing..." : "Remove"}
-                    </button>
-                  </form>
+                  <button
+                    type="button"
+                    onClick={() => handleRemove(address._key)}
+                    disabled={removingKey === address._key}
+                    className="btn-secondary py-2 px-4"
+                  >
+                    {removingKey === address._key ? "Removing..." : "Remove"}
+                  </button>
                 </div>
               </div>
             ))}

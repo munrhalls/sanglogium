@@ -3,10 +3,13 @@ import type { NextConfig } from "next";
 import withBundleAnalyzer from "@next/bundle-analyzer";
 import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 import { withSentryConfig } from "@sentry/nextjs/config";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
+
+// Mends React's lost wake-up in the browser bundle; the reason is in the loader.
+const reactLoader = join(projectRoot, "scripts/react-lost-wakeup-loader.cjs");
 
 const nextConfig: NextConfig = {
   typescript: { ignoreBuildErrors: false },
@@ -27,6 +30,15 @@ const nextConfig: NextConfig = {
   }),
   turbopack: {
     root: projectRoot,
+    rules: { "react-dom-client.development.js": { loaders: [reactLoader] } },
+  },
+  webpack: (config) => {
+    config.module.rules.push({
+      test: /react-dom[\\/]cjs[\\/]react-dom-client\.(production|development)\.js$/,
+      include: /next[\\/]dist[\\/]compiled/,
+      use: [reactLoader],
+    });
+    return config;
   },
   experimental: {
     // optimizeCss (critters) post-processes the FULLY rendered HTML document to
@@ -90,9 +102,11 @@ const nextConfig: NextConfig = {
       },
       // 2. ADMIN: owner-only pages are never stored by any cache (Must come AFTER global)
       { source: "/manager/:path*", headers: [{ key: "Cache-Control", value: "private, no-store, max-age=0" }] },
+      // SEARCH PAGE: an outage or "too many searches" must not be shown again once it is over (Must come AFTER global)
+      { source: "/search", headers: [{ key: "Cache-Control", value: "private, no-cache" }] },
       // 3. DYNAMIC APIs: No-Store Safety (Must come AFTER global)
       {
-        source: "/api/(checkout|order|shipping|webhook)(.*)",
+        source: "/api/(checkout|order|search|shipping|webhook)(.*)",
         headers: [
           {
             key: "Cache-Control",

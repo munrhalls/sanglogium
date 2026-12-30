@@ -5,13 +5,12 @@ import { ErrorPanel } from '@/platform/design/ui/ErrorPanel';
 
 interface ErrorProps {
   error: Error & { digest?: string };
-  reset: () => void;
 }
 
-export default function ProductError({ error, reset }: ErrorProps) {
+export default function ProductError({ error }: ErrorProps) {
   useEffect(() => {
     console.error('Product page error:', error);
   }, [error]);
 
-  return <ErrorPanel message="Failed to load product details" onRetry={reset} />;
+  return <ErrorPanel message="This product could not load." />;
 }
