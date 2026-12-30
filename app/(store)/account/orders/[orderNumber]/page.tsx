@@ -1,6 +1,8 @@
 import { verifySession } from "@/features/auth/server";
 import { getOrderDetail, OrderDetailView } from "@/features/account/server";
 
+export const metadata = { title: "Your Order — Sang Logium" };
+
 interface OrderDetailPageProps {
   params: Promise<{ orderNumber: string }>;
 }

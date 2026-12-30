@@ -7,6 +7,8 @@ const montserrat = Montserrat({
   variable: "--font-montserrat",
 });
 
+export const metadata = { icons: { icon: "/images/icon.svg", apple: "/images/apple-icon.png" } };
+
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${montserrat.variable} antialiased`}>

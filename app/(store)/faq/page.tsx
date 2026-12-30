@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   title,
   description,
   alternates: { canonical: url },
-  openGraph: { title, description, url, type: "website" },
+  openGraph: { title, description, url, type: "website", images: ["/images/share.jpg"] },
 };
 
 const faqs: { question: string; answer: string }[] = [

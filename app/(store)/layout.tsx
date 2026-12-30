@@ -47,6 +47,7 @@ const siteUrl = "https://sanglogium.com";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
+  icons: { icon: "/images/icon.svg", apple: "/images/apple-icon.png" },
   title: "Sang Logium Audio Shop",
 
   description:
@@ -55,7 +56,9 @@ export const metadata: Metadata = {
     siteName: "Sang Logium",
     type: "website",
     url: siteUrl,
+    images: ["/images/share.jpg"],
   },
+  twitter: { card: "summary_large_image" },
   robots: {
     index: true,
     follow: true,

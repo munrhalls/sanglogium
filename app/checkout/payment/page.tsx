@@ -1,6 +1,8 @@
 import { getPaymentPageData, PaymentForm } from "@/features/checkout/server";
 import { CheckoutSummary, CheckoutStepper, PaymentNav } from "@/features/checkout";
 
+export const metadata = { title: "Checkout: Payment — Sang Logium" };
+
 export default async function Page() {
   const {
     items,

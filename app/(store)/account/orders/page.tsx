@@ -1,6 +1,8 @@
 import { verifySession } from "@/features/auth/server";
 import { getOrders, OrdersView } from "@/features/account/server";
 
+export const metadata = { title: "Your Orders — Sang Logium" };
+
 export default async function OrdersPage() {
   const session = await verifySession();
 
