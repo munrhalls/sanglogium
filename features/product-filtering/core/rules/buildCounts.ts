@@ -26,7 +26,7 @@ function constraintOf(control: Control, state: UrlState, onProduct: string[]): (
     return (product) => itemsAt(product, control.path, onProduct).some((item) => value.some((v) => v === item));
   }
   if (control.kind === 'toggle' && value === true) {
-    return (product) => itemsAt(product, control.path, onProduct).some((item) => item === true);
+    return (product) => itemsAt(product, control.path, onProduct).some((item) => item === true || (typeof item === 'number' && item > 0));
   }
   if (
     control.kind === 'range' &&
