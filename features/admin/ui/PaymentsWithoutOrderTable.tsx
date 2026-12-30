@@ -4,6 +4,7 @@ const STATE_GUIDE: Record<PaymentWithoutOrder["orderState"], string> = {
   awaiting_payment: "Waiting: refresh and confirm paid order before shipping",
   expired: "Expired: check stock and reconcile before fulfillment",
   missing: "Missing: no linked order, trace by payment ID",
+  mismatch: "Mismatch: pause fulfillment and reconcile the paid amount and currency with the order",
 };
 
 export function PaymentsWithoutOrderTable({ payments }: { payments: PaymentWithoutOrder[] }) {
@@ -24,7 +25,11 @@ export function PaymentsWithoutOrderTable({ payments }: { payments: PaymentWitho
         {payments.map((p) => (
           <tr key={p.paymentIntentId} className="border-b">
             <td className="py-2 pr-4">{p.createdAt.slice(0, 16).replace("T", " ")}</td>
-            <td className="py-2 pr-4">{(p.amount / 100).toFixed(2)} {p.currency.toUpperCase()}</td>
+            <td className="py-2 pr-4">
+              {p.currency === "pln"
+                ? `${(p.amount / 100).toFixed(2)} PLN`
+                : `${p.amount} ${p.currency.toUpperCase()} (minor units)`}
+            </td>
             <td className="py-2 pr-4">
               <a
                 href={`https://dashboard.stripe.com/${p.liveMode ? "" : "test/"}payments/${p.paymentIntentId}`}
@@ -36,7 +41,10 @@ export function PaymentsWithoutOrderTable({ payments }: { payments: PaymentWitho
               </a>{" "}
               <span className="text-sm text-gray-600">({p.liveMode ? "live" : "test"})</span>
             </td>
-            <td className="py-2 pr-4">{STATE_GUIDE[p.orderState]}</td>
+            <td className="py-2 pr-4">
+              {STATE_GUIDE[p.orderState]}
+              {p.expectedGrosz !== undefined && ` Expected ${(p.expectedGrosz / 100).toFixed(2)} PLN.`}
+            </td>
           </tr>
         ))}
       </tbody>
