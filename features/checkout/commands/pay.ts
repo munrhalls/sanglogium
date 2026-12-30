@@ -190,6 +190,8 @@ export async function pay(
     secret = payment.clientSecret;
   }
 
+  if (!secret.trim()) return { ok: false, reason: "bank_unavailable" };
+
   return {
     ok: true,
     orderId: order.id,

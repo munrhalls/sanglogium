@@ -225,6 +225,35 @@ test('a same-session retry whose pending payment does not match the order is ref
   assert.equal(countCalls(w, 'createPayment'), 1)
 })
 
+test('a new payment with a blank or whitespace client secret is refused bank_unavailable, the payment stays attached, and a retry with the secret restored returns the same order with one create', async () => {
+  for (const blank of ['', '   ']) {
+    const w = await world(createStore)
+    const create = w.bank.createPayment
+    w.bank.createPayment = async (p) => ({ ...(await create.call(w.bank, p)), clientSecret: blank })
+    const input = payInput(buyerOne, { 'proof-amp': 1 }, 102500)
+    const first = await pay(w.ports, input)
+    assert.deepEqual(first, { ok: false, reason: 'bank_unavailable' })
+    const pi = await stripePiOf(w, (await w.sql('select id from orders', []))[0].id)
+    assert.equal(pi, 'pi_1')
+    assert.equal(await freeOf(w, 'proof-amp'), 0)
+    w.bank.createPayment = create
+
+    w.bank.seed({ ...w.bank.peek(pi), clientSecret: blank })
+    const orderId = (await w.sql('select id from orders', []))[0].id
+    const refused = await pay(w.ports, { ...input, sessionOrderId: orderId })
+    assert.deepEqual(refused, { ok: false, reason: 'bank_unavailable' })
+    assert.equal(countCalls(w, 'createPayment'), 1)
+    assert.equal(await stateOf(w, orderId), 'awaiting_payment')
+
+    w.bank.seed({ ...w.bank.peek(pi), clientSecret: pi + '_secret' })
+    const ok = await pay(w.ports, { ...input, sessionOrderId: orderId })
+    assert.ok(ok.ok)
+    assert.equal(ok.orderId, orderId)
+    assert.equal(ok.clientSecret, pi + '_secret')
+    assert.equal(countCalls(w, 'createPayment'), 1)
+  }
+})
+
 // Proof 6: Does changing the basket hand the held units to the new order with no gap?
 
 test('changing the basket moves the held unit to the new order: the old payment is canceled, the old order expired, and buyer two is held out', async () => {
