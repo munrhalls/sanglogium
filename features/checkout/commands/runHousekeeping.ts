@@ -13,6 +13,12 @@ export async function runHousekeeping(
   }
   const now = ports.clock.now();
   const findings: string[] = [];
+  const failedPi = new Set<string>();
+  const failPi = (id: string) => {
+    if (failedPi.has(id)) return;
+    failedPi.add(id);
+    findings.push("failed " + id);
+  };
   const since = Math.floor(now / 1000) - 30 * 24 * 60 * 60;
 
   const scan = async <T>(label: string, read: () => Promise<T[]>): Promise<T[]> => {
@@ -82,10 +88,10 @@ export async function runHousekeeping(
         if (catalogDown) findings.push("catalog unavailable " + p.id);
         for (const s of short) findings.push("short " + s.offerId + " " + s.units);
       } else if (order.state !== "paid") {
-        await syncOrder(ports, p.id);
+        if (!(await syncOrder(ports, p.id))) failPi(p.id);
       }
     } catch {
-      findings.push("failed " + p.id);
+      failPi(p.id);
     }
   }
 
@@ -94,9 +100,9 @@ export async function runHousekeeping(
   ];
   for (const paymentId of paymentIds) {
     try {
-      await syncOrder(ports, paymentId);
+      if (!(await syncOrder(ports, paymentId)) && (await ports.store.orderByPi(paymentId))) failPi(paymentId);
     } catch {
-      findings.push("failed " + paymentId);
+      failPi(paymentId);
     }
   }
 
