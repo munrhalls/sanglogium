@@ -15,7 +15,7 @@ interface SearchResultsProps {
 }
 
 export async function SearchResultsView({ resultsPromise, cardAction, query }: SearchResultsProps) {
-  const { products, page, problem, totalCount, unfilteredCount, filter, category, categoryCounts, allCategoriesCount } =
+  const { products, page, problem, corrected, totalCount, unfilteredCount, filter, category, categoryCounts, allCategoriesCount } =
     await resultsPromise;
 
   if (problem === 'failed' || problem === 'limited') return <SearchError problem={problem} />;
@@ -41,6 +41,11 @@ export async function SearchResultsView({ resultsPromise, cardAction, query }: S
         </aside>
       )}
       <div className="min-w-0 flex-1">
+        {corrected && (
+          <p role="status" className="type-body mb-4 [overflow-wrap:anywhere]">
+            Nothing matches “{query}”. Showing results for <strong>“{corrected}”</strong>.
+          </p>
+        )}
         {categoryCounts && (
           <SearchCategoryChips counts={categoryCounts} active={category} allCount={allCategoriesCount ?? 0} />
         )}

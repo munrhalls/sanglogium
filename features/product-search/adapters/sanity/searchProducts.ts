@@ -2,7 +2,7 @@ import "server-only";
 
 import { sanityFetch } from '@/platform/sanity/client';
 import groq from 'groq';
-import { wordStarts } from '@/features/product-search/core/rules/searchText';
+import { tokenize, wordStarts } from '@/features/product-search/core/rules/searchText';
 import type { AutocompleteProduct, NamedProduct, SearchProduct, SearchTerms } from '@/features/product-search/core/types/searchTypes';
 import type { Narrowing } from '@/features/product-filtering';
 
@@ -40,7 +40,7 @@ export async function fetchNames(): Promise<NamedProduct[]> {
   const rows = await sanityFetch<{ _id: string; name: string | null; sku: string | null; brand: string | null }[]>({
     query: groq`*[${LISTED}] { _id, name, sku, "brand": brand->name }`,
   });
-  const products = rows.map(({ _id, name, brand, sku }) => ({ _id, starts: [name, brand, sku].flatMap((text) => wordStarts(text)) }));
+  const products = rows.map(({ _id, name, brand, sku }) => ({ _id, starts: [name, brand, sku].flatMap((text) => wordStarts(text)), words: tokenize(`${brand ?? ''} ${name ?? ''}`) }));
   names = { readAt: Date.now(), products };
   return products;
 }
