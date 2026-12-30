@@ -301,6 +301,50 @@ test('a basket change while the bank does not answer is refused bank_unavailable
   assert.equal(countCalls(w, 'createPayment'), 1)
 })
 
+// Basket change where the bank answers, from cancel or from the fallback read, with a payment that is not the order's.
+async function basketChangeAgainstMismatch(answer, via) {
+  const w = await world(createStore)
+  const o1 = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.ok(o1.ok)
+  const pi1 = (await w.store.orderView(o1.orderId)).stripePi
+  const base = w.bank.peek(pi1)
+  const refused = async () => {
+    throw Object.assign(new Error('refused'), { kind: 'refused' })
+  }
+  if (via === 'cancel') {
+    w.bank.cancelPayment = async () => answer(base)
+  } else {
+    w.bank.cancelPayment = refused
+    w.bank.readPayment = async () => answer(base)
+  }
+  const r = await pay(
+    w.ports,
+    payInput(buyerOne, { 'proof-amp': 1, 'proof-fuse': 1 }, 106499, { sessionOrderId: o1.orderId }),
+  )
+  assert.equal(r.ok ? 'ok' : r.reason, 'bank_unavailable')
+  assert.equal(await stateOf(w, o1.orderId), 'awaiting_payment')
+  assert.equal(await stripePiOf(w, o1.orderId), pi1)
+  assert.equal(countCalls(w, 'createPayment'), 1)
+  assert.equal(await freeOf(w, 'proof-amp'), 0)
+  assert.equal(await freeOf(w, 'proof-fuse'), 5)
+  assert.equal(w.bank.peek(pi1).status, 'requires_payment_method')
+}
+
+const otherPi = (base) => ({ ...base, id: 'pi_other', status: 'canceled' })
+const otherOrder = (base) => ({ ...base, metadata: { ...base.metadata, order_id: 'ord_other' }, status: 'canceled' })
+
+test('a basket change whose cancel answers another payment id is refused bank_unavailable; the old order keeps its payment', () =>
+  basketChangeAgainstMismatch(otherPi, 'cancel'))
+
+test('a basket change whose cancel answers another order is refused bank_unavailable; the old order keeps its payment', () =>
+  basketChangeAgainstMismatch(otherOrder, 'cancel'))
+
+test('a basket change whose fallback read answers another payment id is refused bank_unavailable; the old order keeps its payment', () =>
+  basketChangeAgainstMismatch(otherPi, 'read'))
+
+test('a basket change whose fallback read answers another order is refused bank_unavailable; the old order keeps its payment', () =>
+  basketChangeAgainstMismatch(otherOrder, 'read'))
+
 test('a paid order in the session is refused paid_already with its payment, even under a new key; no new order is made', async () => {
   const w = await world(createStore)
   const o1 = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))

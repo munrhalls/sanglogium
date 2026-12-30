@@ -1,6 +1,7 @@
 import type { BotCheck, Ports } from "@/features/checkout/core/ports";
 import type {
   Line,
+  Payment,
   PayInput,
   PayResult,
   ReserveInput,
@@ -45,18 +46,27 @@ export async function pay(
         replaces = { orderId: open.id, pi: null };
       } else {
         const pi = open.stripePi;
-        let status: string | null = null;
+        let canceled: Payment | null = null;
         try {
-          status = (await ports.bank.cancelPayment(pi, "cancel-" + open.id)).status;
+          canceled = await ports.bank.cancelPayment(pi, "cancel-" + open.id);
         } catch {
-          status = null;
+          canceled = null;
         }
+        if (canceled && !matchesOrder(canceled, open)) {
+          return { ok: false, reason: "bank_unavailable" };
+        }
+        let status: string | null = canceled?.status ?? null;
         if (status !== "canceled") {
+          let payment: Payment;
           try {
-            status = (await ports.bank.readPayment(pi)).status;
+            payment = await ports.bank.readPayment(pi);
           } catch {
             return { ok: false, reason: "bank_unavailable" };
           }
+          if (!matchesOrder(payment, open)) {
+            return { ok: false, reason: "bank_unavailable" };
+          }
+          status = payment.status;
         }
         if (status === "canceled") {
           replaces = { orderId: open.id, pi };
