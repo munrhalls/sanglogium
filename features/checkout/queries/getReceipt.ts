@@ -25,6 +25,11 @@ export async function getReceipt(
   if (!orderId || (orderId !== session.orderId && orderId !== session.completedOrderId)) {
     return { kind: "verificationFailed" };
   }
+  // The bank payment must be the one saved for this order at Pay, when one was saved.
+  const savedPaymentId = orderId === session.orderId ? session.orderPaymentId : session.completedPaymentId;
+  if (payment.id !== paymentIntentId || (savedPaymentId && payment.id !== savedPaymentId)) {
+    return { kind: "verificationFailed" };
+  }
 
   if (payment.status === "processing" || payment.status === "requires_capture") return { kind: "processing" };
   if (payment.status === "requires_payment_method") return { kind: "declined" };
