@@ -53,6 +53,18 @@ test('the order is saved as awaiting_payment before its payment exists, and the 
   assert.equal(r.total, 110498)
 })
 
+test('a new payment whose id, order, currency or amount does not match is refused bank_unavailable, with no secret and no attached payment', async () => {
+  for (const change of [{ id: '' }, { id: '   ' }, { metadata: { order_id: 'other' } }, { currency: 'eur' }, { amount: 102501 }]) {
+    const w = await world(createStore)
+    const create = w.bank.createPayment
+    w.bank.createPayment = async (p) => ({ ...(await create.call(w.bank, p)), ...change })
+    const r = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+    assert.deepEqual(r, { ok: false, reason: 'bank_unavailable' })
+    assert.equal((await w.sql('select count(*) as n from orders where stripe_pi is not null', []))[0].n, 0)
+    assert.equal(countCalls(w, 'createPayment'), 1)
+  }
+})
+
 // Proof 4: Is a total other than the server's refused?
 
 test('a shown total one grosz off is refused; the right total pays 6499 and the stored total cannot be rewritten', async () => {
