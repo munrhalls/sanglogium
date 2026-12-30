@@ -7,17 +7,15 @@ E-commerce platform for high-end audio gear, built and maintained solo over
 
 ## Checkout evidence
 
-Turso reserves stock before payment. Stripe confirms the order through a webhook, or through a retry if the redirect is lost. An independent Stripe receipt and a daily reconciliation check the ledger. Sanity storefront counts are checked too. The proofs run on real libSQL with a simulated bank, catalogue, bot check and scripted rates.
+Checkout reserves stock in Turso before payment. On a webhook or retry, the shop checks Stripe before marking the order paid. The receipt reads Stripe independently of the order database. A daily sweep reconciles payments, checks the ledger and repairs stale storefront counts in Sanity.
 
-- [Failed session save before payment, Eris PLN 259 + 23.10 = 282.10, one payment, paid order and charge entry, receipt matched, free stock 41 to 40](tests/checkout/wiring.test.ts#L498-L552)
-- [Lost redirect after payment, before webhook](tests/checkout/wiring.test.ts#L175-L198)
-- [20 simultaneous reservations for last unit, 10 same-key requests](tests/checkout/race.test.ts#L27-L55)
+- [Session save fails before payment](tests/checkout/wiring.test.ts#L498-L552). Retrying the Eris purchase produces one payment, one paid order and one charge entry. The receipt matches PLN 259 + 23.10 shipping = PLN 282.10. Available stock falls from 41 to 40.
+- [The redirect is lost after payment](tests/checkout/wiring.test.ts#L175-L198). A retry finds the original payment before the webhook arrives.
+- [Twenty requests compete for one unit](tests/checkout/race.test.ts#L27-L55). Only one succeeds. Ten requests with the same retry key share one order.
 
-Design and proof map: [checkout feature docs](docs/features/checkout/README.md). CI run: [52594549913 on main d1e2a13bf](https://github.com/munrhalls/sanglogium/actions/runs/52594549913).
+See the [checkout design](docs/features/checkout/README.md) and [passing CI run on d1e2a13bf](https://github.com/munrhalls/sanglogium/actions/runs/52594549913). With Node 22, run `npm ci --legacy-peer-deps` then `npm run proof:checkout`.
 
-Run locally with Node 22: `npm ci --legacy-peer-deps`, then `npm run proof:checkout`.
-
-A browser purchase with connected services remains unverified.
+These tests use real libSQL, simulated services and scripted shipping rates. A browser purchase with connected services remains unverified.
 
 ## Features
 
