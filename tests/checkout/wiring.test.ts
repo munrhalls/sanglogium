@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { createStore } from '@/features/checkout/adapters/turso/store'
 import { checkoutPay } from '@/features/checkout/commands/checkoutPay'
 import { getReceipt } from '@/features/checkout/queries/getReceipt'
+import { withPaidEmail } from '@/features/checkout/commands/withPaidEmail'
 import { withStockCounts } from '@/features/checkout/commands/withStockCounts'
 import { hashIp } from '@/platform/utils/ipHash'
 import { syncOrder } from '@/features/checkout/commands/syncOrder'
@@ -648,4 +649,18 @@ test('split quantities and a combined retry share one two-unit line and one paym
   assert.deepEqual(await w.sql('select offer_id, qty from order_lines'), [{ offer_id: 'proof-fuse', qty: 2 }])
   assert.deepEqual(await w.sql("select free from offers where id = 'proof-fuse'"), [{ free: 3 }])
   assert.equal(w.bank.calls.filter(c => c.method === 'createPayment').length, 1)
+})
+
+test('withPaidEmail writes to the buyer once per paid order, and a failed email never fails the payment', async () => {
+  const w = await world(createStore)
+  const s = session()
+  assert.equal((await checkout(w, s, body())).status, 200)
+  const told: any[] = []
+  const store = withPaidEmail(async (order: any) => {
+    told.push(order)
+    throw new Error('email service down')
+  }, w.store)
+  assert.equal(await store.markPaid(s.orderId, 'ch_1', 6499, START), 'paid')
+  assert.equal(await store.markPaid(s.orderId, 'ch_1', 6499, START), 'already')
+  assert.deepEqual(told.map((o) => [o.id, o.email, o.totalGrosz]), [[s.orderId, 'one@proof.invalid', 6499]])
 })

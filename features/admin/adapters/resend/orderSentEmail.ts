@@ -1,11 +1,9 @@
 import "server-only";
 import type { PaidOrder } from "@/features/checkout";
 import { courierName, trackingUrl } from "@/features/shipping";
+import { asText } from "@/platform/email/asText";
 import { sendEmail } from "@/platform/email/send";
 import { formatPrice } from "@/platform/utils/price";
-
-// Buyers type their own name and address, so these go in as text, never as HTML.
-const asText = (value: string) => value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // Tells the buyer their parcel is on its way. Throws when the email service did not take the email.
 export async function orderSentEmail(order: PaidOrder, tracking: string): Promise<void> {
