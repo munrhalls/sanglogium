@@ -18,10 +18,12 @@ An account on the list with a confirmed email that lacks one of the other steps 
 - The database needs `shipments.sql` ([checkout README](../checkout/README.md), "Set up once").
 
 ## Pages
-![The orders page: money with no order on top, then the search, then the orders to send](orders.png)
+![The orders page: the search, then the orders to send](orders.png)
 ![The stock page: products with the fewest for sale first, each with a field for the counted units](stock.png)
 
-The pictures show made-up buyers. The live panel opens for its owner only.
+![The analytics page: visitors, sales and where they came from](analytics.png)
+
+The pictures show the public demo, `/demo/manager`, with made-up buyers. The live panel opens for its owner only.
 
 - `/manager`, orders. To send: every paid order without a parcel, the longest waiting first, however old. An unsent order whose money all went back stands apart, marked "do not send", for 30 days from then. Sent: the last 30 days. The owner gives a parcel's number; the order is marked first, then its buyer gets one email with the number and the courier's page. The parcel keeps whether the email service took that email; until it did, the order's card says the buyer may not have the number. Undo takes the mark back. The search reads every paid order; it is a server action, so buyers' details never enter an address.
 - The same page first compares Stripe's paid payments of the last 30 days with the orders. A payment whose order still waits, because Stripe's message got lost, is confirmed on the spot; if that fails, it is shown as not confirmed yet, not to be refunded. One with no order at all is shown, to be refunded. (After a lost database, refund nothing from that list: the nightly check rebuilds the orders of the last 30 days from Stripe.) If Stripe does not answer within 5 seconds the orders show without this check, and the page says so.
