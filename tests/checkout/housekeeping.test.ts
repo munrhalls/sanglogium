@@ -86,6 +86,26 @@ test('a foreign currency or inconsistent payment cannot rebuild an order or dedu
   }
 })
 
+test('a succeeded payment linked to a local order but missing its order reference is failed, and the order is left alone', async () => {
+  const w = await world(createStore)
+  const a = await pay(w.ports, payInput(buyerOne, { 'proof-amp': 1 }, 102500))
+  assert.ok(a.ok)
+  const P = (await piOf(w, a.orderId)) ?? ''
+  const before = (await w.store.orderView(a.orderId))?.state
+  const heldBefore = await freeOf(w.sql, 'proof-amp')
+  const p = w.bank.peek(P)
+  const { order_id: _orderId, ...metadata } = p.metadata
+  w.bank.succeed(P)
+  w.bank.seed({ ...p, status: 'succeeded', charge: { id: 'ch_1', amount: 102500 }, metadata })
+
+  const r = await runHousekeeping(w.ports, CRON_AUTH)
+  assert.deepEqual(r, { status: 500, findings: ['failed ' + P] })
+  assert.equal((await w.store.orderView(a.orderId))?.state, before)
+  assert.notEqual((await w.store.orderView(a.orderId))?.state, 'paid')
+  assert.equal(await freeOf(w.sql, 'proof-amp'), heldBefore)
+  assert.deepEqual(await moneyRows(w.sql), [])
+})
+
 test('a lost order is rebuilt from Stripe as paid, with its line and charge row, and reported', async () => {
   const w = await world(createStore)
   w.bank.seed(lost('proof-cable:1:25000', 27500))
