@@ -90,7 +90,7 @@ test('a paid order stays listed until it is sent, however old; 31 days after its
   assert.deepEqual(await listed(), [])
   assert.deepEqual((await w.store.ordersById([orderId, 'no-such-order'])).map((o) => o.id), [orderId])
   assert.deepEqual(await w.store.buyers(), [{ orderId, name: 'Proof One', email: 'one@proof.invalid' }])
-  assert.deepEqual(await w.store.statesByPi([pi, 'pi_unknown']), { [pi]: 'paid' })
+  assert.deepEqual([...await w.store.orderSummariesByPi([pi, 'pi_unknown'])].map(([id, order]) => [id, order.state]), [[pi, 'paid']])
 })
 
 test('an order whose whole money went back can not be sent and stays in sight for 30 days from then; one refunded in part is still to send', async () => {

@@ -25,9 +25,10 @@
 // `gap-3` (12px) at base so the channel stays proportional to a ~130px 2-up
 // card, restored to `gap-6` (24px) from `sm:` up. `sm:` is safe here for the
 // same cascade reason the columns are (nothing later matches `sm:`).
+// `overflow-anchor: none`: a filter swaps the cards in place, and a browser that holds on to one card
+// (scroll anchoring) would move the page to wherever that card went.
 export const productGridClass =
-  "grid gap-3 sm:gap-6 grid-cols-2 sm:grid-cols-products";
+  "grid gap-3 sm:gap-6 grid-cols-2 sm:grid-cols-products [overflow-anchor:none]";
 
-// Products per streamed chunk on the listing routes — each chunk is fetched and
-// Suspense-streamed independently by ChunkedProductGrid.
+// Products per read on the listing routes: a page's products are read in chunks of this size, in parallel.
 export const CHUNK_SIZE = 6;

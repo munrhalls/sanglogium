@@ -2,7 +2,7 @@ import 'server-only';
 // Server-only entry: checkout session, payments, order placement and the step pages' data. Never import from client components or Node .mjs scripts.
 // Design: docs/features/checkout/design.md.
 import { createClient, type Client } from '@libsql/client/web';
-import { setStockCounts, readStockCounts } from '@/features/products/server';
+import { setStockCounts, readStockCounts, readStockRevisions } from '@/features/products/server';
 import { fetchShippingOptions } from '@/features/shipping/server';
 import { getCheckoutSession } from './adapters/iron-session/checkoutSession';
 import { getPaymentProducts } from './adapters/sanity/getPaymentProducts';
@@ -36,7 +36,7 @@ const db: Db = {
   batch: (statements, mode) => database().batch(statements, mode),
 };
 
-const stockCounts: StockCounts = { set: setStockCounts, read: readStockCounts };
+const stockCounts: StockCounts = { set: setStockCounts, read: readStockCounts, revisions: readStockRevisions };
 
 const ports: Ports = {
   store: withStockCounts({ stockCounts }, createStore(db)),
@@ -53,11 +53,12 @@ const sessions: CheckoutSessions = { getCheckoutSession };
 
 export const getAddressPageData = () => getAddressPageDataQuery({ sessions });
 export const getShippingPageData = () => getShippingPageDataQuery({ sessions, catalogue, shipping });
-export const getPaymentPageData = () => getPaymentPageDataQuery({ sessions, catalogue, catalog });
+export const getPaymentPageData = () => getPaymentPageDataQuery({ sessions, catalogue, catalog, store: ports.store });
 export const getShippingRates = (input: { basket: CheckoutSession['basket']; address: NonNullable<CheckoutSession['address']> }) =>
   getShippingRatesQuery({ catalogue, shipping }, input);
 
 // For the owner page (admin slice). The store's writes keep the storefront counts.
+export const ordersForPayments = (ids: string[]) => ports.store.orderSummariesByPi(ids);
 export const paidOrders = (sinceMs: number) => ports.store.paidOrders(sinceMs);
 export const ordersById = (ids: string[]) => ports.store.ordersById(ids);
 export const buyers = () => ports.store.buyers();
@@ -66,8 +67,11 @@ export const markEmailed = (orderId: string, tracking: string) => ports.store.ma
 export const undoSent = (orderId: string) => ports.store.undoSent(orderId);
 export const shelf = () => ports.store.shelf();
 export const setShelf = (offerId: string, seen: number, count: number) => ports.store.setShelf(offerId, seen, count);
-export const orderStates = (paymentIds: string[]) => ports.store.statesByPi(paymentIds);
 export const confirmPayment = (paymentId: string) => syncOrder(ports, paymentId);
+
+// For the account pages (account slice) and a confirmed change of email (auth slice).
+export const ordersOf = (email: string) => ports.store.ordersOf(email);
+export const moveOrders = (from: string, to: string) => ports.store.moveOrders(from, to);
 
 export const checkoutPay = (body: unknown, ip: string | null) =>
   checkoutPayCmd(

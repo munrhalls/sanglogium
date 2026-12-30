@@ -166,7 +166,7 @@ No rule relies on foreign keys being switched on.
 | `markEmailed(orderId, tracking)` | notes on the parcel that its buyer was emailed this number | only the parcel with this number; a repeat changes nothing |
 | `undoSent(orderId) → boolean` | removes the parcel; false if there was none | nothing left to remove |
 
-Reads: `stock()` (per offer: unsold = free + held), `orderView(orderId)` and `orderByPi(pi)` (id, state, idemKey, stripePi, totalGrosz, holdUntil and lines, or null), `endedHolds(now)` (awaiting_payment orders whose hold ended, oldest first), `paidOrders(since)` (paid orders paid or sent since then, still to send, or unsent with money that moved since then, newest first, each with what shipping needs, what was refunded and disputed, and its parcel, for the owner page), `ordersById(ids)` (the same shape), `buyers()` (id, name and email of every paid order), `statesByPi(pis)`, `shelf()` (per offer: free, and reserved = held + sold and unsent), `checks()` (one line per broken rule: `charge <order id>` when a paid order lacks exactly one charge row equal to its total; `stock <offer id>` when received ≠ free + held + sold).
+Reads: `stock()` (per offer: unsold = free + held), `orderView(orderId)` and `orderByPi(pi)` (id, state, idemKey, stripePi, totalGrosz, holdUntil and lines, or null), `endedHolds(now)` (awaiting_payment orders whose hold ended, oldest first), `paidOrders(since)` (paid orders paid or sent since then, still to send, or unsent with money that moved since then, newest first, each with what shipping needs, what was refunded and disputed, and its parcel, for the owner page), `ordersById(ids)` (the same shape), `buyers()` (id, name and email of every paid order), `orderSummariesByPi(ids)` (state and total), `shelf()` (per offer: free, and reserved = held + sold and unsent), `checks()` (one line per broken rule: `charge <order id>` when a paid order lacks exactly one charge row equal to its total; `stock <offer id>` when received ≠ free + held + sold).
 
 `reserve` takes `{ idemKey, requestHash, ipHash, lines: [{ offerId, qty, title, unitGrosz }], email, name, phone, shipTo, shipMethod, shipGrosz, expectedTotal, replaces, now }` and returns `{ ok: true, orderId, total, holdUntil }` or `{ ok: false, reason, total?, heldUntil?, ended? }`. Reasons: `key_reused`, `paid_already`, `too_many_units`, `total_changed`, `too_many_holds`, `unknown_offer`, `sold`, `held`.
 1. A live order (not expired) with this `idemKey`: same `requestHash` → awaiting_payment: return it as ok; paid: `paid_already`. Different hash → `key_reused`.
@@ -276,7 +276,7 @@ No backup copies: every paid order is whole on its Stripe PaymentIntent and ever
 
 ## 11. Not in this build
 
-BLIK (stays possible because the browser confirms; Stripe's server-side confirm excludes BLIK [V]) · emails but the parcel's · account order history on the new orders · invoices and VAT · returns beyond a refund plus `addUnits` · discounts · other currencies · Stripe fees in the ledger · live mode · carrying old-flow payments across the switch (test mode; sync ignores them). The owner page, parcels and tracking came later: [admin](../admin/README.md).
+BLIK (stays possible because the browser confirms; Stripe's server-side confirm excludes BLIK [V]) · emails but the parcel's · invoices and VAT · returns beyond a refund plus `addUnits` · discounts · other currencies · Stripe fees in the ledger · live mode · carrying old-flow payments across the switch (test mode; sync ignores them). The owner page, parcels and tracking came later: [admin](../admin/README.md).
 
 ## 12. Choices [C]
 
@@ -291,7 +291,7 @@ Slice `features/checkout`, homes per `docs/organizational-pattern.md`:
 - `core/ports.ts`: the ports below, added beside today's. `core/types/order.ts`: the data types below.
 - `commands/`: `pay.ts`, `releaseOrder.ts`, `syncOrder.ts`, `handleStripeEvent.ts`, `runHousekeeping.ts`. Each takes its ports first (organizational pattern §2), then its input.
 - `server.ts` wires the real adapters, with `@libsql/client/web` as the `Db`. Its store writes the stock counts after a `markPaid` that answered `paid`, a `rebuildPaid` and an `addUnits`, through the products slice, which owns every write to a product (`features/products/server.ts`). Routes in `app/` only call `server.ts`.
-- The address step gains an email field, stored in the session's `email`, and refuses empty or overlong fields. The shipping step's page only reads; choosing a rate fetches the rates again, saves the quote only if it is among them, and records `shippingFor`.
+- The address step gains an email field, stored in the session's `email`, and refuses an address no courier can use, by the address slice's `readAddress`; Pay reads the address by the same rule. The shipping step's page only reads; choosing a rate fetches the rates again, saves the quote only if it is among them, with the carrier's own names, and records `shippingFor`.
 - The owner page, in the admin slice through `features/checkout/server.ts`: paid orders of the last 30 days, payments without an order (the old Sanity orders or the store), and an add-units form.
 - No new package.
 - The old flow (Sanity order write after payment, the old payment commands and return handling, the old proof book) is deleted.
@@ -378,7 +378,6 @@ export type Store = {
   paidOrders(since: number): Promise<PaidOrder[]>
   ordersById(ids: string[]): Promise<PaidOrder[]>
   buyers(): Promise<{ orderId: string; name: string; email: string }[]>
-  statesByPi(pis: string[]): Promise<Record<string, OrderState>>
   markSent(orderId: string, tracking: string, at: number): Promise<boolean>
   markEmailed(orderId: string, tracking: string): Promise<void>
   undoSent(orderId: string): Promise<boolean>

@@ -40,7 +40,7 @@ export async function listSucceededPayments(createdSince: number): Promise<PaidP
       const charge = pi.latest_charge
       const fullyRefunded = typeof charge === 'object' && charge !== null && charge.refunded === true
       if (pi.status === 'succeeded' && !fullyRefunded) {
-        payments.push({ id: pi.id, amount: pi.amount, currency: pi.currency, created: pi.created })
+        payments.push({ id: pi.id, amount: pi.amount, currency: pi.currency, created: pi.created, liveMode: pi.livemode === true })
       }
     }
     if (!page.has_more || page.data.length === 0) return payments

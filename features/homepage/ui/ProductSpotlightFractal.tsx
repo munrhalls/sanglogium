@@ -69,7 +69,6 @@ export default function ProductSpotlightFractal({ spotlightData }: ProductSpotli
 
                       height={800}
 
-                      priority={idx === 0}
 
                       sizes="(max-width: 1024px) 100vw, 50vw"
 

@@ -98,6 +98,8 @@ The owner sees every payment that has no order and every order that needs a parc
   Cannot happen, because the store counts what went back and refuses to mark such an order as sent (checkout proof 19).
 - **When Stripe's message about a payment got lost, does opening the page confirm its order, and still show the payment if that fails?** `pay-lost-message`
   Cannot lie: Four payments stand side by side: one waiting, one waiting that cannot be confirmed, one with a paid order and one whose order expired; the proof says NO unless exactly the two waiting ones were tried, one after another, the unconfirmed one shows as an order that waits, and the expired one as money with no order.
+- **Does the query show each unresolved payment with its exact order state (mismatch with the expected total), newest first, and hide matching paid and legacy-ordered ones?** `pay-list-states`
+  Cannot lie: Eight payments, one of each kind, go in; the proof says NO unless exactly the five unresolved ones come out, in order, each with its state, mode and expected total.
 - **When Stripe does not answer, do the orders still show, with the payments said to be unchecked?** `pay-silent`
   Cannot lie: The stand-in Stripe rejects every call; the proof says NO unless the orders come back and the payments come back as not checked.
 - **Can marking an order sent twice email its buyer twice?** `send-once`
@@ -120,4 +122,4 @@ A change that breaks any line above is caught.
 
 - **Does every change to the shop run all of these proofs automatically?** `auto-run`
   Cannot lie: The proof reads the GitHub workflow and says NO unless it runs this exact command on every pull request and every push to main.
-This book matches the run's situation list item for item: 37 situations, 30 answered by a proof line (the proof prints exactly these 30) and 7 answered in words. A NO, a new situation or a changed question must change both.
+This book matches the run's situation list item for item: 38 situations, 31 answered by a proof line (the proof prints exactly these 31) and 7 answered in words. A NO, a new situation or a changed question must change both.

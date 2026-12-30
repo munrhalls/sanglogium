@@ -3,6 +3,7 @@ export type PaidPayment = {
   amount: number
   currency: string
   created: number
+  liveMode: boolean
 }
 
 export type PaymentWithoutOrder = {
@@ -10,7 +11,9 @@ export type PaymentWithoutOrder = {
   amount: number
   currency: string
   createdAt: string
-  orderWaits: boolean // its order exists, but confirming it failed just now
+  orderState: 'awaiting_payment' | 'expired' | 'missing' | 'mismatch'
+  expectedGrosz?: number // set for 'mismatch': the order total in PLN grosz
+  liveMode: boolean
 }
 
 // Why the panel stays shut. "stranger": anyone whose confirmed email is not on the owner list; they are told nothing.

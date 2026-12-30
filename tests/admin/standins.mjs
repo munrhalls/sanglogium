@@ -271,14 +271,16 @@ function storeCall(method, ...args) {
   calls.push({ system: 'store', method, args })
 }
 
-export async function orderStates(ids) {
-  storeCall('orderStates')
-  return Object.fromEntries(ids.filter((id) => store.states[id]).map((id) => [id, store.states[id]]))
+// Every planted order costs what the planted payments paid.
+export async function ordersForPayments(ids) {
+  storeCall('ordersForPayments')
+  return new Map(ids.filter((id) => store.states[id]).map((id) => [id, { state: store.states[id], totalGrosz: 5_000 }]))
 }
 
 export async function confirmPayment(id) {
   storeCall('confirmPayment', id)
   await store.confirm(id)
+  store.states[id] = 'paid'
 }
 
 export async function paidOrders() {

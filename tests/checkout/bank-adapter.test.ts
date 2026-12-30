@@ -91,6 +91,15 @@ const createInput = () => ({
   idempotencyKey: 'key-1',
 })
 
+test('receipt mode follows the Stripe payment, for both test and live intents', async () => {
+  const { client, stand } = stripeStandIn()
+  for (const livemode of [false, true]) {
+    stand.payment = intent({ livemode, status: 'succeeded' })
+    const payment = await bankWith(client).readPayment('pi_proof_1')
+    assert.equal(payment.testMode, !livemode)
+  }
+})
+
 test('createPayment sends paymentIntents.create with the order\'s fields and maps the answer to status requires_payment_method and no charge', async () => {
   const { client, stand, calls } = stripeStandIn()
   stand.payment = intent()

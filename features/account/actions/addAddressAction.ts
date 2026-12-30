@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { requireSession } from "@/features/auth/server";
 import { getProfileIdByAuthId, addProfileAddress } from "@/features/profile/server";
 import { randomUUID } from "node:crypto";
@@ -19,5 +20,6 @@ export async function addAddressAction(formData: FormData) {
 
   await addProfileAddress(profile._id, newAddress);
 
+  revalidatePath("/account/addresses");
   return { success: true };
 }

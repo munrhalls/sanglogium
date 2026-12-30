@@ -13,6 +13,7 @@ type SearchParams = Record<string, string | string[] | undefined>;
 export interface ListingPorts {
   catalogue: {
     resolveSlugToId: (slug: string) => string | undefined;
+    getCategoryPath: (nodeId: string) => string[] | undefined;
     unrollDescendantKeys: (nodeId: string) => string[];
     getAllLeafKeys: () => string[];
     getBreadcrumbLabels: (parts: string[]) => string[];
@@ -43,12 +44,15 @@ export async function getListingPage(ports: ListingPorts, input: {
   slug: string[] | null;
   query: SearchParams;
 }): Promise<ListingPageResult> {
-    const { slug, query } = input;
-    const nodeId = slug ? ports.catalogue.resolveSlugToId(slug[slug.length - 1]) : undefined;
+    const { query } = input;
+    const nodeId = input.slug ? ports.catalogue.resolveSlugToId(input.slug[input.slug.length - 1]) : undefined;
 
-    if (slug && !nodeId) {
+    if (input.slug && !nodeId) {
       return { notFound: true };
     }
+
+    // A category opens under any path that ends in its slug; everything the page shows follows its one address.
+    const slug = nodeId ? (ports.catalogue.getCategoryPath(nodeId) ?? input.slug) : null;
 
     // slug[0] is always the top-level category (headphones/audio-electronics/
     // accessories), including for nested category pages: it picks the slice whose
@@ -82,9 +86,7 @@ export async function getListingPage(ports: ListingPorts, input: {
 
     const { totalPages, effectivePage, chunkOffsets } = pageWindow(totalCount, page, PER_PAGE);
 
-    // Fire one chunk fetch per CHUNK_SIZE slice of the page, in parallel and
-    // unawaited — each is streamed in independently via ChunkedProductGrid's
-    // own Suspense boundaries.
+    // One read per CHUNK_SIZE slice of the page, in parallel; the view awaits them.
     const chunkPromises = chunkOffsets.map((offset) =>
       ports.catalog.getNarrowedChunk({ keys, narrowing, offset, limit: CHUNK_SIZE }),
     );
@@ -130,6 +132,6 @@ export async function getListingMetadata(ports: Pick<ListingPorts, 'catalogue' |
     return {
       title: `${metadata.name} — Sang Logium`,
       description: `${metadata.name} at Sang Logium: compare models, specifications and prices in PLN.`,
-      alternates: { canonical: canonicalListingPath(canonicalCategoryPath(slug), query) },
+      alternates: { canonical: canonicalListingPath(canonicalCategoryPath(ports.catalogue.getCategoryPath(nodeId) ?? slug), query) },
     };
 }

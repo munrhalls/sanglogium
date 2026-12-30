@@ -22,6 +22,7 @@ function payment(id: string, status: string, minutesAgo: number, amount: number,
     charge: { id: `ch_${id.slice(3)}`, object: 'charge', refunded: refunded >= amount, amount_refunded: refunded },
     id,
     object: 'payment_intent',
+    livemode: id === MISSING,
     status,
     amount,
     currency: 'pln',
@@ -73,7 +74,7 @@ export async function ask() {
       const ids = list.map((row) => row.paymentIntentId).filter((id) => id !== 'pi_list_refunded' && id !== 'pi_list_partial')
       const want = paid.find((p) => p.id === MISSING)!
       const row = list.find((r) => r.paymentIntentId === MISSING) ?? {}
-      if (ids.length === 1 && ids[0] === MISSING && row.amount === want.amount && row.currency === 'pln') {
+      if (ids.length === 1 && ids[0] === MISSING && row.amount === want.amount && row.currency === 'pln' && row.liveMode === true) {
         lines.push(line(id, question, true, `It answered yes: it showed ${MISSING} with its amount, and nothing else.`))
       } else {
         lines.push(line(id, question, false, `It answered no: it showed [${ids.join(', ')}], not [${MISSING}] with amount ${want.amount}.`))
@@ -111,6 +112,48 @@ export async function ask() {
     else {
       const reads = calls.filter((call) => call.system === 'stripe' || call.system === 'sanity').length
       lines.push(line(id, question, true, `It answered no: all ${reads > 0 ? 'its calls were' : 'calls were'} reads.`))
+    }
+  }
+  {
+    const id = 'pay-list-states'
+    const question = 'Does the query show each unresolved payment with its exact order state (mismatch with the expected total), newest first, and hide matching paid and legacy-ordered ones?'
+    const direct = await tryImport('@/features/admin/queries/getPaymentsWithoutOrder')
+    if (direct.missing) lines.push(line(id, question, false, `It answered no: ${direct.missing}.`))
+    else {
+      const now = Date.now()
+      const base = Math.floor(now / 1000)
+      const found = [
+        { id: 'pi_paid', amount: 1000, currency: 'pln', created: base - 100, liveMode: true },
+        { id: 'pi_match', amount: 1006, currency: 'pln', created: base - 110, liveMode: true },
+        { id: 'pi_mismatch', amount: 1005, currency: 'pln', created: base - 120, liveMode: true },
+        { id: 'pi_cur', amount: 1000, currency: 'eur', created: base - 175, liveMode: false },
+        { id: 'pi_legacy', amount: 1001, currency: 'pln', created: base - 50, liveMode: false },
+        { id: 'pi_wait', amount: 1002, currency: 'pln', created: base - 200, liveMode: false },
+        { id: 'pi_missing', amount: 1003, currency: 'pln', created: base - 150, liveMode: true },
+        { id: 'pi_exp', amount: 1004, currency: 'pln', created: base - 300, liveMode: false },
+      ]
+      const states: Record<string, { state: string; totalGrosz?: number }> = {
+        pi_paid: { state: 'paid', totalGrosz: 1000 },
+        pi_match: { state: 'paid', totalGrosz: 1006 },
+        pi_mismatch: { state: 'paid', totalGrosz: 1000 },
+        pi_cur: { state: 'paid', totalGrosz: 1000 },
+        pi_wait: { state: 'awaiting_payment' },
+        pi_exp: { state: 'expired' },
+      }
+      const fakePorts = {
+        listSucceededPayments: async () => found,
+        findOrderedPaymentIds: async () => ['pi_legacy'],
+        ordersForPayments: async (ids: string[]) => new Map(ids.filter((pi) => states[pi]).map((pi) => [pi, states[pi]] as const)),
+      }
+      try {
+        const rows = await direct.mod.getPaymentsWithoutOrder(fakePorts, now) as Array<{ paymentIntentId: string; orderState: string; expectedGrosz?: number; liveMode: boolean }>
+        const got = rows.map((r) => `${r.paymentIntentId}:${r.orderState}:${r.liveMode ? 'live' : 'test'}${r.expectedGrosz === undefined ? '' : `:expected=${r.expectedGrosz}`}`).join(', ')
+        const want = 'pi_mismatch:mismatch:live:expected=1000, pi_missing:missing:live, pi_cur:mismatch:test:expected=1000, pi_wait:awaiting_payment:test, pi_exp:expired:test'
+        if (got === want) lines.push(line(id, question, true, `It answered yes: it showed [${got}].`))
+        else lines.push(line(id, question, false, `It answered no: it showed [${got}], not [${want}].`))
+      } catch (error) {
+        lines.push(line(id, question, false, `It answered no: it broke: ${firstLine(error)}.`))
+      }
     }
   }
   lines.push(await lostMessage())
@@ -182,11 +225,11 @@ const lostMessage = () => asked(
   async () => {
     setStripePayments(['pi_lost', 'pi_stuck', 'pi_done', 'pi_late'].map((id, i) => payment(id, 'succeeded', 10 + i, 5_000)))
     const { getPaymentsWithoutOrder } = await import('@/features/admin/server')
-    const shown = (await getPaymentsWithoutOrder()).map((row) => [row.paymentIntentId, row.orderWaits])
+    const shown = (await getPaymentsWithoutOrder()).map((row) => [row.paymentIntentId, row.orderState])
     return [
       ...differs('it confirmed', callsOf('confirmPayment').flat().sort(), ['pi_lost', 'pi_stuck']),
       ...differs('at once it confirmed', atOnce, 1),
-      ...differs('it showed', shown, [['pi_stuck', true], ['pi_late', false]]),
+      ...differs('it showed', shown, [['pi_stuck', 'awaiting_payment'], ['pi_late', 'expired']]),
     ]
   },
 )

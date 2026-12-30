@@ -4,8 +4,8 @@ import type { PaidPayment } from './types/adminTypes'
 export type AdminLedgers = {
   listSucceededPayments: (createdSince: number) => Promise<PaidPayment[]>
   findOrderedPaymentIds: (paymentIntentIds: string[]) => Promise<string[]> // old orders, in Sanity
-  orderStates: (paymentIntentIds: string[]) => Promise<Record<string, string>> // the checkout's orders
-  confirmPayment: (paymentIntentId: string) => Promise<void> // reads the payment at Stripe and marks its order paid
+  ordersForPayments: (paymentIntentIds: string[]) => Promise<Map<string, { state: 'paid' | 'awaiting_payment' | 'expired'; totalGrosz: number }>> // the checkout's store; totalGrosz is the order total in PLN grosz
+  confirmPayment: (paymentIntentId: string) => Promise<unknown> // reads the payment at Stripe and marks its order paid
 }
 
 export type OrderBook = {

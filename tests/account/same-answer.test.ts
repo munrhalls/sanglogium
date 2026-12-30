@@ -16,6 +16,7 @@ prove('Do sign-up, sign-in, forgot-password, resend-link and change-email give t
   const fresh = (n) => new Browser(`sam-${n}`)
   const pairs = [
     ['sign-up', (email) => fresh(1).send('/sign-up/email', { body: { name: 'Sam', email, password: 'sam-password-1' } })],
+    ['sign-up with an endless name', (email) => fresh(5).send('/sign-up/email', { body: { name: 'Sam'.repeat(999), email, password: 'sam-password-1' } })],
     ['sign-in with a wrong password', (email) => fresh(2).send('/sign-in/email', { body: { email, password: 'wrong-password-1' } })],
     ['forgot-password', (email) => askForReset(fresh(3), email)],
     ['resend-link', (email) => fresh(4).send('/send-verification-email', { body: { email, callbackURL: '/sign-in?verified=true' } })],

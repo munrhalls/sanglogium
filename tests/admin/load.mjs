@@ -28,7 +28,7 @@ const replaced = {
   'next/navigation': `export { notFound, redirect, permanentRedirect } from '${standins}'`,
   '@/features/auth/server': `export { getSignInFacts, getSession, requireSession, verifySession, isGoogleAuthEnabled, authRouteHandlers, updateUserName } from '${standins}'`,
   '@/platform/sanity/backendClient': `export { backendClient } from '${standins}'`,
-  '@/features/checkout/server': `export { buyers, confirmPayment, markEmailed, markSent, ordersById, orderStates, paidOrders, setShelf, shelf, undoSent } from '${standins}'`,
+  '@/features/checkout/server': `export { buyers, confirmPayment, markEmailed, markSent, ordersById, ordersForPayments, paidOrders, setShelf, shelf, undoSent } from '${standins}'`,
   '@/features/products/server': `export { readStockCounts } from '${standins}'`,
   resend: `export { Resend } from '${standins}'`,
   'next/cache': `export { revalidatePath } from '${standins}'`,

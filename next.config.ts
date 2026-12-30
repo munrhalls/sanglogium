@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 
-// Mends React's lost wake-up in the browser bundle; the reason is in the loader.
+// Mends two React faults in the browser bundle; the reasons are in the loader.
 const reactLoader = join(projectRoot, "scripts/react-lost-wakeup-loader.cjs");
 
 const nextConfig: NextConfig = {
@@ -45,12 +45,13 @@ const nextConfig: NextConfig = {
     // compute critical CSS, which forces Next to buffer the entire SSR/RSC
     // response before sending any bytes — this collapses any per-row Suspense
     // streaming into one final flush instead of letting rows stream to the
-    // client as they resolve. inlineCss (Next's native,
-    // stream-aware CSS inlining) covers the same "avoid a render-blocking CSS
-    // request" goal without buffering, so it stays on.
+    // client as they resolve.
+    // inlineCss is off on purpose. In Next 15.5 it repeats the stylesheet four
+    // times in every document and prefetch (97 KB inline plus 3 x 92 KB), and
+    // one cacheable CSS file costs less.
     optimizeCss: false,
-    inlineCss: true,
-    optimizePackageImports: ["@phosphor-icons/react"],
+    // next-sanity: keep its unused client components out of page JavaScript.
+    optimizePackageImports: ["@phosphor-icons/react", "next-sanity"],
     // Category pages render per request (they read searchParams), and the default dynamic
     // staleTime is 0 -- so browser Back/Forward never hits the client Router
     // Cache, always re-triggers loading.tsx's short skeleton, and the page's
@@ -102,9 +103,14 @@ const nextConfig: NextConfig = {
       },
       // 2. ADMIN: owner-only pages are never stored by any cache (Must come AFTER global)
       { source: "/manager/:path*", headers: [{ key: "Cache-Control", value: "private, no-store, max-age=0" }] },
+      // 2b. PERSONAL: what depends on who is signed in, or on a private link, is never stored by any cache (Must come AFTER global)
+      { source: "/(account|checkout|sign-in|sign-up|forgot-password|reset-password|verify-email)(.*)", headers: [{ key: "Cache-Control", value: "private, no-store, max-age=0" }] },
+      { source: "/api/(auth|account)(.*)", headers: [{ key: "Cache-Control", value: "private, no-store, max-age=0" }] },
+      // SEARCH PAGE: an outage or "too many searches" must not be shown again once it is over (Must come AFTER global)
+      { source: "/search", headers: [{ key: "Cache-Control", value: "private, no-cache" }] },
       // 3. DYNAMIC APIs: No-Store Safety (Must come AFTER global)
       {
-        source: "/api/(checkout|order|shipping|webhook)(.*)",
+        source: "/api/(checkout|order|search|shipping|webhook)(.*)",
         headers: [
           {
             key: "Cache-Control",

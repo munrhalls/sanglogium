@@ -1,6 +1,7 @@
 // Starts the account proofs with stand-ins at the shop's edges only:
-// the sign-in database driver, Sanity, the email service, Next's request and
-// navigation, and server-only. Everything between them is the shop's own code.
+// the sign-in database driver, Sanity, the email service, Next's request,
+// navigation and page cache, and server-only. Everything between them is the
+// shop's own code. The checkout is reduced to its real order store.
 // tools/alias-loader.mjs must be imported before this file.
 //
 // node --experimental-strip-types --import ./tools/alias-loader.mjs --import ./tests/account/load.mjs tests/account/<proof>.test.ts
@@ -16,7 +17,8 @@ Object.assign(process.env, {
   NODE_ENV: 'production',
   BETTER_AUTH_SECRET: 'account-proof-secret-not-real-0123456789abcdef',
   BETTER_AUTH_URL: 'https://shop.example',
-  NEXT_PUBLIC_BASE_URL: 'https://shop.example',
+  // The address the shop was built with. The live shop runs on another one, so nothing may depend on it.
+  NEXT_PUBLIC_BASE_URL: 'https://built-elsewhere.example',
   DATABASE_URL: 'http://sign-in-database.invalid',
   TURSO_AUTH_TOKEN: 'stand-in',
   NEXT_PUBLIC_SANITY_PROJECT_ID: 'standin',
@@ -43,6 +45,8 @@ const SWAPS = {
   '@/platform/email/send': 'email.mjs',
   'next/link': 'link.mjs',
   'next/link.js': 'link.mjs',
+  'next/cache': 'cache.mjs',
+  '@/features/checkout/server': 'checkout.mjs',
 }
 const AUTH_FILE = path.join(repoRoot, 'features/auth/adapters/better-auth/auth.ts')
 

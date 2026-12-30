@@ -6,10 +6,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import type { AutocompleteProduct } from "@/features/product-search/core/types/searchTypes";
 import { addRecentSearch } from "./recentSearches";
 import { productHref, searchHref } from "@/features/product-search/url/searchLinks";
+import { MIN_QUERY_LENGTH, isTooShort } from "@/features/product-search/core/rules/searchText";
 import { buildSuggestionEntries } from "@/features/product-search/core/rules/suggestionEntries";
 import type { SuggestionEntry } from "@/features/product-search/core/rules/suggestionEntries";
 
-export const MIN_QUERY_LENGTH = 2;
 const DEBOUNCE_MS = 150;
 const CACHE_MAX = 30;
 
@@ -31,14 +31,15 @@ interface KeyDownOptions {
  * (products, then the trailing "see all results" option) and navigation.
  *
  * It owns no DOM and no refs. Surfaces own focus, blur and visibility.
- * The suggestion fetcher is injected by the caller; the shell's SearchField passes fetchSearchSuggestionsAction.
+ * The suggestion fetcher is injected by the caller; the shell's SearchField passes fetchSearchSuggestions. It rejects
+ * when there is no answer to show, and a rejected answer is never cached.
  */
 export function useSearchController({
   isSheetOpen,
   fetchSuggestions,
 }: {
   isSheetOpen: boolean;
-  fetchSuggestions: (query: string) => Promise<AutocompleteProduct[]>;
+  fetchSuggestions: (query: string, signal: AbortSignal) => Promise<AutocompleteProduct[]>;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -54,9 +55,11 @@ export function useSearchController({
   const [hasError, setHasError] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const cacheRef = useRef(new Map<string, AutocompleteProduct[]>());
+  // True from the first typed letter until that text is searched, left or reset.
+  const isTypingRef = useRef(false);
 
   const trimmed = query.trim();
-  const showSuggestions = isEditing && trimmed.length >= MIN_QUERY_LENGTH;
+  const showSuggestions = isEditing && !isTooShort(trimmed);
   // Category / brand entries (derived from the products), then every product,
   // then the trailing "see all results" option, in that order.
   const entries = useMemo(
@@ -65,15 +68,16 @@ export function useSearchController({
   );
   const optionCount = showSuggestions ? entries.length + results.length + 1 : 0;
 
-  // Keep the text in sync with the URL when it changes externally.
+  // Keep the text in sync with the URL when it changes externally, unless the shopper is already typing the next search.
   useEffect(() => {
+    if (isTypingRef.current) return;
     setQueryState(urlQuery);
     setIsEditing(false);
     setActiveIndex(-1);
   }, [urlQuery]);
 
   useEffect(() => {
-    if (!isEditing || trimmed.length < MIN_QUERY_LENGTH) {
+    if (!isEditing || isTooShort(trimmed)) {
       setResults([]);
       setIsFetching(false);
       setHasError(false);
@@ -93,12 +97,12 @@ export function useSearchController({
 
     setIsFetching(true);
     setHasError(false);
-    let cancelled = false;
+    const request = new AbortController();
 
     const timer = setTimeout(async () => {
       try {
-        const next = await fetchSuggestions(trimmed);
-        if (cancelled) return;
+        const next = await fetchSuggestions(trimmed, request.signal);
+        if (request.signal.aborted) return;
         const cache = cacheRef.current;
         cache.set(key, next);
         if (cache.size > CACHE_MAX) {
@@ -109,35 +113,41 @@ export function useSearchController({
         setIsFetching(false);
         setActiveIndex(-1);
       } catch {
-        if (cancelled) return;
+        if (request.signal.aborted) return;
         setResults([]);
         setIsFetching(false);
         setHasError(true);
+        setActiveIndex(-1);
       }
     }, DEBOUNCE_MS);
 
     return () => {
-      cancelled = true;
       clearTimeout(timer);
+      request.abort();
     };
   }, [trimmed, isEditing, fetchSuggestions]);
 
-  const setQuery = useCallback((value: string) => {
-    setQueryState(value);
-    setIsEditing(true);
+  const setEditing = useCallback((editing: boolean) => {
+    if (!editing) isTypingRef.current = false;
+    setIsEditing(editing);
   }, []);
 
-  const clear = useCallback(() => {
-    setQueryState("");
+  /** The shopper changed the text. The highlight belonged to the old text, so Enter now searches the new one. */
+  const setQuery = useCallback((value: string) => {
+    isTypingRef.current = true;
+    setQueryState(value);
     setIsEditing(true);
+    setActiveIndex(-1);
   }, []);
+
+  const clear = useCallback(() => setQuery(""), [setQuery]);
 
   /** Discard edits and show the URL's query again (used when the sheet closes). */
   const reset = useCallback(() => {
     setQueryState(urlQuery);
-    setIsEditing(false);
+    setEditing(false);
     setActiveIndex(-1);
-  }, [urlQuery]);
+  }, [urlQuery, setEditing]);
 
   // While the sheet is open the history entry it pushed must be replaced, not
   // stacked on: otherwise Back from the destination would re-open the sheet.
@@ -152,29 +162,30 @@ export function useSearchController({
   const submit = useCallback(
     (term?: string): boolean => {
       const value = (term ?? query).trim();
+      // Not isTooShort: words in another script, or "c#", open the page that says what search reads.
       if (value.length < MIN_QUERY_LENGTH) return false;
       addRecentSearch(value);
-      setIsEditing(false);
+      setEditing(false);
       go(searchHref(value));
       return true;
     },
-    [query, go]
+    [query, go, setEditing]
   );
 
   const openProduct = useCallback(
     (product: AutocompleteProduct) => {
-      setIsEditing(false);
+      setEditing(false);
       go(productHref(product.slug.current));
     },
-    [go]
+    [go, setEditing]
   );
 
   const openEntry = useCallback(
     (entry: SuggestionEntry) => {
-      setIsEditing(false);
+      setEditing(false);
       go(entry.href);
     },
-    [go]
+    [go, setEditing]
   );
 
   const optionId = useCallback((index: number) => `${idBase}-option-${index}`, [idBase]);
@@ -184,7 +195,7 @@ export function useSearchController({
       switch (e.key) {
         case "ArrowDown":
         case "ArrowUp": {
-          if (trimmed.length < MIN_QUERY_LENGTH) return;
+          if (isTooShort(trimmed)) return;
           e.preventDefault();
           if (!options.isOpen) {
             setIsEditing(true);
@@ -235,7 +246,7 @@ export function useSearchController({
     query,
     trimmed,
     setQuery,
-    setEditing: setIsEditing,
+    setEditing,
     clear,
     reset,
     results,
@@ -246,7 +257,6 @@ export function useSearchController({
     showSuggestions,
     optionCount,
     activeIndex,
-    setActiveIndex,
     optionId,
     statusMessage,
     handleKeyDown,

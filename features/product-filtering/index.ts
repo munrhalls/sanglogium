@@ -5,6 +5,7 @@ export { FilterPanel } from './ui/FilterPanel';
 export { FilterSheet } from './ui/FilterSheet';
 export { ActiveFilters } from './ui/ActiveFilters';
 export { SortControl } from './ui/SortControl';
+export { useAddress } from './state/useAddress';
 export { scopeOf } from './core/rules/scopeOf';
 export type { FilterPanelData, FilterPanelResult } from './core/types/filterPanel';
 export type { Narrowing } from './core/types/narrowing';

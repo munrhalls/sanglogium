@@ -11,7 +11,7 @@ import {
   markEmailed,
   markSent,
   ordersById,
-  orderStates,
+  ordersForPayments,
   paidOrders,
   setShelf as setCheckoutShelf,
   shelf,
@@ -30,7 +30,7 @@ import { findOrders as findOrdersQuery } from "./queries/findOrders";
 import { getPaymentsWithoutOrder as getPaymentsWithoutOrderQuery } from "./queries/getPaymentsWithoutOrder";
 import { getStock as getStockQuery } from "./queries/getStock";
 
-const ledgers: AdminLedgers = { listSucceededPayments, findOrderedPaymentIds, orderStates, confirmPayment };
+const ledgers: AdminLedgers = { listSucceededPayments, findOrderedPaymentIds, ordersForPayments, confirmPayment };
 const orderBook: OrderBook = { buyers, ordersById, markSent, markEmailed, emailBuyer: orderSentEmail };
 const stockBook: StockBook = { products: readStockCounts, shelf };
 
