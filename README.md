@@ -16,6 +16,8 @@ owner's panel. A portfolio project, designed, built and maintained solo over 18+
 3. **Read the hard part.** Start with the [checkout design](docs/features/checkout/README.md) and its
    [20 proofs](docs/features/checkout/proofs.md).
 
+**[Trace one interrupted purchase](https://github.com/munrhalls/sanglogium/blob/8a77c39bede8ce16865467d901be5e4899ffadbc/tests/checkout/wiring.test.ts#L563-L620)** — Saving the checkout session fails. The buyer retries and the server processes the payment result twice. The receipt and the owner’s order agree on PLN 282.10. The ledger has one charge and stock falls from 41 to 40. This automated example uses libSQL with simulated services.
+
 ![The owner's panel: orders to send, with address, items and a field for the tracking number](docs/features/admin/orders.png)
 
 ## The checkout: one order, one charge, no unit sold twice

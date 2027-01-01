@@ -47,7 +47,6 @@ There is no shared homepage product card. Each section has its own:
 
 Page tree is Server Components by default. Client islands:
 
-- `HeroQualityBar.tsx` (child of Hero)
 - The carousel primitives (`platform/design/ui/carousel/Carousel*.tsx`)
 - Leaf controls inside cards: `BasketControls.tsx`, `WishlistButton.tsx`
 
