@@ -8,7 +8,7 @@ import type {
 import { releaseOrder } from "@/features/checkout/commands/releaseOrder";
 import { stopPayment } from "@/features/checkout/commands/stopPayment";
 import { syncOrder } from "@/features/checkout/commands/syncOrder";
-import { matchesOrder } from "@/features/checkout/core/rules/paymentMatch";
+import { paysFor } from "@/features/checkout/core/rules/paymentMatch";
 
 // The buyer reads only "try again", so the reason is kept in the log.
 const bankFault = (step: string, orderId: string) => (error: unknown) => {
@@ -36,7 +36,7 @@ export async function pay(
     if (open && open.state === "awaiting_payment" && open.idemKey === input.idemKey && open.stripePi) {
       const pi = open.stripePi;
       const payment = await ports.bank.readPayment(pi).catch(bankFault("read", open.id));
-      if (!payment || !matchesOrder(payment, open) || payment.currency !== "pln" || payment.amount !== open.totalGrosz) {
+      if (!payment || !paysFor(payment, open)) {
         return { ok: false, reason: "bank_unavailable" };
       }
       if (payment.status === "succeeded") {
@@ -149,7 +149,7 @@ export async function pay(
       await ports.store.markExpired(order.id, now, null);
       return { ok: false, reason: "bank_unavailable" };
     }
-    if (!payment.id?.trim() || !matchesOrder(payment, order) || payment.currency !== "pln" || payment.amount !== order.totalGrosz) {
+    if (!payment.id?.trim() || !paysFor(payment, order)) {
       return { ok: false, reason: "bank_unavailable" };
     }
     if (!(await ports.store.attachPi(order.id, payment.id))) {
@@ -160,7 +160,7 @@ export async function pay(
   } else {
     const payment = await ports.bank.readPayment(order.stripePi).catch(bankFault("read", order.id));
     if (!payment) return { ok: false, reason: "bank_unavailable" };
-    const sameOrder = input.sessionOrderId === order.id && matchesOrder(payment, order) && payment.currency === "pln" && payment.amount === order.totalGrosz;
+    const sameOrder = input.sessionOrderId === order.id && paysFor(payment, order);
     if (payment.status === "processing") return { ok: false, reason: "processing", ...(sameOrder && { paymentId: order.stripePi }) };
     if (payment.status === "succeeded") {
       if (!(await syncOrder(ports, order.stripePi))) return { ok: false, reason: "bank_unavailable" };
@@ -171,7 +171,7 @@ export async function pay(
       return { ok: false, reason: "bank_unavailable" };
     }
     if (payment.status === "requires_capture") return { ok: false, reason: "processing", ...(sameOrder && { paymentId: order.stripePi }) };
-    if (!matchesOrder(payment, order) || payment.currency !== "pln" || payment.amount !== order.totalGrosz) {
+    if (!paysFor(payment, order)) {
       return { ok: false, reason: "bank_unavailable" };
     }
     secret = payment.clientSecret;
