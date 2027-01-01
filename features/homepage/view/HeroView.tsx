@@ -2,7 +2,7 @@ import { getImageProps } from 'next/image';
 import Link from "next/link";
 import { cn } from "@/platform/utils/tailwind";
 import { HeroData, SanityImage } from "@/features/homepage/core/types/heroTypes";
-import { HeroQualityBar } from "@/features/homepage/ui/HeroQualityBar";
+import { ProjectCredit } from "@/features/homepage/ui/ProjectCredit";
 
 interface HeroProps {
   heroData: HeroData | null;
@@ -56,10 +56,9 @@ export default async function HeroView({ heroData }: HeroProps) {
 
   return (
     <section
-      className={cn("relative w-full overflow-hidden", "bg-black text-white",
-        "h-[calc(100dvh-var(--mobile-header-h)-var(--mobile-menu-h))]",
-        "lg:h-[calc(100dvh-var(--desktop-header-h)-var(--desktop-catalogue-nav-h))]",
-        "min-h-[80vh]"
+      className={cn("relative flex w-full flex-col overflow-hidden", "bg-black text-white",
+        "min-h-[calc(100dvh-var(--mobile-header-h)-var(--mobile-menu-h))]",
+        "lg:min-h-[calc(100dvh-var(--desktop-header-h)-var(--desktop-catalogue-nav-h))]",
       )}
     >
         <div className="absolute inset-0 z-0">
@@ -83,7 +82,7 @@ export default async function HeroView({ heroData }: HeroProps) {
 
         <div
           className={cn(
-            "relative z-10 h-full w-full",
+            "relative z-10 w-full flex-1 py-6",
             "px-[clamp(1.5rem,5vw,8rem)] max-lg:landscape:px-6",
             "flex flex-col justify-center lg:justify-start lg-touch:items-start lg-desktop:items-start",
             "gap-6 lg:pt-[22vh]"
@@ -116,7 +115,7 @@ export default async function HeroView({ heroData }: HeroProps) {
             </Link>
           </div>
         </div>
-      <HeroQualityBar />
+      <ProjectCredit />
     </section>
   );
 }

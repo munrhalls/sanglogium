@@ -6,9 +6,21 @@ export default function OrderNextSteps({ testMode }: { testMode: boolean }) {
       <div className="card-base">
         <h3 className="type-overline mb-4">What happens next</h3>
         <p className="type-body">
-          {testMode
-            ? 'The demo is complete. This test order won’t be shipped.'
-            : 'Your payment is received. Your order will be packed and sent to the address shown.'}
+          {testMode ? (
+            <>
+              This test order won’t be shipped. Curious what happens if checkout is interrupted?{' '}
+              <a
+                href="https://github.com/munrhalls/sanglogium/blob/8a77c39bede8ce16865467d901be5e4899ffadbc/tests/checkout/wiring.test.ts#L563-L620"
+                rel="noreferrer"
+                className="underline underline-offset-4"
+              >
+                See how a retry keeps one order and one charge
+              </a>
+              {' '}(example on GitHub).
+            </>
+          ) : (
+            'Your payment is received. Your order will be packed and sent to the address shown.'
+          )}
         </p>
       </div>
 
