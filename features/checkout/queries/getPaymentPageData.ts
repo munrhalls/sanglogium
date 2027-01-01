@@ -1,4 +1,4 @@
-import { validShippingCost } from "@/features/checkout/core/rules/shippingRate";
+import { savedQuote } from "@/features/checkout/core/rules/shippingRate";
 import { checkoutKey } from "@/features/checkout/core/rules/checkoutKey";
 import "server-only";
 import { redirect } from "next/navigation";
@@ -58,7 +58,8 @@ export async function getPaymentPageData(ports: {
   }
 
   // No quote, or a quote for other goods.
-  if (!session.shippingCode?.trim() || !validShippingCost(session.shippingCost) || session.shippingFor !== goodsOf(session.basket)) {
+  const quote = savedQuote(session, session.basket);
+  if (!quote) {
     redirect("/checkout/shipping");
   }
 
@@ -95,7 +96,7 @@ export async function getPaymentPageData(ports: {
   }
 
   const items = buildPaymentLineItems(basket, sanityProducts);
-  const { subtotal, grandTotal, vatAmount } = computePaymentTotals(items, session.shippingCost);
+  const { subtotal, grandTotal, vatAmount } = computePaymentTotals(items, quote.grosz);
 
   if (grandTotal < 1) {
     redirect("/basket?error=invalid_total");
@@ -115,7 +116,7 @@ export async function getPaymentPageData(ports: {
     }
     exact += line
   }
-  exact += session.shippingCost
+  exact += quote.grosz
   if (!Number.isSafeInteger(exact) || exact < 1 || grandTotal !== exact) {
     redirect('/basket?error=invalid_total')
   }
@@ -136,7 +137,7 @@ export async function getPaymentPageData(ports: {
     subtotal,
     grandTotal,
     vatAmount,
-    shippingCost: session.shippingCost,
+    shippingCost: quote.grosz,
     shippingEstimatedDays: session.shippingEstimatedDays,
     shippingLabel,
     address,
