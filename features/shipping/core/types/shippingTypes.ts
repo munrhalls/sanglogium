@@ -1,14 +1,13 @@
+// One unit as the shop stores it: sides in cm, weight in grams.
+export type Parcel = { length: number; width: number; height: number; weight: number };
+
+// One box as the carrier quotes it: sides in cm, weight in kg.
+export type ShippingBox = { length: number; width: number; height: number; weight: number };
+
 export type ShippingRatesInput = {
-  fromCountry: string;
-  fromZip: string;
   toCountry: string;
   toZip: string;
-  packages: Array<{
-    width: number;
-    height: number;
-    length: number;
-    weight: number;
-  }>;
+  packages: ShippingBox[];
 };
 
 export type ShippingOption = {

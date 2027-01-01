@@ -6,7 +6,7 @@ If a fact here contradicts the code, the code wins — re-verify after any large
 
 ## Entry point
 
-`app/(store)/page.tsx` — Server Component, `revalidate = 3600` (ISR). Fetches data, then renders. Sections receive data as props — no section fetches its own Sanity data.
+`app/(store)/(home)/page.tsx` — Server Component, `revalidate = 3600` (ISR). Fetches data, then renders. Sections receive data as props — no section fetches its own Sanity data.
 
 ## Data fetching — two calls in `page.tsx`
 
@@ -47,7 +47,6 @@ There is no shared homepage product card. Each section has its own:
 
 Page tree is Server Components by default. Client islands:
 
-- `HeroQualityBar.tsx` (child of Hero)
 - The carousel primitives (`platform/design/ui/carousel/Carousel*.tsx`)
 - Leaf controls inside cards: `BasketControls.tsx`, `WishlistButton.tsx`
 

@@ -1,26 +1,101 @@
 [Next: Cart](../basket/README.md)
-# Checkout system
-Checkout flow over address, shipping, payment and success pages that keeps its state in a cookie session, takes payment through Stripe and writes the order to Sanity.
+# Checkout
 
-## Architecture
+[![Checkout proof](https://github.com/munrhalls/sanglogium/actions/workflows/checkout-proof.yml/badge.svg?branch=main)](https://github.com/munrhalls/sanglogium/actions/workflows/checkout-proof.yml)
+
+Turns a basket into one paid order, charged once, for the exact total the buyer saw. It never sells a unit twice, even when a
+request repeats, a message is lost or a server stops halfway. Built with Next.js, Stripe and Turso (libSQL). Stripe runs in test mode.
+
+## Five promises
+
+| Promise | What enforces it | Proof |
+|---|---|---|
+| A unit is never sold twice | The database refuses stock below zero, in the same write that saves the order | [20 buyers, 1 unit, 1 sale](../../../tests/checkout/race.test.ts) |
+| A buyer is never charged twice for an order | One order has one Stripe payment; a repeated Pay gets the same one | [Retries](../../../tests/checkout/pay.test.ts) |
+| The charge is the total the buyer saw | The server computes it from its own prices and refuses a difference of 0.01 zł | [Totals](../../../tests/checkout/pay.test.ts) |
+| Only Stripe can say "paid" | The browser and the webhook are never believed; each only makes the server ask Stripe | [Payment truth](../../../tests/checkout/sync.test.ts) |
+| Units return only when payment is impossible | The payment is canceled at Stripe first; no answer means the units stay held | [Release](../../../tests/checkout/release.test.ts) |
+
+## One purchase
+
 ```mermaid
-flowchart LR
-  A[Basket] --> B[Address and shipping]
-  B --> C[Payment page]
-  C --> D[Stripe]
-  D -->|browser return| E[Order and stock]
-  D -->|signed webhook| E
+sequenceDiagram
+  participant B as Buyer
+  participant S as Shop server
+  participant D as Database
+  participant P as Stripe
+  B->>S: Pay, with the total on screen
+  S->>D: Save the order and hold its units, in one write
+  S->>P: Create one payment for that total
+  S-->>B: Ready for the card
+  B->>P: Card details, straight to Stripe
+  P->>S: Signed message: something changed
+  S->>P: What is the payment now?
+  P-->>S: Succeeded
+  S->>D: Mark paid and record the charge, in one write
 ```
 
-## How it works
-- Pages `app/checkout/{address,shipping,payment,success}/page.tsx`; `app/checkout/page.tsx` redirects to `/checkout/address`.
-- State lives in the iron-session cookie `checkout_session` (httpOnly, 1 hour) in `features/checkout/adapters/iron-session/checkoutSession.ts`; it throws if `SESSION_SECRET` is unset.
-- `features/checkout/actions/saveAddressAction.ts` saves the address only when `checkAddress` returns `ACCEPT` and clears the saved shipping choice; `saveShippingAction.ts` saves the shipping choice.
-- `features/checkout/commands/createPaymentIntent.ts` recomputes the total from Sanity unit prices, the session quantities and the session shipping cost, then creates or updates the Stripe intent (currency `pln`, `features/checkout/adapters/stripe/client.ts`). The client total is range-checked and then ignored.
-- Two paths place the order: `features/checkout/commands/handlePaymentReturn.ts` (browser return to `/api/checkout/return`; it asks Stripe for the status and the payment id must match the session) and `features/checkout/commands/handlePaymentWebhook.ts` (`/api/webhooks/stripe`, signature checked, 500 on order failure).
-- `features/order/adapters/sanity/createOrderFromPayment.ts` skips an existing order, then creates `order_<paymentIntentId>` and decrements stock in one Sanity transaction; `features/checkout/commands/placeOrderFromPayment.ts` then sends the confirmation email.
+## An order has three states
 
-## Proofs
-- [proof-book.md](proof-book.md) lists what can go wrong with money, goods and failures, and answers each with a proof line, or with "cannot happen" or "out of scope" and the reason. Known open holes are listed there too.
-- Run all of it with `npm run proof:checkout`. Exit 0 means every line passed, 1 means the shop failed a line, 2 means the proof itself broke. CI runs it on every pull request and every push to main.
-- The other files in `tests/checkout/` each prove one customer-visible sentence (wording, dates, phone, redirects). Run one with `node --experimental-strip-types tests/checkout/<name>.test.ts`.
+```mermaid
+stateDiagram-v2
+  direction LR
+  state "awaiting payment" as A
+  [*] --> A: units held
+  A --> paid: Stripe says it succeeded
+  A --> expired: payment can no longer happen
+```
+
+A state never moves back; the database refuses it. An expired order returns its units and erases the buyer's details.
+
+## When something fails
+
+| Failure | Result |
+|---|---|
+| The buyer double-clicks Pay | One order, one payment |
+| Stripe's message is lost, repeated or late | A retry or the daily check reads Stripe and records the payment once |
+| The server stops after holding units | The retry continues the same order, or the units are released |
+| The database loses an order | The daily check rebuilds paid orders of the last 30 days from Stripe |
+| Stripe does not answer about a payment | Unknown is not failed: the units stay held |
+
+[All failures and attacks considered](design.md#8-when-something-fails)
+
+## How the code is arranged
+
+```mermaid
+flowchart LR
+  R[Pages and routes] --> C[Commands<br/>pay, release, sync]
+  C --> U[Rules<br/>totals, matching, addresses]
+  C --> I[Ports<br/>what the commands need]
+  A[Adapters<br/>Stripe, Turso, Sanity] -.->|implement| I
+```
+
+Arrows show who depends on whom. Commands and rules import no vendor code, so the proofs run the real commands with a stand-in for Stripe.
+[`server.ts`](../../../features/checkout/server.ts) connects the real adapters.
+
+| To read | Open |
+|---|---|
+| What happens on Pay | [`commands/pay.ts`](../../../features/checkout/commands/pay.ts) |
+| How a payment is stopped safely | [`commands/stopPayment.ts`](../../../features/checkout/commands/stopPayment.ts) |
+| What the database itself refuses | [`adapters/turso/schema.sql`](../../../features/checkout/adapters/turso/schema.sql) |
+
+## Check it yourself
+
+With Node 22, no accounts or keys:
+
+```bash
+npm ci --legacy-peer-deps
+npm run proof:checkout
+```
+
+The proofs use the real schema on a real libSQL database. Stripe, the robot check, product prices and the clock are stand-ins.
+
+**Not covered by the proofs:** Stripe's live service, how the pages look, and provider settings. Known limits, such as a patient attacker
+with many addresses holding stock for 15 minutes at a time, are listed in the [design](design.md#10-limits-that-remain).
+
+## Go deeper
+
+- [Design](design.md): requirements, data, flows, failures and limits
+- [Proofs](proofs.md): 20 yes/no questions, and why each answer can be trusted
+- [Audit](audit.md): the attacks tried on it, and what fixed them
+- [Setup and reference](setup.md): keys, routes and configuration

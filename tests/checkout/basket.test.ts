@@ -1,6 +1,9 @@
+import { checkoutKey } from '@/features/checkout/core/rules/checkoutKey'
+import { finishCheckoutAction } from '@/features/checkout/actions/finishCheckoutAction'
 // The basket the rate was for.
 //
-// One question. A shipping price stays only for the goods it was offered for.
+// A delayed receipt clears only the purchased basket in both memory and storage.
+// A shipping price stays only for the goods it was offered for.
 // The parcel is the sum of quantities of each product. The same goods, in any
 // line order, or split across lines, are the same parcel. A different quantity
 // or a different product is a different parcel, and the old price is then gone.
@@ -19,6 +22,7 @@
 // node --experimental-strip-types --import ./tools/alias-loader.mjs --import ./tests/checkout/load.mjs --import ./tests/checkout/save-load.mjs tests/checkout/basket.test.ts
 
 import { initCheckoutSessionAction } from '@/features/checkout/actions/initCheckoutSessionAction'
+import { finishOpenCheckout, idemKeyFor } from '@/features/checkout/state/idemKey'
 import { beginSession } from './save-stand.mjs'
 
 const ONE = [{ productId: 'a', quantity: 1 }]
@@ -35,7 +39,7 @@ const SHIPPING = {
   shippingMethodName: 'Locker',
   shippingCarrier: 'InPost',
   shippingEstimatedDays: 2,
-  shippingOffers: [{ rateId: 'inpost', priceInCents: 1550 }],
+  shippingFor: 'a:1',
 }
 
 function proofBroken(message) {
@@ -90,10 +94,7 @@ function shippingKept(row) {
     && row.shippingMethodName === 'Locker'
     && row.shippingCarrier === 'InPost'
     && row.shippingEstimatedDays === 2
-    && Array.isArray(row.shippingOffers)
-    && row.shippingOffers.length === 1
-    && row.shippingOffers[0].rateId === 'inpost'
-    && row.shippingOffers[0].priceInCents === 1550
+    && row.shippingFor === 'a:1'
 }
 
 function shippingCleared(row) {
@@ -102,7 +103,7 @@ function shippingCleared(row) {
     && row.shippingMethodName === undefined
     && row.shippingCarrier === undefined
     && row.shippingEstimatedDays === undefined
-    && row.shippingOffers === undefined
+    && row.shippingFor === undefined
 }
 
 function basketIs(row, items) {
@@ -111,7 +112,7 @@ function basketIs(row, items) {
 
 async function start(from, items) {
   const row = beginSession({ ...SHIPPING, basket: from })
-  const result = await ask(() => initCheckoutSessionAction(items, 'sess_init'))
+  const result = await ask(() => initCheckoutSessionAction(items))
   return { row, result }
 }
 
@@ -142,10 +143,147 @@ async function drop(from, items) {
   return null
 }
 
+let stored
+const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true,
+  value: {
+    getItem: () => stored ?? null,
+    setItem: (_, value) => { stored = value },
+  },
+})
+const { default: basket } = await import('@/features/basket/state/basketStore')
+
+function receipt(paid, current, saved, shouldClear) {
+  return () => {
+    basket.setState({ items: current })
+    stored = JSON.stringify({ state: { items: saved }, version: 0 })
+    basket.getState().clearIfPurchased(paid)
+    const actual = [basket.getState().items, JSON.parse(stored).state.items]
+    const expected = shouldClear ? [[], []] : [current, saved]
+    return JSON.stringify(actual) === JSON.stringify(expected) ? null : `got ${JSON.stringify(actual)}`
+  }
+}
+
+async function retryKeys(receiptId, replace = false) {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+  const storage = {
+    getItem(name) { return this[name] ?? null },
+    setItem(name, value) { this[name] = value },
+    removeItem(name) { delete this[name] },
+  }
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: storage })
+  try {
+    const before = idemKeyFor('basket')
+    const unrelated = idemKeyFor('other-basket')
+    const row = beginSession({ orderId: 'current', completedOrderId: 'previous', orderTotal: 6499, orderIdemKey: before })
+    row.orderRequestKey = await checkoutKey(row, row.orderTotal)
+    storage.setItem('checkout-idem:' + row.orderRequestKey, before)
+    const request = row.orderRequestKey
+    const finishing = finishOpenCheckout(receiptId)
+    if (replace) storage.setItem('checkout-idem:' + request, 'replacement')
+    const later = idemKeyFor('later')
+    const done = await finishing
+    if (done !== (receiptId === 'current')) return 'finished the wrong order'
+    if (idemKeyFor('later') !== later) return 'lost the key created during confirmation'
+    if (idemKeyFor('other-basket') !== unrelated) return 'lost another open purchase'
+    if (replace && idemKeyFor(request) !== 'replacement') return 'removed a replacement key'
+    if ((idemKeyFor(request) === before) === done) return 'unexpected retry key after receipt'
+    return null
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'sessionStorage', original)
+    else Reflect.deleteProperty(globalThis, 'sessionStorage')
+  }
+}
+
+async function finishSession(change, expected) {
+  const row = beginSession({ ...SHIPPING, basket: ONE, orderId: 'paid', orderTotal: 6499 })
+  row.orderRequestKey = await checkoutKey(row, row.orderTotal)
+  Object.assign(row, change)
+  await finishCheckoutAction('paid')
+  if (row.orderId || row.completedOrderId !== 'paid') return 'order was not retired'
+  return basketIs(row, expected) ? null : 'wrong session basket after receipt'
+}
+
 const groups = [
+  {
+    question: 'Only the open receipt resets payment retries.',
+    cases: [
+      ['Replaying a lost receipt response never clears a later basket', async () => {
+        const row = beginSession({ basket: ONE, orderId: 'paid', orderIdemKey: 'key', orderTotal: 6499 })
+        row.orderRequestKey = await checkoutKey(row, 6499)
+        const first = await finishCheckoutAction('paid')
+        row.basket = BOTH
+        const again = await finishCheckoutAction('paid')
+        return first.clearBasket && again.idemKey === 'key' && !again.clearBasket && basketIs(row, BOTH)
+          ? null : 'unsafe receipt replay'
+      }],
+      ['Blocked or discarded storage cannot issue an unrecoverable payment key', () => {
+        const original = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+        try {
+          Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, get() { throw new Error('blocked') } })
+          if (idemKeyFor('blocked') !== null) return 'issued a key with storage blocked'
+          const discarded = { getItem: () => null, setItem: () => {} }
+          Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: discarded })
+          return idemKeyFor('discarded') === null ? null : 'issued a key that was not saved'
+        } finally {
+          if (original) Object.defineProperty(globalThis, 'sessionStorage', original)
+          else Reflect.deleteProperty(globalThis, 'sessionStorage')
+        }
+      }],
+      ['A different purchase keeps its key even for the same basket', () => retryKeys('current', true)],
+      ['Reopening an old receipt preserves the current retry key', () => retryKeys('previous')],
+      ['Finishing the current order allows a repeat purchase and keeps newer keys', () => retryKeys('current')],
+      ['Finishing moves the saved bank payment ID to the completed order and clears the open one', async () => {
+        const row = beginSession({ basket: ONE, orderId: 'paid', orderPaymentId: 'pi_paid', orderTotal: 6499 })
+        row.orderRequestKey = await checkoutKey(row, 6499)
+        await finishCheckoutAction('paid')
+        return row.completedPaymentId === 'pi_paid' && row.orderPaymentId === undefined ? null : 'payment ID not moved'
+      }],
+      ['Finishing without a saved bank ID drops an older completed payment ID', async () => {
+        const row = beginSession({ basket: ONE, orderId: 'paid', completedOrderId: 'old', completedPaymentId: 'pi_old', orderTotal: 6499 })
+        row.orderRequestKey = await checkoutKey(row, 6499)
+        await finishCheckoutAction('paid')
+        return row.completedPaymentId === undefined ? null : 'stale payment ID kept'
+      }],
+      ['Finishing moves the approved total to the completed order and clears the open one', async () => {
+        const row = beginSession({ basket: ONE, orderId: 'paid', orderTotal: 6499 })
+        row.orderRequestKey = await checkoutKey(row, 6499)
+        await finishCheckoutAction('paid')
+        return row.completedOrderTotal === 6499 && row.orderTotal === undefined ? null : 'approved total not moved'
+      }],
+      ['Finishing without a saved total replaces an older completed total', async () => {
+        const row = beginSession({ basket: ONE, orderId: 'paid', completedOrderId: 'old', completedOrderTotal: 100 })
+        row.orderRequestKey = await checkoutKey(row, 6499)
+        await finishCheckoutAction('paid')
+        return row.completedOrderTotal === undefined ? null : 'stale total kept'
+      }],
+    ],
+  },
+  {
+    question: 'A paid receipt clears only the basket it bought.',
+    cases: [
+      ['The matching session basket clears', () => finishSession({}, [])],
+      ['A different session basket survives a delayed receipt', () => finishSession({ basket: BOTH }, BOTH)],
+      ['Changing the delivery address preserves the session basket', () => finishSession({ address: { city: 'Warsaw' } }, ONE)],
+      ['The purchased items clear even in a different order', receipt(BOTH, SWAPPED, SWAPPED, true)],
+      ['Split quantities clear together', receipt(SPLIT, TWO, TWO, true)],
+      ['An added item stays', receipt(ONE, BOTH, BOTH, false)],
+      ['An increased quantity stays', receipt(ONE, TWO, TWO, false)],
+      ['A different product stays', receipt(ONE, OTHER, OTHER, false)],
+      ['Another tab added an item while payment finished', receipt(ONE, ONE, BOTH, false)],
+      ['An edit in memory also prevents clearing', receipt(ONE, TWO, ONE, false)],
+    ],
+  },
   {
     question: 'A shipping price stays only for the goods it was offered for.',
     cases: [
+      ['Six units across two lines are refused before saving', async () => {
+        const { row, result } = await start(ONE, BOTH.map(item => ({ ...item, quantity: 3 })))
+        return result.kind === 'go' && result.url === '/basket?error=excessive_quantity' && basketIs(row, ONE)
+          ? null : 'oversize checkout changed the session'
+      }],
+      ['Five units are allowed', () => drop(ONE, [{ productId: 'a', quantity: 5 }])],
       ['The same goods keep the price', () => stay(ONE, ONE)],
       ['The same goods in another order keep the price', () => stay(BOTH, SWAPPED)],
       ['The same goods split across lines keep the price', () => stay(TWO, SPLIT)],
@@ -208,7 +346,10 @@ async function main() {
   return 0
 }
 
-main().then(
+main().finally(() => {
+  if (originalStorage) Object.defineProperty(globalThis, 'localStorage', originalStorage)
+  else Reflect.deleteProperty(globalThis, 'localStorage')
+}).then(
   (code) => process.exit(code),
   (error) => {
     console.error(error)

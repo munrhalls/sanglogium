@@ -11,7 +11,7 @@ interface WishlistPageViewProps {
 export default function WishlistView({ products }: WishlistPageViewProps) {
   return (
     <div className="mx-auto w-full max-w-catalogue px-4 md:px-8 py-6">
-      <h1 className="mb-4 text-2xl font-bold">My Wishlist</h1>
+      <h1 className="type-section-hed mb-4">My Wishlist</h1>
 
       {products.length === 0 ? (
         <p className="type-body text-secondary">Your wishlist is empty.</p>
@@ -27,7 +27,7 @@ export default function WishlistView({ products }: WishlistPageViewProps) {
         />
       )}
 
-      <Link href="/products" className="mt-4 inline-block text-blue-600 underline">
+      <Link href="/products" className="mt-4 inline-block text-text-accent underline hover:text-text-primary">
         Continue shopping
       </Link>
     </div>

@@ -10,14 +10,19 @@ export const metadata: Metadata = {
   title,
   description,
   alternates: { canonical: url },
-  openGraph: { title, description, url, type: "website" },
+  openGraph: { title, description, url, type: "website", images: ["/images/share.jpg"] },
 };
 
 const faqs: { question: string; answer: string }[] = [
   {
+    question: "Is this a real shop?",
+    answer:
+      "No. Sang Logium is a portfolio project. Everything works, but payments run in Stripe's test mode and no parcel is sent. The other answers describe how the shop would run.",
+  },
+  {
     question: "How long will my order take to arrive?",
     answer:
-      "Orders are processed within 1–2 business days. Delivery then takes 1–3 business days within Poland, 3–6 across the EU, and 7–14 for the rest of the world. See our Shipping Policy for full details.",
+      "Orders are processed within 1–2 business days. Delivery then takes 1–3 business days within Poland. See our Shipping Policy for full details.",
   },
   {
     question: "Can I track my order?",
@@ -32,17 +37,17 @@ const faqs: { question: string; answer: string }[] = [
   {
     question: "Are your products genuine and warranty-backed?",
     answer:
-      "Absolutely. We are an authorised retailer for every brand we carry, and all products include the full manufacturer's warranty alongside your statutory rights.",
+      "The catalogue describes real products, but none are sold here, and Sang Logium has no connection with their makers.",
   },
   {
     question: "Which payment methods do you accept?",
     answer:
-      "We accept major credit and debit cards, PayPal, and Apple Pay. All payments are processed securely, and we never store your full card details.",
+      "Visa and Mastercard. Stripe handles the card details; they never reach this shop. To try it, use the test card shown at checkout.",
   },
   {
     question: "Do you ship internationally?",
     answer:
-      "Yes, we ship worldwide. Orders outside the EU may be subject to import duties and taxes set by the destination country, which are the recipient's responsibility.",
+      "Not yet. We deliver to addresses in Poland.",
   },
   {
     question: "How do I get product advice before buying?",

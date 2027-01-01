@@ -6,9 +6,36 @@ import { Montserrat } from "next/font/google";
 
 // Global Components
 import { StoreShellView } from "@/features/shell/server";
-import GoogleAnalytics from "@/platform/analytics/GoogleAnalytics";
 import { getCatalogueForNavigation } from "@/features/catalogue/server";
 import { AuthHintScript } from "@/features/auth";
+
+const siteJsonLd = JSON.stringify([
+  {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: "Sang Logium",
+    url: "https://sanglogium.com",
+    contactPoint: {
+      "@type": "ContactPoint",
+      email: "support@sanglogium.com",
+      contactType: "customer service",
+    },
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: "Sang Logium",
+    url: "https://sanglogium.com",
+    potentialAction: {
+      "@type": "SearchAction",
+      target: {
+        "@type": "EntryPoint",
+        urlTemplate: "https://sanglogium.com/search?q={search_term_string}",
+      },
+      "query-input": "required name=search_term_string",
+    },
+  },
+]).replace(/</g, "\\u003c");
 
 const montserrat = Montserrat({
   subsets: ["latin"],
@@ -16,13 +43,22 @@ const montserrat = Montserrat({
   variable: "--font-montserrat",
 });
 
+const siteUrl = "https://sanglogium.com";
+
 export const metadata: Metadata = {
-  alternates: {
-    canonical: "https://sanglogium.com",
-  },
+  metadataBase: new URL(siteUrl),
+  icons: { icon: "/images/icon.svg", apple: "/images/apple-icon.png" },
   title: "Sang Logium Audio Shop",
 
-  description: "E-commerce store",
+  description:
+    "Sang Logium is a premium audio shop selling curated headphones, in-ear monitors, and audio electronics.",
+  openGraph: {
+    siteName: "Sang Logium",
+    type: "website",
+    url: siteUrl,
+    images: ["/images/share.jpg"],
+  },
+  twitter: { card: "summary_large_image" },
   robots: {
     index: true,
     follow: true,
@@ -48,6 +84,7 @@ export default function RootLayout({
     <html lang="en" className={cn(montserrat.variable, "antialiased")} suppressHydrationWarning>
       <head>
         <AuthHintScript />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: siteJsonLd }} />
         {/* Performance: Preconnect to Sanity CDN for faster image loading */}
         <link rel="preconnect" href="https://cdn.sanity.io" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://cdn.sanity.io" />
@@ -61,7 +98,6 @@ export default function RootLayout({
         )}
       >
         <StoreShellView catalogueDataRaw={catalogueDataRaw}>{children}</StoreShellView>
-        <GoogleAnalytics />
       </body>
     </html>
   );

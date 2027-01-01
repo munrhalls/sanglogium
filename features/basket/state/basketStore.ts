@@ -1,15 +1,19 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { z } from "zod";
+type BasketItem = { productId: string; quantity: number };
 
-// Zod schema for validation
-const BasketItemSchema = z.object({
-  productId: z.string().min(1),
-  quantity: z.number().int().positive(),
-});
-
-// Infer TypeScript types from Zod schema
-type BasketItem = z.infer<typeof BasketItemSchema>;
+// Same rules the zod schema enforced: a non-empty string id and a positive whole-number quantity.
+function isBasketItem(value: unknown): value is BasketItem {
+  if (typeof value !== "object" || value === null) return false;
+  const { productId, quantity } = value as Record<string, unknown>;
+  return (
+    typeof productId === "string" &&
+    productId.length >= 1 &&
+    typeof quantity === "number" &&
+    Number.isSafeInteger(quantity) &&
+    quantity > 0
+  );
+}
 
 interface BasketState {
   items: BasketItem[];
@@ -22,7 +26,7 @@ interface BasketActions {
   incrementQuantity: (productId: string) => void;
   decrementQuantity: (productId: string) => void;
   setQuantity: (productId: string, quantity: number) => void;
-  clear: () => void;
+  clearIfPurchased: (paid: BasketItem[]) => void;
   setHasHydrated: (state: boolean) => void;
 }
 
@@ -87,19 +91,39 @@ const createFallbackStorage = () => {
   return storage;
 };
 
+const storageKey = "basket-storage";
+const basketStorage = createFallbackStorage();
+
+// A save that is not JSON counts as no save; otherwise the basket page would load forever.
+function readableBasket(name: string) {
+  const raw = basketStorage.getItem(name);
+  try {
+    JSON.parse(raw ?? "null");
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
+function matchesPurchase(items: BasketItem[], paid: BasketItem[]) {
+  const remaining = new Map<string, number>();
+  for (const { productId, quantity } of paid) {
+    remaining.set(productId, (remaining.get(productId) ?? 0) + quantity);
+  }
+  for (const { productId, quantity } of items) {
+    remaining.set(productId, (remaining.get(productId) ?? 0) - quantity);
+  }
+  return [...remaining.values()].every((quantity) => quantity === 0);
+}
+
 const useBasketStore = create<BasketStore>()(
   persist(
     (set, get): BasketStore => ({
       items: [] as BasketItem[],
       _hasHydrated: false,
       addProduct: (productId) => {
-        // Input validation using Zod schema
-        const result = BasketItemSchema.safeParse({
-          productId,
-          quantity: 1,
-        });
-        if (!result.success) {
-          console.error("Invalid input:", result.error);
+        if (!isBasketItem({ productId, quantity: 1 })) {
+          console.error("Invalid input:", productId);
           return;
         }
         const items = get().items;
@@ -113,7 +137,7 @@ const useBasketStore = create<BasketStore>()(
             ),
           });
         } else {
-          set({ items: [...items, result.data] });
+          set({ items: [...items, { productId, quantity: 1 }] });
         }
       },
       removeProduct: (productId) => {
@@ -146,9 +170,8 @@ const useBasketStore = create<BasketStore>()(
           set({ items: get().items.filter((item) => item.productId !== productId) });
           return;
         }
-        const result = BasketItemSchema.safeParse({ productId, quantity });
-        if (!result.success) {
-          console.error("Invalid quantity:", result.error);
+        if (!isBasketItem({ productId, quantity })) {
+          console.error("Invalid quantity:", productId, quantity);
           return;
         }
         const items = get().items;
@@ -157,15 +180,26 @@ const useBasketStore = create<BasketStore>()(
           set({
             items: items.map((item) =>
               item.productId === productId
-                ? { ...item, quantity: result.data.quantity }
+                ? { ...item, quantity }
                 : item,
             ),
           });
         } else {
-          set({ items: [...items, result.data] });
+          set({ items: [...items, { productId, quantity }] });
         }
       },
-      clear: () => {
+      clearIfPurchased: (paid) => {
+        if (!paid.length || !matchesPurchase(get().items, paid)) return;
+        // Another tab may have changed storage while the receipt was loading.
+        // Rehydrating here would itself write the basket back to storage.
+        const raw = basketStorage.getItem(storageKey);
+        if (!raw) return;
+        try {
+          const saved: unknown = JSON.parse(raw)?.state?.items;
+          if (!Array.isArray(saved) || !saved.every(isBasketItem) || !matchesPurchase(saved, paid)) return;
+        } catch {
+          return;
+        }
         set({ items: [] });
       },
       setHasHydrated: (state) => {
@@ -173,22 +207,16 @@ const useBasketStore = create<BasketStore>()(
       },
     }),
     {
-      name: "basket-storage",
-      storage: createJSONStorage(() => createFallbackStorage()),
+      name: storageKey,
+      storage: createJSONStorage(() => ({ ...basketStorage, getItem: readableBasket })),
+      // Checked before any page sees it: damaged lines are dropped, good ones stay.
+      merge: (saved, current) => {
+        const items: unknown = (saved as Partial<BasketState> | undefined)?.items;
+        return { ...current, items: Array.isArray(items) ? items.filter(isBasketItem) : [] };
+      },
       onRehydrateStorage: () => (state) => {
         // Set hydration flag to prevent hydration errors in Next.js SSR
         state?.setHasHydrated(true);
-        // Hydration validation using Zod schema
-        if (state) {
-          const result = z.array(BasketItemSchema).safeParse(state.items);
-          if (!result.success) {
-            console.error(
-              "Invalid basket state from storage, resetting to empty:",
-              result.error,
-            );
-            state.items = [];
-          }
-        }
       },
       partialize: (state) => ({
         items: state.items,

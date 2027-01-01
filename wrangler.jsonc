@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sanglogium",
+  "main": "worker.ts",
+  // worker.ts imports OpenNext's build output by this name; wrangler resolves it at bundle time.
+  "alias": { "opennext-worker": "./.open-next/worker.js" },
+  "compatibility_date": "2026-12-04",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  // Daily checkout sweep, 04:00 UTC (worker.ts `scheduled`).
+  "triggers": { "crons": ["0 4 * * *"] },
+  "placement": { "mode": "smart" },
+  // Workers Paid: explicit CPU limit per request (30 s); the old 10 ms Free limit killed burst traffic.
+  "limits": { "cpu_ms": 30000 },
+  // Workers Logs, so the cron sweep and errors are visible in the dashboard.
+  "observability": { "enabled": true },
+  "workers_dev": true
+}

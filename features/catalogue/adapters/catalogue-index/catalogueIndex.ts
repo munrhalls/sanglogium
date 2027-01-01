@@ -3,6 +3,7 @@ import "server-only";
 import catalogueIndex from "@/data/catalogue-index.json";
 import {
   catalogueToNavigation,
+  categoryPaths,
   validateCatalogueIndex,
   type CatalogueIndexData,
   type CatalogueTree,
@@ -66,19 +67,12 @@ export const getAllLeafKeys = (): string[] => {
     .map(([id]) => id);
 };
 
-export const getAllCategoryPaths = (): string[][] => {
-  const paths: string[][] = [];
-  const walk = (nodes: CatalogueTree, ancestors: string[]) => {
-    for (const node of nodes) {
-      const slug = node.slug?.current;
-      const here = slug ? [...ancestors, slug] : ancestors;
-      if (slug) paths.push(here);
-      walk(node.children ?? [], here);
-    }
-  };
-  walk(getCatalogue(), []);
-  return paths;
-};
+let paths: Map<string, string[]> | undefined;
+const allPaths = () => (paths ??= categoryPaths(getCatalogue()));
+
+export const getAllCategoryPaths = (): string[][] => Array.from(allPaths().values());
+
+export const getCategoryPath = (nodeId: string): string[] | undefined => allPaths().get(nodeId);
 
 export const getCategoryLookup = (): CategoryLookup => {
   const data = catalogueIndex as unknown as CatalogueIndexData;

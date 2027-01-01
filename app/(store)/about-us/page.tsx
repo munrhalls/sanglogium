@@ -1,66 +1,79 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ContentLayout, ContentSection } from "@/features/shell";
 
 const title = "About Us — Sang Logium";
 const description =
-  "Sang Logium is a premium audio retailer curating the world's finest headphones, in-ear monitors, and audio electronics for discerning listeners.";
+  "Sang Logium is a portfolio project: a complete audio shop with search, checkout, stock, orders and an owner's panel, built by one person.";
 const url = "https://sanglogium.com/about-us";
 
 export const metadata: Metadata = {
   title,
   description,
   alternates: { canonical: url },
-  openGraph: { title, description, url, type: "website" },
+  openGraph: { title, description, url, type: "website", images: ["/images/share.jpg"] },
 };
+
+const linkClass = "underline underline-offset-4 transition-opacity hover:opacity-70";
 
 export default function AboutUsPage() {
   return (
     <ContentLayout
       title="About Sang Logium"
-      intro="We exist for people who hear the difference, curating the finest audio equipment and standing behind every recommendation."
+      intro="Sang Logium is a portfolio project: a complete audio shop, designed, built and maintained by one person. Nothing here is sold or shipped."
     >
-      <ContentSection heading="Our story">
-        <p>
-          Sang Logium was founded by audio engineers and lifelong enthusiasts
-          who were tired of compromise. We set out to build a store where every
-          product earns its place, chosen for genuine performance rather than
-          marketing noise. From flagship headphones to reference-grade
-          electronics, each item in our catalogue is selected with the same
-          ear for detail we bring to our own listening rooms.
-        </p>
-      </ContentSection>
-
-      <ContentSection heading="What we stand for">
+      <ContentSection heading="Try it">
         <ul className="list-disc pl-5 flex flex-col gap-2">
           <li>
-            <strong>Curation over clutter.</strong> We stock only equipment we
-            would use ourselves.
+            <strong>Buy something.</strong> Pick any{" "}
+            <Link href="/products/headphones" className={linkClass}>
+              pair of headphones
+            </Link>{" "}
+            and go through checkout. Payments run in Stripe&rsquo;s test mode: use card 4242 4242 4242 4242, any
+            future date and any three digits. No money moves.
           </li>
           <li>
-            <strong>Honest guidance.</strong> Our recommendations are driven by
-            your needs, not our margins.
+            <strong>Be the owner.</strong> The{" "}
+            <Link href="/demo/manager" className={linkClass}>
+              owner&rsquo;s panel demo
+            </Link>{" "}
+            shows orders, stock and sales on made-up data. Change anything.
           </li>
           <li>
-            <strong>Service that lasts.</strong> Expert support, fair returns,
-            and warranty backing on everything we sell.
+            <strong>Read the code.</strong> All of it is{" "}
+            <a
+              href="https://github.com/munrhalls/sanglogium"
+              target="_blank"
+              rel="noopener noreferrer"
+              className={linkClass}
+            >
+              on GitHub
+            </a>
+            , with the design notes and the tests.
           </li>
         </ul>
       </ContentSection>
 
-      <ContentSection heading="The brands we carry">
+      <ContentSection heading="What happens when you pay">
         <p>
-          We partner with the most respected names in audio &mdash; Sennheiser,
-          Sony, Bose, Focal, Beyerdynamic, Shure, Universal Audio, and many
-          more &mdash; to bring you authentic products backed by full
-          manufacturer warranties.
+          Pay first reserves the stock, then asks Stripe for the payment. Stripe&rsquo;s signed message marks the order
+          paid, writes the charge into a ledger, lowers the stock count in the shop and emails you a confirmation. If
+          the browser closes or a message gets lost, a retry or the daily check finds the payment, and you are never
+          charged twice.
         </p>
       </ContentSection>
 
-      <ContentSection heading="Here to help">
+      <ContentSection heading="Built with">
         <p>
-          Whether you are assembling a professional studio or chasing your first
-          taste of high-fidelity sound, our team is ready to help you choose
-          well. Reach out any time through our Contact page.
+          Next.js, React and TypeScript on Cloudflare Workers. Sanity holds the catalogue, Turso the orders, stock and
+          accounts. Stripe takes payments, Resend sends email and AlleKurier quotes live courier prices.
+        </p>
+      </ContentSection>
+
+      <ContentSection heading="Brands and products">
+        <p>
+          The products are real, so the catalogue behaves like a real one. Their names and pictures belong to their
+          makers, and Sang Logium has no connection with them.
         </p>
       </ContentSection>
     </ContentLayout>

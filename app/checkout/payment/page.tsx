@@ -1,6 +1,8 @@
 import { getPaymentPageData, PaymentForm } from "@/features/checkout/server";
 import { CheckoutSummary, CheckoutStepper, PaymentNav } from "@/features/checkout";
 
+export const metadata = { title: "Checkout: Payment — Sang Logium" };
+
 export default async function Page() {
   const {
     items,
@@ -11,8 +13,8 @@ export default async function Page() {
     shippingEstimatedDays,
     shippingLabel,
     address,
-    metadata,
-    traceId,
+    email,
+    requestKey,
   } = await getPaymentPageData();
 
   return (
@@ -34,7 +36,13 @@ export default async function Page() {
           <PaymentNav />
         </div>
         <div className="min-w-0">
-          <PaymentForm grandTotal={grandTotal} metadata={metadata} address={address} traceId={traceId} />
+          <PaymentForm
+            grandTotal={grandTotal}
+            requestKey={requestKey}
+            address={address}
+            email={email}
+            turnstileSiteKey={process.env.TURNSTILE_SITE_KEY ?? ""}
+          />
         </div>
       </div>
     </div>

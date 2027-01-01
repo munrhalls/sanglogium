@@ -47,7 +47,8 @@ function judge(answer: Pick<RouteControls, 'raw' | 'labels' | 'sorts'>, model: C
   for (const control of model.controls) {
     if (!expectedPaths.includes(control.path)) continue;
     const values = answer.raw[control.path];
-    const kind = kindOf(values);
+    // The stock count is the rule's one exception: the shopper asks whether there is any, so its numbers give a toggle.
+    const kind = control.path === 'stock' ? 'toggle' : kindOf(values);
     const expected: Record<string, unknown> = { path: control.path, kind, label: answer.labels[control.path].label };
     if (kind === 'checkbox') expected.options = values.map((v) => ({ value: v, text: answer.labels[control.path].options[String(v)] }));
     if (kind === 'range') expected.span = { min: Math.min(...(values as number[])), max: Math.max(...(values as number[])) };

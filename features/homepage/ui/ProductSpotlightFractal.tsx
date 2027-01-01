@@ -14,6 +14,8 @@ import { CarouselSlide } from "@/platform/design/ui/carousel/CarouselSlide";
 
 import { CarouselPrevious, CarouselNext, CarouselDots } from "@/platform/design/ui/carousel/CarouselControls";
 
+import { productPath } from "@/platform/utils/productPath";
+
 const FRACTAL_RING_MASK = {
   maskImage: "url('/backgrounds/fractal-ring.webp')",
   WebkitMaskImage: "url('/backgrounds/fractal-ring.webp')",
@@ -67,7 +69,6 @@ export default function ProductSpotlightFractal({ spotlightData }: ProductSpotli
 
                       height={800}
 
-                      priority={idx === 0}
 
                       sizes="(max-width: 1024px) 100vw, 50vw"
 
@@ -155,7 +156,7 @@ export default function ProductSpotlightFractal({ spotlightData }: ProductSpotli
 
             <div className="mt-8 lg-touch:mt-4 flex justify-start relative z-10">
 
-              <Link href={`/product/${product.slug}`} className="btn-secondary text-action uppercase inline-flex items-center px-6 py-3">
+              <Link href={productPath(product.slug)} className="btn-secondary text-action uppercase inline-flex items-center px-6 py-3">
 
                 See More
 

@@ -3,11 +3,11 @@ import { useShallow } from "zustand/shallow";
 import { useMemo, useState, useEffect } from "react";
 import useSWR from "swr";
 import useBasketStore from "@/features/basket/state/basketStore";
-import { detectCountry, DEFAULT_PARCEL } from "@/features/shipping";
+import { DEFAULT_PARCEL } from "@/features/shipping";
 import BasketSkeleton from "./BasketSkeleton";
 import EmptyBasket from "./EmptyBasket";
 import BasketItem from "./BasketItem";
-import BasketSummary, { type RenderCheckout } from "./BasketSummary";
+import BasketSummary, { type RenderCheckout, type ShippingEstimate } from "./BasketSummary";
 
 interface CmsProduct {
   _id: string;
@@ -47,14 +47,16 @@ async function fetchBasketProducts(productIds: string[]) {
 }
 
 export default function BasketManager({ renderCheckout }: { renderCheckout: RenderCheckout }) {
-  const { items: basket, _hasHydrated } = useBasketStore(
+  const { items: basket, _hasHydrated, removeProduct, setQuantity } = useBasketStore(
     useShallow((state) => ({
       items: state.items,
       _hasHydrated: state._hasHydrated,
+      removeProduct: state.removeProduct,
+      setQuantity: state.setQuantity,
     }))
   );
 
-  const [shippingCost, setShippingCost] = useState<number | null>(null);
+  const [shippingCost, setShippingCost] = useState<ShippingEstimate>("loading");
 
   const currentProductIds = useMemo(
     () => basket.map((item) => item.productId),
@@ -77,7 +79,7 @@ export default function BasketManager({ renderCheckout }: { renderCheckout: Rend
     ? `basket-products:${[...trackedIds].sort().join(",")}`
     : null;
 
-  const { data: cmsProducts = [], error, isLoading } = useSWR<CmsProduct[]>(
+  const { data, error, isValidating, mutate } = useSWR<CmsProduct[]>(
     swrKey,
     () => fetchBasketProducts(trackedIds),
     {
@@ -87,6 +89,14 @@ export default function BasketManager({ renderCheckout }: { renderCheckout: Rend
   );
 
   
+  const cmsProducts = useMemo(() => data ?? [], [data]);
+
+  // In the basket, but no longer in the shop.
+  const goneIds = useMemo(
+    () => (data ? basket.map((item) => item.productId).filter((id) => !data.some((p) => p._id === id)) : []),
+    [basket, data]
+  );
+
   const enrichedItems = useMemo(() => {
     return basket
       .map((item) => {
@@ -150,50 +160,81 @@ export default function BasketManager({ renderCheckout }: { renderCheckout: Rend
     };
   }, [enrichedItems]);
 
-  // Fetch shipping rates
+  // The shipping estimate. Every way out of it leaves a price or "unknown", never "loading".
   useEffect(() => {
-    if (parcelData.length === 0) return;
+    if (parcelData.length === 0) {
+      if (enrichedItems.length > 0) setShippingCost("unknown"); // everything in the basket is sold out
+      return;
+    }
 
-    // Reset shipping cost to null to show "Calculating..." during debounce delay
-    setShippingCost(null);
-
-    const timeoutId = setTimeout(() => {
-      const fetchShippingRates = async () => {
-        try {
-          const country = await detectCountry();
-          const res = await fetch('/api/basket/shipping-rates', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              parcelData,
-              countryCode: country,
-            }),
-          });
-          const data = await res.json();
-          setShippingCost(data.rate.amount);
-        } catch (e) {
-          console.error('Failed to fetch shipping rates:', e);
-        }
-      };
-
-      fetchShippingRates();
+    setShippingCost("loading");
+    const request = new AbortController();
+    const timeoutId = setTimeout(async () => {
+      try {
+        const res = await fetch('/api/basket/shipping-rates', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ parcelData }),
+          signal: request.signal,
+        });
+        const { rate } = await res.json();
+        setShippingCost(rate?.amount ?? "unknown");
+      } catch (e) {
+        if (request.signal.aborted) return; // the basket changed: a newer request is on its way
+        console.error('Failed to fetch shipping rates:', e);
+        setShippingCost("unknown");
+      }
     }, 500); // 500ms debounce delay
 
-    return () => clearTimeout(timeoutId);
-  }, [parcelData]);
+    return () => {
+      clearTimeout(timeoutId);
+      request.abort();
+    };
+  }, [parcelData, enrichedItems]);
 
-  if (!_hasHydrated || isLoading) return <BasketSkeleton />;
+  if (!_hasHydrated) return <BasketSkeleton />;
   if (basket.length === 0) return <EmptyBasket />;
-  if (error) {
+  if (!data && error) {
     return (
-      <div className="card-base p-6">
-        <p className="text-error-700 type-body">{error.message}</p>
+      <div role="alert" className="card-base flex flex-col items-start gap-4 p-6">
+        <p className="type-body">We could not load your basket. Your items are saved.</p>
+        <button
+          type="button"
+          onClick={() => void mutate()}
+          disabled={isValidating}
+          className="btn-primary px-6 py-3"
+        >
+          {isValidating ? "Loading…" : "Try again"}
+        </button>
       </div>
     );
   }
+  if (!data || currentProductIds.some(id => !trackedIds.includes(id))) return <BasketSkeleton />;
+
+  const adjustments = enrichedItems.filter(item => item.quantity !== item.originalQuantity);
+  const reviewCheckout: RenderCheckout = (items, disabled) => {
+    if (!goneIds.length && !adjustments.length) return renderCheckout(items, disabled);
+    return (
+      <div className="space-y-2">
+        <p role="status" className="type-caption">
+          Stock changed. The summary includes only available quantities.
+        </p>
+        <button
+          type="button"
+          className="btn-secondary w-full py-3"
+          onClick={() => {
+            goneIds.forEach(id => removeProduct(id));
+            adjustments.forEach(item => setQuantity(item.productId, item.quantity));
+          }}
+        >
+          {itemCount ? "Update basket to available quantities" : "Remove unavailable items"}
+        </button>
+      </div>
+    );
+  };
 
   return (
-    <div className="grid grid-cols-1 gap-8 lg-touch:grid-cols-[65%_1fr] lg-desktop:grid-cols-[65%_1fr]">
+    <div className="grid grid-cols-1 gap-8 lg-touch:grid-cols-[minmax(0,1fr)_minmax(22rem,34%)] lg-desktop:grid-cols-[minmax(0,1fr)_minmax(22rem,34%)]">
       <div className="card-base overflow-hidden pb-48 lg-touch:pb-0 lg-desktop:pb-0">
         {/* Header */}
         <div className="hidden border-b border-border-secondary px-6 py-3 lg-touch:grid lg-touch:grid-cols-[minmax(0,1fr)_auto_auto] lg-desktop:grid lg-desktop:grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-[2rem]">
@@ -206,6 +247,26 @@ export default function BasketManager({ renderCheckout }: { renderCheckout: Rend
           <div className="type-overline">
           </div>
         </div>
+
+        {goneIds.length > 0 && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 border-b border-border-secondary/60 px-4 py-4 lg-touch:px-6 lg-desktop:px-6"
+          >
+            <p className="type-body">
+              {goneIds.length === 1
+                ? "A product in your basket is no longer sold."
+                : `${goneIds.length} products in your basket are no longer sold.`}
+            </p>
+            <button
+              type="button"
+              onClick={() => goneIds.forEach((id) => removeProduct(id))}
+              className="btn-secondary px-4 py-2"
+            >
+              Remove from basket
+            </button>
+          </div>
+        )}
 
         {enrichedItems.map((item) => (
           <BasketItem
@@ -229,7 +290,7 @@ export default function BasketManager({ renderCheckout }: { renderCheckout: Rend
             subtotal={subtotal}
             basketData={checkoutData}
             shippingCost={shippingCost}
-            renderCheckout={renderCheckout}
+            renderCheckout={reviewCheckout}
           />
         </div>
       </div>
@@ -241,7 +302,7 @@ export default function BasketManager({ renderCheckout }: { renderCheckout: Rend
           subtotal={subtotal}
           basketData={checkoutData}
           shippingCost={shippingCost}
-          renderCheckout={renderCheckout}
+          renderCheckout={reviewCheckout}
         />
       </div>
     </div>

@@ -1,9 +1,9 @@
 "use client";
 
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { getPageList } from '@/platform/utils/pagination';
+import { getPageList, type PageItem } from '@/platform/utils/pagination';
 
 interface PaginationProps {
   currentPage: number;
@@ -23,9 +23,30 @@ const PAGINATION_WRAPPER_CLASSES = 'mt-8 flex flex-col items-center gap-3';
 const PAGINATION_CAPTION_CLASSES = 'type-caption text-secondary-500';
 const PAGINATION_BUTTON_ROW_CLASSES = 'h-10';
 
-export function Pagination({ currentPage, totalPages, totalCount, perPage = 24 }: PaginationProps) {
-  const pathname = usePathname();
+export function Pagination(props: PaginationProps) {
   const searchParams = useSearchParams();
+  return <PaginationLinks {...props} query={searchParams.toString()} />;
+}
+
+// The page a page link was just used for, until the next list page shows. That link may be gone on it (the last page has no Next), so the focus goes to the new page's number instead.
+let turned: string | null = null;
+
+interface PaginationLinksProps extends PaginationProps {
+  query: string;
+}
+
+export function PaginationLinks({ currentPage, totalPages, totalCount, perPage = 24, query }: PaginationLinksProps) {
+  const pathname = usePathname();
+  const current = useRef<HTMLSpanElement>(null);
+  const here = `${pathname} ${currentPage}`;
+  const turnTo = (page: number) => () => {
+    turned = `${pathname} ${page}`;
+  };
+
+  useLayoutEffect(() => {
+    if (turned === here) current.current?.focus({ preventScroll: true });
+    turned = null;
+  }, [here]);
 
   const startItemFallback = totalCount === 0 ? 0 : (currentPage - 1) * perPage + 1;
   const endItemFallback = Math.min(currentPage * perPage, totalCount);
@@ -47,7 +68,7 @@ export function Pagination({ currentPage, totalPages, totalCount, perPage = 24 }
   }
 
   const hrefFor = (page: number): string => {
-    const params = new URLSearchParams(searchParams.toString());
+    const params = new URLSearchParams(query);
     if (page <= 1) {
       params.delete('page');
     } else {
@@ -69,6 +90,8 @@ export function Pagination({ currentPage, totalPages, totalCount, perPage = 24 }
   const inactive = 'border border-border-secondary text-secondary hover:bg-secondary-100';
   const active = 'bg-secondary-900 text-white';
   const disabled = 'border border-border-secondary text-secondary-400 cursor-not-allowed';
+  // On a phone only the first, the current and the last page fit beside Prev and Next.
+  const wideOnly = (page: PageItem) => (page === 1 || page === totalPages ? '' : ' hidden sm:inline-flex');
 
   return (
     <nav
@@ -82,7 +105,7 @@ export function Pagination({ currentPage, totalPages, totalCount, perPage = 24 }
 
       <div className="flex items-center justify-center gap-2">
         {hasPrev ? (
-          <Link href={hrefFor(currentPage - 1)} rel="prev" aria-label="Previous page" className={`${baseItem} ${inactive}`}>
+          <Link href={hrefFor(currentPage - 1)} rel="prev" aria-label="Previous page" className={`${baseItem} ${inactive}`} onNavigate={turnTo(currentPage - 1)}>
             Prev
           </Link>
         ) : (
@@ -96,13 +119,15 @@ export function Pagination({ currentPage, totalPages, totalCount, perPage = 24 }
             <span
               key={`ellipsis-${index}`}
               aria-hidden="true"
-              className="inline-flex h-10 min-w-10 items-center justify-center type-metadata text-secondary-400"
+              className="hidden h-10 min-w-10 items-center justify-center type-metadata text-secondary-400 sm:inline-flex"
             >
               &hellip;
             </span>
           ) : page === currentPage ? (
             <span
               key={page}
+              ref={current}
+              tabIndex={-1}
               aria-current="page"
               className={`${baseItem} ${active}`}
             >
@@ -113,7 +138,8 @@ export function Pagination({ currentPage, totalPages, totalCount, perPage = 24 }
               key={page}
               href={hrefFor(page)}
               aria-label={`Go to page ${page}`}
-              className={`${baseItem} ${inactive}`}
+              className={`${baseItem} ${inactive}${wideOnly(page)}`}
+              onNavigate={turnTo(page)}
             >
               {page}
             </Link>
@@ -121,7 +147,7 @@ export function Pagination({ currentPage, totalPages, totalCount, perPage = 24 }
         )}
 
         {hasNext ? (
-          <Link href={hrefFor(currentPage + 1)} rel="next" aria-label="Next page" className={`${baseItem} ${inactive}`}>
+          <Link href={hrefFor(currentPage + 1)} rel="next" aria-label="Next page" className={`${baseItem} ${inactive}`} onNavigate={turnTo(currentPage + 1)}>
             Next
           </Link>
         ) : (

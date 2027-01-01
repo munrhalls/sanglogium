@@ -15,3 +15,4 @@ export { default as PaymentDeclined } from './ui/payment-status/PaymentDeclined'
 export { default as PaymentCanceled } from './ui/payment-status/PaymentCanceled';
 export { default as PaymentProcessing } from './ui/payment-status/PaymentProcessing';
 export { default as PaymentUnexpectedStatus } from './ui/payment-status/PaymentUnexpectedStatus';
+export type { BuyerOrder, PaidOrder } from './core/types/order';

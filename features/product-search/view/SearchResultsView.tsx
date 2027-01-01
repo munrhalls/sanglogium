@@ -1,5 +1,6 @@
 import React from 'react';
 import { SearchEmpty } from '@/features/product-search/ui/results/SearchEmpty';
+import { SearchError } from '@/features/product-search/ui/results/SearchError';
 import { SearchPagination } from '@/features/product-search/ui/results/SearchPagination';
 import { SearchSort } from '@/features/product-search/ui/results/SearchSort';
 import { SearchCategoryChips } from '@/features/product-search/ui/results/SearchCategoryChips';
@@ -14,12 +15,14 @@ interface SearchResultsProps {
 }
 
 export async function SearchResultsView({ resultsPromise, cardAction, query }: SearchResultsProps) {
-  const { products, totalCount, unfilteredCount, filter, category, categoryCounts, allCategoriesCount } =
+  const { products, page, problem, corrected, totalCount, unfilteredCount, filter, category, categoryCounts, allCategoriesCount } =
     await resultsPromise;
+
+  if (problem === 'failed' || problem === 'limited') return <SearchError problem={problem} />;
 
   // Nothing matches the words at all (filters can't be the cause).
   if (unfilteredCount === 0 || !filter) {
-    return <SearchEmpty query={query} />;
+    return <SearchEmpty query={query} tooShort={problem === 'too-short'} />;
   }
 
   const hasPanel = filter.panel.sections.length > 0;
@@ -38,12 +41,17 @@ export async function SearchResultsView({ resultsPromise, cardAction, query }: S
         </aside>
       )}
       <div className="min-w-0 flex-1">
+        {corrected && (
+          <p role="status" className="type-body mb-4 [overflow-wrap:anywhere]">
+            Nothing matches “{query}”. Showing results for <strong>“{corrected}”</strong>.
+          </p>
+        )}
         {categoryCounts && (
           <SearchCategoryChips counts={categoryCounts} active={category} allCount={allCategoriesCount ?? 0} />
         )}
         {filtersActive && (
           <div className="mb-4">
-            <ActiveFilters key={filter.scope} model={filter.model} chips={filter.chips} />
+            <ActiveFilters key={filter.scope} model={filter.model} />
           </div>
         )}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-border-secondary pb-4">
@@ -60,7 +68,7 @@ export async function SearchResultsView({ resultsPromise, cardAction, query }: S
         ) : (
           <>
             <ProductGrid products={products} cardAction={cardAction} />
-            <SearchPagination totalCount={totalCount} />
+            <SearchPagination totalCount={totalCount} page={page} />
           </>
         )}
       </div>
