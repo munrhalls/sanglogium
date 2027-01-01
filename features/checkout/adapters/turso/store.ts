@@ -2,6 +2,7 @@ import type { Db, Statement, Store } from "@/features/checkout/core/ports";
 import { MAX_UNITS_PER_ORDER } from "@/features/checkout/core/definitions/orderLimits";
 import type {
   BuyerOrder,
+  Line,
   OrderView,
   PaidOrder,
   RebuildInput,
@@ -178,6 +179,17 @@ async function readPaid(db: Db, where: string, args: (string | number)[]): Promi
   }));
 }
 
+// An unpaid order ends and its buyer's details are erased, unless it was paid or got another payment meanwhile.
+const expire = (orderId: string, at: number, pi: string | null): Statement => ({
+  sql: "update orders set state = 'expired', expired_at = ?, email = null, name = null, phone = null, ship_to = null, ip_hash = null where id = ? and state = 'awaiting_payment' and stripe_pi is ?",
+  args: [at, orderId, pi],
+});
+
+const addLine = (orderId: string, l: Line): Statement => ({
+  sql: "insert into order_lines (order_id, offer_id, title, unit_grosz, qty) values (?, ?, ?, ?, ?)",
+  args: [orderId, l.offerId, l.title, l.unitGrosz, l.qty],
+});
+
 export function createStore(db: Db): Store {
   return {
     async reserve(r) {
@@ -194,10 +206,7 @@ export function createStore(db: Db): Store {
       const holdUntil = r.now + HOLD_MS;
       const statements: Statement[] = [];
       if (r.replaces) {
-        statements.push({
-          sql: "update orders set state = 'expired', expired_at = ?, email = null, name = null, phone = null, ship_to = null, ip_hash = null where id = ? and state = 'awaiting_payment' and stripe_pi is ?",
-          args: [r.now, r.replaces.orderId, r.replaces.pi],
-        });
+        statements.push(expire(r.replaces.orderId, r.now, r.replaces.pi));
       }
       statements.push({
         sql: "insert into orders (id, idem_key, request_hash, state, hold_until, ip_hash, email, name, phone, ship_to, ship_method, items_grosz, ship_grosz, total_grosz, created_at) values (?, ?, ?, 'awaiting_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -219,10 +228,7 @@ export function createStore(db: Db): Store {
         ],
       });
       for (const l of r.lines) {
-        statements.push({
-          sql: "insert into order_lines (order_id, offer_id, title, unit_grosz, qty) values (?, ?, ?, ?, ?)",
-          args: [orderId, l.offerId, l.title, l.unitGrosz, l.qty],
-        });
+        statements.push(addLine(orderId, l));
       }
 
       try {
@@ -267,10 +273,7 @@ export function createStore(db: Db): Store {
     },
 
     async markExpired(orderId, at, pi) {
-      const res = await db.execute({
-        sql: "update orders set state = 'expired', expired_at = ?, email = null, name = null, phone = null, ship_to = null, ip_hash = null where id = ? and state = 'awaiting_payment' and stripe_pi is ?",
-        args: [at, orderId, pi],
-      });
+      const res = await db.execute(expire(orderId, at, pi));
       return res.rowsAffected === 1;
     },
 
@@ -319,10 +322,7 @@ export function createStore(db: Db): Store {
         ],
       });
       for (const l of r.lines) {
-        statements.push({
-          sql: "insert into order_lines (order_id, offer_id, title, unit_grosz, qty) values (?, ?, ?, ?, ?)",
-          args: [r.orderId, l.offerId, l.title, l.unitGrosz, l.qty],
-        });
+        statements.push(addLine(r.orderId, l));
       }
       statements.push({
         sql: "insert into money (order_id, kind, amount_grosz, stripe_id, at) values (?, 'charge', ?, ?, ?)",
@@ -492,9 +492,7 @@ export function createStore(db: Db): Store {
     async hasUnsent(email) {
       const { rows } = await db.execute({
         sql: `select 1 from orders o
-          where o.state = 'paid' and lower(o.email) = lower(?)
-            and not exists (select 1 from shipments where order_id = o.id)
-            and (select coalesce(sum(amount_grosz), 0) from money where order_id = o.id) > 0
+          where lower(o.email) = lower(?) and ${TO_SEND}
           limit 1`,
         args: [email],
       });
