@@ -1,6 +1,8 @@
 import type { BotCheck, Ports } from "@/features/checkout/core/ports";
 import type {
   Line,
+  OrderView,
+  Payment,
   PayInput,
   PayResult,
   ReserveInput,
@@ -16,67 +18,50 @@ const bankFault = (step: string, orderId: string) => (error: unknown) => {
   return null;
 };
 
-export async function pay(
-  ports: Ports & { botCheck: BotCheck },
+type Refused = Extract<PayResult, { ok: false }>;
+
+const BANK_UNAVAILABLE: Refused = { ok: false, reason: "bank_unavailable" };
+
+// A payment that went through, or still may, ends this Pay with its own answer. Null: it can still be paid or replaced.
+async function underway(ports: Ports, paymentId: string, status: Payment["status"]): Promise<Refused | null> {
+  if (status === "succeeded") {
+    if (!(await syncOrder(ports, paymentId))) return BANK_UNAVAILABLE;
+    return { ok: false, reason: "paid_already", paymentId };
+  }
+  if (status === "processing" || status === "requires_capture") return { ok: false, reason: "processing", paymentId };
+  return null;
+}
+
+// What the session's earlier order means for this Pay: an answer that ends it, or the order the new one replaces.
+async function settleEarlierOrder(
+  ports: Ports,
   input: PayInput
-): Promise<PayResult> {
-  if (!(await ports.botCheck.verify(input.botToken))) {
-    return { ok: false, reason: "bot" };
+): Promise<{ answer: Refused } | { replaces: ReserveInput["replaces"] }> {
+  const open = input.sessionOrderId ? await ports.store.orderView(input.sessionOrderId) : null;
+  // Paid, receipt not yet seen: a new purchase starts only after it.
+  if (open?.state === "paid") {
+    return { answer: { ok: false, reason: "paid_already", paymentId: open.stripePi ?? undefined } };
   }
+  if (open?.state !== "awaiting_payment") return { replaces: null };
 
-  const now = ports.clock.now();
-  let replaces: ReserveInput["replaces"] = null;
-  if (input.sessionOrderId) {
-    const open = await ports.store.orderView(input.sessionOrderId);
-    // Paid, receipt not yet seen: a new purchase starts only after it.
-    if (open?.state === "paid") {
-      return { ok: false, reason: "paid_already", paymentId: open.stripePi ?? undefined };
-    }
+  const pi = open.stripePi;
+  if (open.idemKey === input.idemKey) {
+    if (!pi) return { replaces: null };
     // Same session and key, payment already made: its bank state answers before the catalogue.
-    if (open && open.state === "awaiting_payment" && open.idemKey === input.idemKey && open.stripePi) {
-      const pi = open.stripePi;
-      const payment = await ports.bank.readPayment(pi).catch(bankFault("read", open.id));
-      if (!payment || !paysFor(payment, open)) {
-        return { ok: false, reason: "bank_unavailable" };
-      }
-      if (payment.status === "succeeded") {
-        if (!(await syncOrder(ports, pi))) return { ok: false, reason: "bank_unavailable" };
-        return { ok: false, reason: "paid_already", paymentId: pi };
-      }
-      if (payment.status === "processing" || payment.status === "requires_capture") {
-        return { ok: false, reason: "processing", paymentId: pi };
-      }
-    }
-    if(open && open.state === "awaiting_payment" && open.idemKey !== input.idemKey) {
-      if (!open.stripePi) {
-        replaces = { orderId: open.id, pi: null };
-      } else {
-        const pi = open.stripePi;
-        const status = await stopPayment(ports.bank, open, pi, (step, error) => bankFault(step, open.id)(error));
-        if (status === "canceled") {
-          replaces = { orderId: open.id, pi };
-        } else if (status === "succeeded") {
-          if (!(await syncOrder(ports, pi))) return { ok: false, reason: "bank_unavailable" };
-          return { ok: false, reason: "paid_already", paymentId: pi };
-        } else if (status === "processing" || status === "requires_capture") {
-          return { ok: false, reason: "processing", paymentId: pi };
-        } else {
-          return { ok: false, reason: "bank_unavailable" };
-        }
-      }
-    }
+    const payment = await ports.bank.readPayment(pi).catch(bankFault("read", open.id));
+    if (!payment || !paysFor(payment, open)) return { answer: BANK_UNAVAILABLE };
+    const answer = await underway(ports, pi, payment.status);
+    return answer ? { answer } : { replaces: null };
   }
 
-  const found = await ports.catalog.prices(input.lines.map((l) => l.offerId));
-  const lines: Line[] = [];
-  for (const l of input.lines) {
-    const row = found.find((r) => r.id === l.offerId);
-    if (!row || row.unitGrosz === null || !Number.isInteger(row.unitGrosz) || row.unitGrosz <= 0) {
-      return { ok: false, reason: "no_price" };
-    }
-    lines.push({ offerId: l.offerId, qty: l.qty, title: row.title, unitGrosz: row.unitGrosz });
-  }
+  if (!pi) return { replaces: { orderId: open.id, pi: null } };
+  const status = await stopPayment(ports.bank, open, pi, (step, error) => bankFault(step, open.id)(error));
+  if (status === "canceled") return { replaces: { orderId: open.id, pi } };
+  return { answer: (status && (await underway(ports, pi, status))) || BANK_UNAVAILABLE };
+}
 
+// The same request always gives the same print, whatever the order of its lines.
+async function fingerprint(input: PayInput): Promise<string> {
   const sorted = [...input.lines].sort((a, b) =>
     a.offerId < b.offerId ? -1 : a.offerId > b.offerId ? 1 : 0
   );
@@ -90,11 +75,86 @@ export async function pay(
     expectedTotal: input.expectedTotal,
   });
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(hashed));
-  const requestHash = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// The order's payment, ready for the buyer's card: a new one, or the one made by an earlier try.
+async function openPayment(
+  ports: Ports,
+  input: PayInput,
+  order: OrderView,
+  now: number
+): Promise<Refused | { ok: true; payment: Payment }> {
+  if (!order.stripePi) {
+    const payment = await ports.bank
+      .createPayment({
+        amount: order.totalGrosz,
+        metadata: {
+          order_id: order.id,
+          lines: order.lines.map((l) => l.offerId + ":" + l.qty + ":" + l.unitGrosz).join(","),
+          ship: input.ship.method + ":" + input.ship.grosz,
+          ship_to: JSON.stringify(input.shipTo),
+        },
+        shipping: { name: input.name, phone: input.phone, address: input.shipTo },
+        receiptEmail: input.email,
+        idempotencyKey: order.id,
+      })
+      .catch(bankFault("create", order.id));
+    if (!payment) {
+      // No payment was saved, so nothing can be paid: free the units now. The retry makes a
+      // new order with a new key, past Stripe's cached answer to this one.
+      await ports.store.markExpired(order.id, now, null);
+      return BANK_UNAVAILABLE;
+    }
+    if (!payment.id?.trim() || !paysFor(payment, order)) {
+      return BANK_UNAVAILABLE;
+    }
+    if (!(await ports.store.attachPi(order.id, payment.id))) {
+      return BANK_UNAVAILABLE;
+    }
+    return { ok: true, payment };
+  }
+
+  const payment = await ports.bank.readPayment(order.stripePi).catch(bankFault("read", order.id));
+  if (!payment) return BANK_UNAVAILABLE;
+  const answer = await underway(ports, order.stripePi, payment.status);
+  // Only the session that holds this order may open a payment that is still processing.
+  if (answer?.reason === "processing" && !(input.sessionOrderId === order.id && paysFor(payment, order))) {
+    return { ok: false, reason: "processing" };
+  }
+  if (answer) return answer;
+  if (payment.status === "canceled") {
+    await releaseOrder(ports, order.id);
+    return BANK_UNAVAILABLE;
+  }
+  return paysFor(payment, order) ? { ok: true, payment } : BANK_UNAVAILABLE;
+}
+
+export async function pay(
+  ports: Ports & { botCheck: BotCheck },
+  input: PayInput
+): Promise<PayResult> {
+  if (!(await ports.botCheck.verify(input.botToken))) {
+    return { ok: false, reason: "bot" };
+  }
+
+  const now = ports.clock.now();
+  const earlier = await settleEarlierOrder(ports, input);
+  if ("answer" in earlier) return earlier.answer;
+
+  const found = await ports.catalog.prices(input.lines.map((l) => l.offerId));
+  const lines: Line[] = [];
+  for (const l of input.lines) {
+    const row = found.find((r) => r.id === l.offerId);
+    if (!row || row.unitGrosz === null || !Number.isInteger(row.unitGrosz) || row.unitGrosz <= 0) {
+      return { ok: false, reason: "no_price" };
+    }
+    lines.push({ offerId: l.offerId, qty: l.qty, title: row.title, unitGrosz: row.unitGrosz });
+  }
 
   const request: ReserveInput = {
     idemKey: input.idemKey,
-    requestHash,
+    requestHash: await fingerprint(input),
     ipHash: input.ipHash,
     lines,
     email: input.email,
@@ -104,7 +164,7 @@ export async function pay(
     shipMethod: input.ship.method,
     shipGrosz: input.ship.grosz,
     expectedTotal: input.expectedTotal,
-    replaces,
+    replaces: earlier.replaces,
     now,
   };
   let result = await ports.store.reserve(request);
@@ -126,66 +186,17 @@ export async function pay(
 
   const order = await ports.store.orderView(result.orderId);
   if (!order) throw new Error("no order " + result.orderId);
-  let secret: string;
-  let paymentId: string;
-  if (!order.stripePi) {
-    const payment = await ports.bank
-      .createPayment({
-        amount: order.totalGrosz,
-        metadata: {
-          order_id: order.id,
-          lines: order.lines.map((l) => l.offerId + ":" + l.qty + ":" + l.unitGrosz).join(","),
-          ship: input.ship.method + ":" + input.ship.grosz,
-          ship_to: JSON.stringify(input.shipTo),
-        },
-        shipping: { name: input.name, phone: input.phone, address: input.shipTo },
-        receiptEmail: input.email,
-        idempotencyKey: order.id,
-      })
-      .catch(bankFault("create", order.id));
-    if (!payment) {
-      // No payment was saved, so nothing can be paid: free the units now. The retry makes a
-      // new order with a new key, past Stripe's cached answer to this one.
-      await ports.store.markExpired(order.id, now, null);
-      return { ok: false, reason: "bank_unavailable" };
-    }
-    if (!payment.id?.trim() || !paysFor(payment, order)) {
-      return { ok: false, reason: "bank_unavailable" };
-    }
-    if (!(await ports.store.attachPi(order.id, payment.id))) {
-      return { ok: false, reason: "bank_unavailable" };
-    }
-    secret = payment.clientSecret;
-    paymentId = payment.id;
-  } else {
-    const payment = await ports.bank.readPayment(order.stripePi).catch(bankFault("read", order.id));
-    if (!payment) return { ok: false, reason: "bank_unavailable" };
-    const sameOrder = input.sessionOrderId === order.id && paysFor(payment, order);
-    if (payment.status === "processing") return { ok: false, reason: "processing", ...(sameOrder && { paymentId: order.stripePi }) };
-    if (payment.status === "succeeded") {
-      if (!(await syncOrder(ports, order.stripePi))) return { ok: false, reason: "bank_unavailable" };
-      return { ok: false, reason: "paid_already", paymentId: order.stripePi };
-    }
-    if (payment.status === "canceled") {
-      await releaseOrder(ports, order.id);
-      return { ok: false, reason: "bank_unavailable" };
-    }
-    if (payment.status === "requires_capture") return { ok: false, reason: "processing", ...(sameOrder && { paymentId: order.stripePi }) };
-    if (!paysFor(payment, order)) {
-      return { ok: false, reason: "bank_unavailable" };
-    }
-    secret = payment.clientSecret;
-    paymentId = payment.id;
-  }
-
-  if (!secret.trim()) return { ok: false, reason: "bank_unavailable" };
+  const opened = await openPayment(ports, input, order, now);
+  if (!opened.ok) return opened;
+  const { payment } = opened;
+  if (!payment.clientSecret.trim()) return BANK_UNAVAILABLE;
 
   return {
     ok: true,
     orderId: order.id,
     total: order.totalGrosz,
-    clientSecret: secret,
+    clientSecret: payment.clientSecret,
     holdUntil: order.holdUntil,
-    paymentId,
+    paymentId: payment.id,
   };
 }
