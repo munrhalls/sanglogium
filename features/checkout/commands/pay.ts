@@ -1,12 +1,12 @@
 import type { BotCheck, Ports } from "@/features/checkout/core/ports";
 import type {
   Line,
-  Payment,
   PayInput,
   PayResult,
   ReserveInput,
 } from "@/features/checkout/core/types/order";
 import { releaseOrder } from "@/features/checkout/commands/releaseOrder";
+import { stopPayment } from "@/features/checkout/commands/stopPayment";
 import { syncOrder } from "@/features/checkout/commands/syncOrder";
 import { matchesOrder } from "@/features/checkout/core/rules/paymentMatch";
 
@@ -52,29 +52,7 @@ export async function pay(
         replaces = { orderId: open.id, pi: null };
       } else {
         const pi = open.stripePi;
-        let canceled: Payment | null = null;
-        try {
-          canceled = await ports.bank.cancelPayment(pi, "cancel-" + open.id);
-        } catch (error) {
-          canceled = bankFault("cancel", open.id)(error);
-        }
-        if (canceled && !matchesOrder(canceled, open)) {
-          return { ok: false, reason: "bank_unavailable" };
-        }
-        let status: string | null = canceled?.status ?? null;
-        if (status !== "canceled") {
-          let payment: Payment;
-          try {
-            payment = await ports.bank.readPayment(pi);
-          } catch (error) {
-            bankFault("read", open.id)(error);
-            return { ok: false, reason: "bank_unavailable" };
-          }
-          if (!matchesOrder(payment, open)) {
-            return { ok: false, reason: "bank_unavailable" };
-          }
-          status = payment.status;
-        }
+        const status = await stopPayment(ports.bank, open, pi, (step, error) => bankFault(step, open.id)(error));
         if (status === "canceled") {
           replaces = { orderId: open.id, pi };
         } else if (status === "succeeded") {
