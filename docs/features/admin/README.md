@@ -15,7 +15,7 @@ An account on the list with a confirmed email that lacks one of the other steps 
 ## Configuration
 - `OWNER_EMAILS`: comma-separated emails of the shop owner(s). They may open `/manager`.
 - `RESEND_API_KEY`, `RESEND_FROM_EMAIL`: the email to a buyer whose parcel was sent goes out through them. Without a key the live shop sends nothing, and the panel says so.
-- The database needs `shipments.sql` ([checkout README](../checkout/README.md), "Set up once").
+- The database needs `shipments.sql` ([checkout setup](../checkout/setup.md)).
 
 ## Pages
 ![The orders page: the search, then the orders to send](orders.png)

@@ -18,17 +18,33 @@ owner's panel. A portfolio project, designed, built and maintained solo over 18+
 
 ![The owner's panel: orders to send, with address, items and a field for the tracking number](docs/features/admin/orders.png)
 
-## Checkout evidence
+## The checkout: one order, one charge, no unit sold twice
 
-Checkout reserves stock in Turso before payment. On a webhook or retry, the shop checks Stripe before marking the order paid. The receipt reads Stripe independently of the order database. A daily sweep reconciles payments, checks the ledger and repairs stale storefront counts in Sanity.
+[![Checkout proof](https://github.com/munrhalls/sanglogium/actions/workflows/checkout-proof.yml/badge.svg?branch=main)](https://github.com/munrhalls/sanglogium/actions/workflows/checkout-proof.yml)
 
-- [Session save fails before payment](tests/checkout/wiring.test.ts#L509-L567). Retrying the Eris purchase produces one payment, one paid order and one charge entry. The receipt matches PLN 259 + 23.10 shipping = PLN 282.10, and the full receipt and admin order references match. Available stock falls from 41 to 40.
-- [The redirect is lost after payment](tests/checkout/wiring.test.ts#L181-L204). A retry finds the original payment before the webhook arrives.
-- [Twenty requests compete for one unit](tests/checkout/race.test.ts#L27-L55). Only one succeeds. Ten requests with the same retry key share one order.
+```mermaid
+flowchart LR
+  A[Buyer presses Pay] --> B[Order saved,<br/>units held]
+  B --> C[Buyer pays<br/>at Stripe]
+  C --> D{Server asks Stripe:<br/>paid?}
+  D -->|yes| E[Order paid,<br/>charge recorded]
+  D -->|canceled| F[Units go back<br/>on sale]
+  D -->|no answer| G[Units stay held]
+```
 
-See the [checkout design](docs/features/checkout/README.md) and [passing CI run on d1e2a13bf](https://github.com/munrhalls/sanglogium/actions/runs/52594549913). With Node 22, run `npm ci --legacy-peer-deps` then `npm run proof:checkout`.
+| What goes wrong | What happens | Proof |
+|---|---|---|
+| 20 buyers want the last unit at once | 1 gets it, 19 are refused | [race](tests/checkout/race.test.ts) |
+| The connection drops and the buyer pays again | Same order, same payment, one charge | [pay](tests/checkout/pay.test.ts) |
+| Someone fakes a "paid" message | Refused; only Stripe's own record counts | [gates](tests/checkout/gates.test.ts) |
+| The database loses a paid order | Rebuilt from Stripe by the daily check | [housekeeping](tests/checkout/housekeeping.test.ts) |
 
-These tests use real libSQL, simulated services and scripted shipping rates. On 30 December 2026 a real browser also bought one item against the live database, Stripe in test mode and live courier prices: PLN 259 + 24.33 shipping = PLN 283.33 on the page, in the order, in the ledger and at Stripe, and stock fell from 41 to 40. The app ran on a local Worker with Cloudflare's test keys for the robot check; the live site received Stripe's message. A second purchase after the order email was added got that email delivered.
+The proofs run on every pull request, on a real libSQL database with stand-ins for Stripe and the other services. To run them: Node 22,
+`npm ci --legacy-peer-deps`, then `npm run proof:checkout`. **[How the checkout works](docs/features/checkout/README.md)**
+
+On 30 December 2026 a real browser also bought one item against the live database, Stripe in test mode and live courier prices:
+PLN 259 + 24.33 shipping = PLN 283.33 on the page, in the order, in the ledger and at Stripe, and stock fell from 41 to 40.
+The app ran on a local Worker with Cloudflare's test keys for the robot check.
 
 ## Features
 

@@ -1,63 +1,101 @@
 [Next: Cart](../basket/README.md)
-# Checkout system
-A checkout over address, shipping, payment and success pages: card payment by a server-made Stripe PaymentIntent; orders, stock and the ledger in the app's Turso database. Its code is in place; it runs once the schema, secrets and stock are provisioned (build order, step 4).
+# Checkout
 
-## Architecture
+[![Checkout proof](https://github.com/munrhalls/sanglogium/actions/workflows/checkout-proof.yml/badge.svg?branch=main)](https://github.com/munrhalls/sanglogium/actions/workflows/checkout-proof.yml)
+
+Turns a basket into one paid order, charged once, for the exact total the buyer saw. It never sells a unit twice, even when a
+request repeats, a message is lost or a server stops halfway. Built with Next.js, Stripe and Turso (libSQL). Stripe runs in test mode.
+
+## Five promises
+
+| Promise | What enforces it | Proof |
+|---|---|---|
+| A unit is never sold twice | The database refuses stock below zero, in the same write that saves the order | [20 buyers, 1 unit, 1 sale](../../../tests/checkout/race.test.ts) |
+| A buyer is never charged twice for an order | One order has one Stripe payment; a repeated Pay gets the same one | [Retries](../../../tests/checkout/pay.test.ts) |
+| The charge is the total the buyer saw | The server computes it from its own prices and refuses a difference of 0.01 zł | [Totals](../../../tests/checkout/pay.test.ts) |
+| Only Stripe can say "paid" | The browser and the webhook are never believed; each only makes the server ask Stripe | [Payment truth](../../../tests/checkout/sync.test.ts) |
+| Units return only when payment is impossible | The payment is canceled at Stripe first; no answer means the units stay held | [Release](../../../tests/checkout/release.test.ts) |
+
+## One purchase
+
 ```mermaid
-flowchart LR
-  A[Basket] --> B[Address and shipping]
-  B --> C[Payment page]
-  C -->|Pay| D[(Turso: hold and order)]
-  D --> E[Stripe PaymentIntent]
-  E -->|signed webhook| D
-  D -->|unsold counts| F[Sanity]
+sequenceDiagram
+  participant B as Buyer
+  participant S as Shop server
+  participant D as Database
+  participant P as Stripe
+  B->>S: Pay, with the total on screen
+  S->>D: Save the order and hold its units, in one write
+  S->>P: Create one payment for that total
+  S-->>B: Ready for the card
+  B->>P: Card details, straight to Stripe
+  P->>S: Signed message: something changed
+  S->>P: What is the payment now?
+  P-->>S: Succeeded
+  S->>D: Mark paid and record the charge, in one write
 ```
 
-## How it works
-- Pages `app/checkout/{address,shipping,payment,success}/page.tsx`; `app/checkout/page.tsx` redirects to `/checkout/address`. The address step saves the email too. For a signed-in buyer the route fills it in from the account (`getCheckoutContact` in the profile slice).
-- State lives in the iron-session cookie `checkout_session` (httpOnly, 1 hour); it holds `orderId` and `completedOrderId`.
-- Payment page: Stripe's Payment Element (card, no PaymentIntent yet) and a Turnstile widget. Pay sends a token, the shown total and an `idemKey` kept in the tab.
-- Success page: reads Stripe and Sanity, never the database; then `finishCheckoutAction` empties the basket.
-- Routes, each one `features/checkout/server.ts` call:
+## An order has three states
 
-| Route | Function | Gate |
-|---|---|---|
-| `POST /api/checkout/orders` | `checkoutPay` | request and session complete, `CHECKOUT_SECRET`, Turnstile |
-| `POST /api/webhooks/stripe` | `checkoutStripeEvent` | Stripe signature |
-| `GET /api/checkout/sweep` (daily cron) | `checkoutSweep` | `CRON_SECRET` |
+```mermaid
+stateDiagram-v2
+  direction LR
+  state "awaiting payment" as A
+  [*] --> A: units held
+  A --> paid: Stripe says it succeeded
+  A --> expired: payment can no longer happen
+```
 
-- `getReceipt` in `server.ts` serves the success page.
-- Store: `adapters/turso/store.ts` over `schema.sql` and `shipments.sql`, the only writer of orders, stock and money (`DATABASE_URL`, `TURSO_AUTH_TOKEN`).
-- Stock counts: after a sale, a rebuilt order or added units, `server.ts` writes the unsold count to the Sanity product (`stock`, `reservedStock` = 0) through `features/products/server.ts`; the daily sweep rewrites any that differ. Both fields are read-only in the Studio.
-- Order email: when an order turns paid, `withPaidEmail` sends the buyer its lines, total and address through Resend, once; a failed email is logged and never fails the payment. An order rebuilt after a restore sends none.
-- Environment: `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `CHECKOUT_SECRET`, `CRON_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`.
-## Set up once (before the first live purchase)
-1. Schema: run `features/checkout/adapters/turso/schema.sql` once on the database `DATABASE_URL` names (`turso db shell <database> < features/checkout/adapters/turso/schema.sql`); a second run fails on purpose. Then run `shipments.sql` from the same folder the same way; a database made before it needs only that file.
-2. Stock: one `addUnits(productId, stock)` per published Sanity product, stock 0 included (design.md §7, "Stock move"). Later the owner sets counts on `/manager/stock`.
-3. Turnstile: a widget for the site's domain; its keys become `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`.
-4. Stripe: a webhook endpoint at `https://<site>/api/webhooks/stripe` with exactly the 6 event types of design.md §7; its signing secret becomes `STRIPE_WEBHOOK_SECRET`.
-5. Worker secrets (`npx wrangler secret put <NAME>`): the three above, and a random `CHECKOUT_SECRET` and `CRON_SECRET`.
-6. Local development: in `.env.local`, Cloudflare's always-pass Turnstile keys (`TURNSTILE_SITE_KEY=1x00000000000000000000AA`, `TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA`) and any `CHECKOUT_SECRET`. Without `stripe listen` no events arrive; Pay, release and the sweep read Stripe themselves.
-7. After a database restore: run the sweep at once (`GET /api/checkout/sweep` with `Authorization: Bearer <CRON_SECRET>`); it rebuilds paid orders from Stripe.
+A state never moves back; the database refuses it. An expired order returns its units and erases the buyer's details.
 
-## Proofs
-- `npm run proof:checkout`: proofs 0–19 ([proofs.md](proofs.md)).
-- The same script runs the address and shipping step proofs (`save`, `rates`, `basket` in `tests/checkout/`).
+## When something fails
 
-## Design
-- [audit.md](audit.md): the product-owner audit: 14 questions, ratings, every attack found and what fixed it.
-- [design.md](design.md): orders, payments, the ledger and stock in the Turso database; payment in Stripe's embedded Payment Element.
-- [proofs.md](proofs.md): its 20 yes/no proofs (0–19), written before the build.
+| Failure | Result |
+|---|---|
+| The buyer double-clicks Pay | One order, one payment |
+| Stripe's message is lost, repeated or late | A retry or the daily check reads Stripe and records the payment once |
+| The server stops after holding units | The retry continues the same order, or the units are released |
+| The database loses an order | The daily check rebuilds paid orders of the last 30 days from Stripe |
+| Stripe does not answer about a payment | Unknown is not failed: the units stay held |
 
-## Build order
-One pull request each, in this order; each starts only after the one before is merged.
-1. One plan (PR 337), redone for the app's existing Turso database (PR 340). (done)
-2. Proof harness: the stand-ins and proof 0, which passes (PR 338). Its PGlite database is replaced in step 3. (done)
-3. Build: the in-process database harness, `schema.sql`, the store, the ports and the commands; then the fixture and proofs 1–16, written from proofs.md alone. Proofs 0–16 pass, and CI runs them on every pull request. (done)
-4. Wiring: the Stripe, Turnstile and Sanity adapters, `server.ts`, the routes, the Payment Element before the PaymentIntent, the email field (code done; provisioning follows). The agent applies the schema, sets up Turnstile, the secrets and Stripe's 6 webhook events, and moves the stock once; one live test purchase.
-5. Cleanup: remove what the new checkout replaced. (done)
+[All failures and attacks considered](design.md#8-when-something-fails)
 
-## Done looks like
-- Anyone runs `npm run proof:checkout` with no setup and reads 20 yes answers, each with why it cannot lie, then the step proofs pass.
-- CI shows the same on every pull request.
-- On the live site, a Stripe test card buys an item and its order is paid, with one charge row in the ledger.
+## How the code is arranged
+
+```mermaid
+flowchart LR
+  R[Pages and routes] --> C[Commands<br/>pay, release, sync]
+  C --> U[Rules<br/>totals, matching, addresses]
+  C --> I[Ports<br/>what the commands need]
+  A[Adapters<br/>Stripe, Turso, Sanity] -.->|implement| I
+```
+
+Arrows show who depends on whom. Commands and rules import no vendor code, so the proofs run the real commands with a stand-in for Stripe.
+[`server.ts`](../../../features/checkout/server.ts) connects the real adapters.
+
+| To read | Open |
+|---|---|
+| What happens on Pay | [`commands/pay.ts`](../../../features/checkout/commands/pay.ts) |
+| How a payment is stopped safely | [`commands/stopPayment.ts`](../../../features/checkout/commands/stopPayment.ts) |
+| What the database itself refuses | [`adapters/turso/schema.sql`](../../../features/checkout/adapters/turso/schema.sql) |
+
+## Check it yourself
+
+With Node 22, no accounts or keys:
+
+```bash
+npm ci --legacy-peer-deps
+npm run proof:checkout
+```
+
+The proofs use the real schema on a real libSQL database. Stripe, the robot check, product prices and the clock are stand-ins.
+
+**Not covered by the proofs:** Stripe's live service, how the pages look, and provider settings. Known limits, such as a patient attacker
+with many addresses holding stock for 15 minutes at a time, are listed in the [design](design.md#10-limits-that-remain).
+
+## Go deeper
+
+- [Design](design.md): requirements, data, flows, failures and limits
+- [Proofs](proofs.md): 20 yes/no questions, and why each answer can be trusted
+- [Audit](audit.md): the attacks tried on it, and what fixed them
+- [Setup and reference](setup.md): keys, routes and configuration

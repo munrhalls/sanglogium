@@ -5,6 +5,11 @@ export function matchesOrder(payment: Payment, order: OrderView): boolean {
     (order.stripePi === null || order.stripePi === payment.id);
 }
 
+// The payment is this order's, in złoty, for exactly its total.
+export function paysFor(payment: Payment, order: OrderView): boolean {
+  return matchesOrder(payment, order) && payment.currency === "pln" && payment.amount === order.totalGrosz;
+}
+
 export function hasMatchingCharge(payment: Payment, total: number): payment is Payment & {
   charge: NonNullable<Payment["charge"]>;
 } {

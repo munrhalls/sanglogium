@@ -1,4 +1,4 @@
-import { validShippingCost } from "@/features/checkout/core/rules/shippingRate";
+import { savedQuote } from "@/features/checkout/core/rules/shippingRate";
 import { checkoutKey } from "@/features/checkout/core/rules/checkoutKey";
 import type { BotCheck, CheckoutSessions, Ports } from "@/features/checkout/core/ports";
 import type { PayResponse } from "@/features/checkout/core/types/checkoutTypes";
@@ -7,7 +7,7 @@ import { readPayRequest } from "@/features/checkout/core/rules/payRequest";
 import { hashIp } from "@/platform/utils/ipHash";
 import { readCheckoutAddress, shipToOf } from "@/features/checkout/core/rules/address";
 import { isEmail } from "@/features/checkout/core/rules/email";
-import { basketFault, combinedItems, goodsOf } from "@/features/checkout/core/rules/goods";
+import { basketFault, combinedItems } from "@/features/checkout/core/rules/goods";
 
 type Answer = { status: number; body: PayResponse };
 
@@ -25,19 +25,18 @@ export async function checkoutPay(
     if (!request) return BAD_REQUEST;
 
     const session = await ports.sessions.getCheckoutSession();
-    const { basket, address, email, shippingCode, shippingCost, shippingFor } = session;
+    const { basket, address, email } = session;
     if (
       !basket?.length ||
       basketFault(basket) ||
       !address ||
       !readCheckoutAddress(address).ok ||
-      !isEmail(email) ||
-      !shippingCode?.trim() ||
-      !validShippingCost(shippingCost) ||
-      shippingFor !== goodsOf(basket)
+      !isEmail(email)
     ) {
       return BAD_REQUEST;
     }
+    const ship = savedQuote(session, basket);
+    if (!ship) return BAD_REQUEST;
     if (request.requestKey !== await checkoutKey(session, request.expectedTotal)) {
       return { status: 409, body: { ok: false, reason: "checkout_changed" } };
     }
@@ -52,7 +51,7 @@ export async function checkoutPay(
       name: `${address.firstName} ${address.lastName}`,
       phone: address.phone,
       shipTo: shipToOf(address),
-      ship: { method: shippingCode, grosz: shippingCost },
+      ship,
       expectedTotal: request.expectedTotal,
       sessionOrderId: session.orderId ?? null,
     });
