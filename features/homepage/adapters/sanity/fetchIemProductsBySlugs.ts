@@ -1,7 +1,7 @@
 import "server-only";
 
 import { sanityFetch } from "@/platform/sanity/client";
-import { defineQuery } from "next-sanity";
+import { defineQuery } from "groq";
 import type { IemProduct } from "@/features/homepage/core/types/homepageTypes";
 
 const IEMS_BY_SLUGS_QUERY = defineQuery(`*[_type == "product" && slug.current in $slugs] {

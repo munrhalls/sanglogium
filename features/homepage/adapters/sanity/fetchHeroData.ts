@@ -1,7 +1,7 @@
 import "server-only";
 
 import { sanityFetch } from "@/platform/sanity/client";
-import { defineQuery } from "next-sanity";
+import { defineQuery } from "groq";
 import type { HeroData } from "@/features/homepage/core/types/homepageTypes";
 
 /**

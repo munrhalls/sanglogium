@@ -1,7 +1,7 @@
 // READ-ONLY client for public/frontend access
 // No token required - uses CDN for performance
 // Used for: product catalog, homepage components, public queries
-import { createClient } from "next-sanity";
+import { createClient } from "@sanity/client";
 import { apiVersion, dataset, projectId } from "./env";
 
 export const client = createClient({
