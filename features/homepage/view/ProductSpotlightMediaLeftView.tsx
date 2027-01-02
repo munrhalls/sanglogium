@@ -92,7 +92,7 @@ export default async function ProductSpotlightMediaLeftView({ spotlightData }: P
                         </div>
                         <div className="mt-8 lg-touch:mt-4 flex justify-start relative z-10">
                             <Link href={productPath(product.slug)} className="btn-secondary text-action uppercase inline-flex items-center px-6 py-3">
-                                See More
+                                View {product.name}
                             </Link>
                         </div>
                     </div>

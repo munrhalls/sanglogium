@@ -29,12 +29,12 @@ const NavbarActions = ({}: NavbarActionsProps) => {
         <NavActionItem
           icon={<SignInIcon size={24} />}
           label="Sign In"
-          href="/sign-in"
+          href="/sign-in" prefetch={false}
         />
         <NavActionItem
           icon={<UserPlus size={24} />}
           label="Sign Up"
-          href="/sign-up"
+          href="/sign-up" prefetch={false}
         />
       </div>
     </div>
