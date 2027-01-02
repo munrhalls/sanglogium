@@ -2,15 +2,18 @@
 
 Scope: how fast the home page, the product lists and a product page load on a phone and on a computer. Checkout, account, search and filters are out.
 
-## The one command
+## Choose a target
 
-`node tests/performance/proof.mjs`
+The tool exits before making requests unless you select exactly one target.
 
-It asks every question below and prints YES, NO or BLOCKED for each, with the numbers it saw.
+- `node tests/performance/proof.mjs --local --exact` builds and serves this checkout on 127.0.0.1:3100 for counting questions. The build may fetch catalogue data. Keep the port free.
+- `--local` without `--exact` also runs Lighthouse. A local server does not isolate outbound requests from the build, server or browser. Use network isolation and local assets when production traffic must stay at zero.
+- `--live` contacts production. Even `--live --exact` makes shop requests. Without `--exact`, timing questions also trigger Google PageSpeed visits.
 
-- `--exact` asks only the counting questions (fast, no PageSpeed).
-- `--local` builds this checkout once, serves it on this computer, and asks the counting questions of that copy. Use it for code that is not on the live shop yet.
-- `--only <id,id>` asks only the named questions.
+Use `--only home-phone-lcp,home-phone-cls` to share one set of mobile home runs across both questions.
+Live timing also reads the homepage to identify the build. Counting questions can inspect several routes.
+Use `--runs N` to select a positive run count per page and device. Defaults are three local and five live.
+Timing questions cannot be explicitly selected with `--exact`.
 
 The questions live in [questions.json](../../../tests/performance/questions.json).
 
@@ -29,7 +32,7 @@ Phone and computer are judged apart, never averaged.
   - Phone means PageSpeed's phone: a mid-range phone (moto g power) on slow 4G (150 ms per round trip, 1.6 Mbps), with a CPU 4 times slower than a desktop's.
   - Computer means PageSpeed's desktop.
 - **One run proves nothing.** Two full sets of 5 runs of the same build disagreed on 6 of the 32 timing lines.
-  - Each call makes 5 runs per page and device, at least 5 minutes apart.
+  - By default, each call makes 5 runs per selected page and device, at least 5 minutes apart.
   - A repeat with the same timestamp is PageSpeed's cache, so it is thrown away.
   - Every run of one deployed build is kept, in `~/.cache/sanglogium-performance/`.
   - A line is YES only if every kept run passes. "On the line" means the middle run passes but at least one run fails, so it is a NO.
