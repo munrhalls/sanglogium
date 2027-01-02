@@ -15,7 +15,7 @@ export function BasketButton() {
       icon={<ShoppingCartIcon size={24} />}
       label="Basket"
       badgeCount={displayCount}
-      href="/basket"
+      href="/basket" prefetch={displayCount > 0 ? undefined : false}
     />
   );
 }

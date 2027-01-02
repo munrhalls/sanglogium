@@ -5,7 +5,7 @@ export default function BrandLogo() {
   return (
     <Link
       href="/"
-      aria-label="Go to home page"
+      aria-label="Sang Logium home"
       className={cn("flex min-h-11 shrink-0 items-center gap-[4px]")}
     >
       {/* SANG */}

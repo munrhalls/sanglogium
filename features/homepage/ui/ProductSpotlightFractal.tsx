@@ -158,7 +158,7 @@ export default function ProductSpotlightFractal({ spotlightData }: ProductSpotli
 
               <Link href={productPath(product.slug)} className="btn-secondary text-action uppercase inline-flex items-center px-6 py-3">
 
-                See More
+                View {product.name}
 
               </Link>
 

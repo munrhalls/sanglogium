@@ -70,15 +70,15 @@ function ActionButtons() {
       <Link href="/account" className={item} style={iso} data-auth-only="in" aria-label="Account">
         <UserIcon className="h-5 w-5" aria-hidden="true" />
       </Link>
-      <Link href="/sign-in" className={item} style={iso} data-auth-only="out" aria-label="Sign in">
+      <Link href="/sign-in" prefetch={false} className={item} style={iso} data-auth-only="out" aria-label="Sign in">
         <SignInIcon className="h-5 w-5" aria-hidden="true" />
       </Link>
-      <Link href="/sign-up" className={item} style={iso} data-auth-only="out" aria-label="Sign up">
+      <Link href="/sign-up" prefetch={false} className={item} style={iso} data-auth-only="out" aria-label="Sign up">
         <UserPlus className="h-5 w-5" aria-hidden="true" />
       </Link>
 
       <Link
-        href="/basket"
+        href="/basket" prefetch={displayCount > 0 ? undefined : false}
         className={item}
         style={iso}
         data-testid="basket-button"
