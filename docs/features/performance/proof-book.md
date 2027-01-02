@@ -74,7 +74,7 @@ A phone on slow 4G has one thin line, and every file shares it. A page is fast w
 |---|---|
 | **home-pictures-first**: Does the home page ask only for the big top picture while it loads, and leave the pictures further down until the visitor scrolls? | It reads the page as sent and counts the pictures preloaded or loaded at once. |
 | **main-picture-priority**: Does the product page ask for its main photo at high priority, ahead of scripts? | It reads the page as sent and checks the main photo's priority mark. |
-| **list-picture-priority**: Do the list pages ask for their first row of product pictures at high priority? | It reads both list pages as sent and checks the priority mark on the first 4 pictures. |
+| **list-picture-priority**: Do both lists mark their first four product pictures as high priority? | It reads both list pages as sent and checks the priority mark on the first 4 pictures. |
 
 ### 4. Work before the first paint
 
@@ -90,7 +90,7 @@ A phone on slow 4G has one thin line, and every file shares it. A page is fast w
 | Question | Why it cannot lie |
 |---|---|
 | **google-analytics-timing**: Does Google Analytics (179 KB) wait until the page has shown before it downloads? | It reads the page head and scripts as sent. The analytics script there makes it say NO. |
-| **error-monitor-timing**: Does the Sentry error monitor (121 KB) load without competing with the page's first paint? | It downloads exactly the scripts the page lists and searches them for Sentry's code. |
+| **error-monitor-timing**: Are the listed scripts free of the Sentry browser SDK marker? | It searches for the sentry.javascript. marker. This does not measure paint timing. |
 
 ### 6. Work on every tap: out of scope
 
