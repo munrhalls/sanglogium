@@ -224,7 +224,7 @@
  {
   "id": "list-picture-priority",
   "page": "/products/headphones",
-  "question": "Do the list pages ask for their first row of product pictures at high priority?",
+  "question": "Do both lists mark their first four product pictures as high priority?",
   "cannotLie": "It reads the page exactly as the shop sends it to a phone and counts; the same page gives the same count every run."
  },
  {
@@ -278,8 +278,8 @@
  {
   "id": "error-monitor-timing",
   "page": "all",
-  "question": "Does the Sentry error monitor (121 KB) load without competing with the page's first paint?",
-  "cannotLie": "It downloads exactly the scripts the page lists and finds Sentry's code among the ones listed in the page head; today it does, so it says NO."
+  "question": "Are the listed scripts free of the Sentry browser SDK marker?",
+  "cannotLie": "It searches the listed scripts for the sentry.javascript. marker. This does not measure paint timing."
  },
  {
   "id": "no-redirect",

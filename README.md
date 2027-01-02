@@ -48,6 +48,12 @@ On 30 December 2026 a real browser also bought one item against the live databas
 PLN 259 + 24.33 shipping = PLN 283.33 on the page, in the order, in the ledger and at Stripe, and stock fell from 41 to 40.
 The app ran on a local Worker with Cloudflare's test keys for the robot check.
 
+## Storefront performance
+
+[20.2% less homepage JavaScript in builds without browser monitoring](docs/features/performance/README.md).
+The homepage went from 357,634 to 285,283 bytes when its referenced scripts were compressed individually with gzip.
+The comparison covers two archived builds. Page load time and real visitor experience remain unmeasured for this change.
+
 ## Features
 
 - Custom checkout flow with Stripe Payment Intents
