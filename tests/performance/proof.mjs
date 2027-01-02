@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Performance proof book: every question in docs/features/performance/proof-book.md, answered YES or NO.
 // Usage (repo root):
-//   node tests/performance/proof.mjs            live shop: exact checks + Google PageSpeed bands (about 30 min)
-//   node tests/performance/proof.mjs --exact    live shop: exact checks only (under a minute)
+//   node tests/performance/proof.mjs --live     live shop: exact checks + Google PageSpeed bands (about 30 min)
+//   node tests/performance/proof.mjs --live --exact    live shop: exact checks only (under a minute)
 //   node tests/performance/proof.mjs --local    this checkout: production build (once per commit), served on :3100, exact checks,
 //                                               then a local Lighthouse band for before/after only (never a verdict)
-//   --runs N (runs per page and device, default 5)   --only id,id
+//   --runs N (runs per page and device, default 5 live or 3 local)   --only id,id
 // One clock: Lighthouse 13.6.0 simulated throttling, the method PageSpeed uses. Phone = PageSpeed mobile (moto g power,
 // slow 4G, 4x CPU); computer = PageSpeed desktop. Green lines are Google's: score >= 90, LCP <= 2.5 s, TBT <= 200 ms, CLS <= 0.1.
 // Every distinct PageSpeed run (PageSpeed returns a cached result for a repeat it saw recently; a repeated fetchTime is dropped
@@ -21,18 +21,32 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import zlib from "node:zlib";
-import { parseEnv } from "node:util";
+import { parseArgs, parseEnv } from "node:util";
 
-const args = process.argv.slice(2);
-const opt = (f) => { const i = args.indexOf(f); return i < 0 ? null : args[i + 1]; };
-const LOCAL = args.includes("--local");
-const EXACT = args.includes("--exact");
-const RUNS = +(opt("--runs") || 5);
-const ONLY = opt("--only")?.split(",");
+const { values } = parseArgs({
+  options: {
+    local: { type: "boolean" },
+    live: { type: "boolean" },
+    exact: { type: "boolean" },
+    only: { type: "string" },
+    runs: { type: "string" },
+  },
+});
+if (!!values.local === !!values.live) {
+  console.error("Choose exactly one target: --local (local server) or --live (production requests).");
+  process.exit(1);
+}
+const LOCAL = values.local;
+const EXACT = values.exact;
+const RUNS = Number(values.runs ?? (LOCAL ? 3 : 5));
+if (!Number.isSafeInteger(RUNS) || RUNS < 1) throw new Error("--runs requires a positive integer");
+const ONLY = values.only?.split(",");
 const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
 // Only the PageSpeed key is read from .env.local: loading the whole file would hand its NODE_ENV to the build.
 const ENV_FILE = path.join(root, ".env.local");
-const PAGE_SPEED = process.env.PAGE_SPEED || (fs.existsSync(ENV_FILE) ? parseEnv(fs.readFileSync(ENV_FILE, "utf8")).PAGE_SPEED : undefined);
+const PAGE_SPEED = values.live && !EXACT
+  ? process.env.PAGE_SPEED || (fs.existsSync(ENV_FILE) ? parseEnv(fs.readFileSync(ENV_FILE, "utf8")).PAGE_SPEED : undefined)
+  : undefined;
 const CHILD_ENV = { ...process.env };
 delete CHILD_ENV.NODE_ENV; // next build / next start set it themselves
 // The build must fit beside other work on a 16 GB laptop: 1 page worker (Next reads CIRCLE_NODE_TOTAL - 1) and a 4 GB heap.
@@ -247,9 +261,8 @@ const metricsOf = (L) => ({
   // What moved, so a failing layout-jump line can name it.
   shifts: (L.audits["layout-shifts"]?.details?.items || []).map((i) => `${(i.score ?? 0).toFixed(3)} ${(i.node?.snippet || i.node?.selector || "?").slice(0, 120)}`),
 });
-async function psiBands() {
-  const combos = [];
-  for (const device of ["mobile", "desktop"]) for (const key of Object.keys(PAGES)) combos.push({ device, key, runs: [] });
+async function psiBands(targets) {
+  const combos = targets.map((target) => ({ ...target, runs: [] }));
   const GAP = 5 * 60 * 1000; // PageSpeed caches a URL's result for some minutes: repeats of one combo stay 5 min apart
   for (let round = 0; round < RUNS; round++) {
     const start = Date.now();
@@ -307,21 +320,57 @@ async function serveLocal() {
     if (b.status !== 0) throw new Error(`the production build failed (exit ${b.status ?? b.signal}); last lines of ${log}:\n${fs.readFileSync(log, "utf8").split("\n").slice(-25).join("\n")}`);
     if (!dirty) fs.writeFileSync(mark, sha);
   }
-  const server = spawn(path.join(root, "node_modules/.bin/next"), ["start", "-p", String(PORT)], { cwd: root, env: CHILD_ENV, stdio: "ignore" });
-  for (let i = 0; i < 120; i++) { try { if ((await get(`http://localhost:${PORT}/`)).status === 200) return { server, sha }; } catch {} await sleep(1000); }
-  server.kill();
-  throw new Error("the local server did not start");
+  // A 200 on a shared port can come from an older checkout. Wait for this
+  // Next process to confirm that it bound the port and finished starting.
+  const server = spawn(path.join(root, "node_modules/.bin/next"), ["start", "-H", "127.0.0.1", "-p", String(PORT)], {
+    cwd: root, env: CHILD_ENV, stdio: ["ignore", "pipe", "inherit"],
+  });
+  try {
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Next startup timed out")), 120000);
+      let output = "";
+      server.once("error", (error) => { clearTimeout(timer); reject(error); });
+      server.once("exit", (code, signal) => {
+        clearTimeout(timer);
+        reject(new Error(`Next exited before readiness (${code ?? signal})`));
+      });
+      const onData = (chunk) => {
+        output = (output + chunk).slice(-4096);
+        if (!output.includes("Ready in")) return;
+        clearTimeout(timer);
+        server.stdout.off("data", onData);
+        resolve();
+      };
+      server.stdout.on("data", onData);
+    });
+    return { server, sha, dirty };
+  } catch (error) {
+    server.kill();
+    throw error;
+  }
 }
 
 // ---------- main ----------
 const results = [];
 const say = (id, yes, question, evidence) => results.push({ id, verdict: yes === null ? "N/A" : yes === "blocked" ? "BLOCKED" : yes ? "YES" : "NO", question, evidence });
 const book = JSON.parse(fs.readFileSync(path.join(root, "tests/performance/questions.json"), "utf8"));
+for (const id of ONLY ?? []) {
+  if (!book.some((q) => q.id === id)) throw new Error(`Unknown question: ${id}`);
+}
 const want = (id) => !ONLY || ONLY.includes(id);
+const timing = book.filter((q) => want(q.id) && /-(phone|computer)-(score|lcp|tbt|cls)$/.test(q.id));
+if (EXACT && ONLY && timing.length) throw new Error("--exact excludes timing questions");
+const targets = [];
+for (const device of ["mobile", "desktop"]) {
+  for (const key of Object.keys(PAGES)) {
+    const prefix = `${key}-${device === "mobile" ? "phone" : "computer"}-`;
+    if (timing.some((q) => q.id.startsWith(prefix))) targets.push({ device, key });
+  }
+}
 let local = null;
 try {
   if (LOCAL) local = await serveLocal();
-  const base = LOCAL ? `http://localhost:${PORT}` : LIVE;
+  const base = LOCAL ? `http://127.0.0.1:${PORT}` : LIVE;
   for (const q of book) {
     if (!want(q.id)) continue;
     if (BLOCKED[q.id]) { say(q.id, "blocked", q.question, BLOCKED[q.id]); continue; }
@@ -330,18 +379,17 @@ try {
     const r = await check(base);
     say(q.id, r.yes, q.question, r.evidence);
   }
-  const timing = book.filter((q) => /-(phone|computer)-(score|lcp|tbt|cls)$/.test(q.id) && want(q.id));
-  if (timing.length && LOCAL) {
+  if (timing.length && !EXACT && LOCAL) {
     console.error("  local Lighthouse band (laptop, before/after only)");
-    for (const device of ["mobile", "desktop"]) for (const key of Object.keys(PAGES)) {
-      const runs = Array.from({ length: 3 }, () => lighthouseLocal(base + PAGES[key], device));
+    for (const { device, key } of targets) {
+      const runs = Array.from({ length: RUNS }, () => lighthouseLocal(base + PAGES[key], device));
       console.log(`LOCAL ${device.padEnd(7)} ${PAGES[key].padEnd(22)} ${Object.keys(LIMITS).map((k) => `${k} ${band(runs.map((r) => r[k]), FMT[k])}`).join("  ")}`);
     }
     for (const q of timing) say(q.id, null, q.question, "timing is judged only by PageSpeed on the live shop");
   } else if (timing.length && !EXACT) {
     console.error(`  PageSpeed: ${RUNS} rounds, 5 min apart`);
     const build = await buildKey();
-    const pool = pooled(build, await psiBands());
+    const pool = pooled(build, await psiBands(targets));
     for (const q of timing) {
       const [, key, dev, k] = q.id.match(/^(\w+)-(phone|computer)-(\w+)$/);
       const runs = pool.filter((p) => p.page === key && p.device === (dev === "phone" ? "mobile" : "desktop"));
@@ -358,4 +406,4 @@ try {
 }
 for (const r of results) console.log(`${r.verdict.padEnd(7)} ${r.id.padEnd(24)} ${r.question}\n        ${r.evidence}`);
 const count = (v) => results.filter((r) => r.verdict === v).length;
-console.log(`\n${LOCAL ? `local build ${local.sha.slice(0, 9)}` : LIVE}: ${count("YES")} YES, ${count("NO")} NO, ${count("BLOCKED")} BLOCKED, ${count("N/A")} not judged here`);
+console.log(`\n${LOCAL ? `local build ${local.sha.slice(0, 9)}${local.dirty ? " (uncommitted changes)" : ""}` : LIVE}: ${count("YES")} YES, ${count("NO")} NO, ${count("BLOCKED")} BLOCKED, ${count("N/A")} not judged here`);
