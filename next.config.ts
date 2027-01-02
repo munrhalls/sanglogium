@@ -18,6 +18,8 @@ const nextConfig: NextConfig = {
   trailingSlash: false,
   env: {
       NEXT_PUBLIC_SANITY_DATASET: process.env.NEXT_PUBLIC_SANITY_DATASET || 'production',
+      // Inline the missing case too so the client bundler can drop the SDK.
+      NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_SENTRY_DSN || '',
 
   },
   // Suppress Next.js image warnings in development
