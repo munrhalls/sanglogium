@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { Suspense, useMemo } from "react";
 import { SortSelect } from "./SortSelect";
 import { useAddress } from "@/features/product-filtering/state/useAddress";
 import { useKeptPlace } from "@/features/product-filtering/state/keptPlace";
@@ -14,9 +14,23 @@ import type { ControlModel } from "@/features/product-filtering/core/types/contr
 // The focus stays on it when the first choice builds the page anew (state/keptPlace.ts).
 
 export function SortControl({ model }: { model: ControlModel }) {
+  const options = useMemo(() => buildSortOptions(model), [model]);
+  if (!options.length) return null;
+  // Match the native select's intrinsic width and wrapping before the URL is ready.
+  return (
+    <Suspense fallback={
+      <div inert className="invisible">
+        <SortSelect options={options} value="" onChange={() => {}} />
+      </div>
+    }>
+      <AddressSort model={model} options={options} />
+    </Suspense>
+  );
+}
+
+function AddressSort({ model, options }: { model: ControlModel; options: ReturnType<typeof buildSortOptions> }) {
   const box = useKeptPlace<HTMLDivElement>("sort");
   const { state, write } = useAddress(model);
-  const options = useMemo(() => buildSortOptions(model), [model]);
   return (
     <div ref={box}>
       <SortSelect
